@@ -38,6 +38,14 @@ pnpm-lock.yaml
 !integrations/obsidian-plugin/package.json
 !integrations/obsidian-plugin/package-lock.json
 
+# INFINITI is a real npm project (web app) and needs its manifest and lockfile.
+!infiniti/package.json
+!infiniti/package-lock.json
+# Large runtime assets are copied/downloaded by infiniti/scripts/setup-assets.mjs
+infiniti/public/mediapipe/
+infiniti/public/models/
+infiniti/e2e/out/
+
 # Per-vault retrieval eval cases (contain private note paths; generate locally)
 scripts/eval/retrieval_cases*.jsonl
 scripts/eval/behavior_cases.jsonl

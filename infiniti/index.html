@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>INFINITI</title>
+    <meta name="claude:search" content="INFINITI is a futuristic desktop environment in the browser with windows, a dock, a menu bar, an AI assistant orb, hand and voice control, a 3D studio, an air music studio and its own apps. People open apps, draw in the air, make music, model 3D scenes and manage files. Dark glass design with blue and violet glow. Similar to a web OS or a sci-fi computer interface." />
+    <meta name="theme-color" content="#05060d" />
+    <meta name="description" content="INFINITI - futuristische Computer-Umgebung mit KI, Handsteuerung, 3D Studio und AIR Music Studio." />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <style>
+      html,body{margin:0;height:100%;background:#03040b;color:#eef1ff;font-family:system-ui,sans-serif}
+      #boot-fallback{position:fixed;inset:0;display:grid;place-items:center;letter-spacing:.4em;font-size:22px;opacity:.85}
+      @media (prefers-color-scheme: light){html,body{background:#03040b}}
+    </style>
+  </head>
+  <body>
+    <div id="root"><div id="boot-fallback">INFINITI</div></div>
+    <noscript>INFINITI braucht JavaScript.</noscript>
+    <script type="module" src="./src/main.tsx"></script>
+  </body>
+</html>
