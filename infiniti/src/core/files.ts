@@ -36,8 +36,8 @@ export interface SafetyVerdict {
 
 export async function checkFileSafety(file: File): Promise<SafetyVerdict> {
   const ext = extOf(file.name);
-  if (BLOCKED_EXT.has(ext)) return { ok: false, reason: `${ext}-Dateien (ausfuehrbar) werden aus Sicherheitsgruenden nicht importiert.` };
-  if (file.size > MAX_IMPORT_BYTES) return { ok: false, reason: 'Datei ist groesser als 512 MB.' };
+  if (BLOCKED_EXT.has(ext)) return { ok: false, reason: `${ext}-Dateien (ausführbar) werden aus Sicherheitsgründen nicht importiert.` };
+  if (file.size > MAX_IMPORT_BYTES) return { ok: false, reason: 'Datei ist größer als 512 MB.' };
   const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
   // Windows PE and ELF executables disguised with another extension.
   if ((head[0] === 0x4d && head[1] === 0x5a) || (head[0] === 0x7f && head[1] === 0x45 && head[2] === 0x4c && head[3] === 0x46)) {
@@ -45,10 +45,10 @@ export async function checkFileSafety(file: File): Promise<SafetyVerdict> {
   }
   const sigs = MAGIC[ext];
   if (sigs && file.size > 0 && !sigs.some((sig) => sig.every((b, i) => head[i] === b))) {
-    return { ok: false, reason: `Inhalt passt nicht zur Endung ${ext}. Die Datei ist moeglicherweise beschaedigt oder getarnt.` };
+    return { ok: false, reason: `Inhalt passt nicht zur Endung ${ext}. Die Datei ist möglicherweise beschädigt oder getarnt.` };
   }
   if (ext === '.svg' || ext === '.html' || ext === '.htm') {
-    return { ok: true, warning: 'Wird nur als Bild bzw. Text angezeigt; eingebettete Skripte werden nie ausgefuehrt.' };
+    return { ok: true, warning: 'Wird nur als Bild bzw. Text angezeigt; eingebettete Skripte werden nie ausgeführt.' };
   }
   return { ok: true };
 }

@@ -80,7 +80,7 @@ export function createZip(entries: ZipEntry[]): Blob {
 }
 
 async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
-  if (typeof DecompressionStream === 'undefined') throw new Error('Komprimierte ZIP-Eintraege werden hier nicht unterstuetzt');
+  if (typeof DecompressionStream === 'undefined') throw new Error('Komprimierte ZIP-Einträge werden hier nicht unterstützt');
   const ds = new DecompressionStream('deflate-raw');
   const stream = new Blob([data as BlobPart]).stream().pipeThrough(ds);
   return new Uint8Array(await new Response(stream).arrayBuffer());
@@ -96,13 +96,13 @@ export async function readZip(blob: Blob): Promise<Map<string, Uint8Array>> {
       break;
     }
   }
-  if (eocd < 0) throw new Error('Keine gueltige ZIP-Datei');
+  if (eocd < 0) throw new Error('Keine gültige ZIP-Datei');
   const count = view.getUint16(eocd + 10, true);
   let p = view.getUint32(eocd + 16, true);
   const dec = new TextDecoder();
   const out = new Map<string, Uint8Array>();
   for (let i = 0; i < count; i++) {
-    if (view.getUint32(p, true) !== 0x02014b50) throw new Error('Beschaedigtes ZIP-Verzeichnis');
+    if (view.getUint32(p, true) !== 0x02014b50) throw new Error('Beschädigtes ZIP-Verzeichnis');
     const method = view.getUint16(p + 10, true);
     const csize = view.getUint32(p + 20, true);
     const nlen = view.getUint16(p + 28, true);
@@ -117,7 +117,7 @@ export async function readZip(blob: Blob): Promise<Map<string, Uint8Array>> {
     if (!name.endsWith('/')) {
       if (method === 0) out.set(name, raw.slice());
       else if (method === 8) out.set(name, await inflateRaw(raw));
-      else throw new Error(`ZIP-Methode ${method} nicht unterstuetzt`);
+      else throw new Error(`ZIP-Methode ${method} nicht unterstützt`);
     }
     p += 46 + nlen + xlen + clen;
   }

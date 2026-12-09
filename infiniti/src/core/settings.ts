@@ -50,10 +50,11 @@ export interface Settings {
   };
   audio: { master: number; latency: 'interactive' | 'balanced' | 'playback' };
   ai: {
-    provider: 'auto' | 'claude' | 'openai' | 'off';
+    /** auto picks the best available: Claude in the Claude app, else the browser's on-device model, else a configured endpoint. */
+    provider: 'auto' | 'claude' | 'builtin' | 'openai' | 'off';
+    /** OpenAI-compatible base URL, e.g. http://localhost:11434/v1 (Ollama) or the INFINITI proxy. */
     endpoint: string;
     model: string;
-    keyPersist: boolean;
     dailyLimit: number;
     costConsent: boolean;
     research: boolean;
@@ -93,7 +94,6 @@ export const DEFAULT_SETTINGS: Settings = {
     provider: 'auto',
     endpoint: '',
     model: '',
-    keyPersist: false,
     dailyLimit: 50,
     costConsent: false,
     research: true,

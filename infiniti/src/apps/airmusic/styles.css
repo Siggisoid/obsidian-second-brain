@@ -1,0 +1,673 @@
+/* AIR Music Studio. Prefix: .mus- */
+
+.mus {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+
+.mus-bar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.mus-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.mus-title:hover {
+  background: var(--hover);
+}
+.mus-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+  flex: none;
+}
+
+.mus-transport {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: var(--r);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.mus-rec svg {
+  color: var(--danger);
+}
+.mus-rec.live {
+  background: color-mix(in srgb, var(--danger) 25%, transparent) !important;
+  animation: mus-blink 1s steps(2, start) infinite;
+}
+@keyframes mus-blink {
+  50% {
+    background: color-mix(in srgb, var(--danger) 45%, transparent);
+  }
+}
+.mus-pos {
+  min-width: 58px;
+  padding: 2px 8px;
+  font: 600 15px/1.2 var(--font-mono);
+  text-align: center;
+  color: var(--accent);
+}
+.mus-pos.count {
+  color: var(--danger);
+}
+
+.mus-tempo {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.mus-bpm {
+  width: 58px;
+  text-align: center;
+  padding: 4px 6px !important;
+}
+.mus-unit {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.mus-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.mus-tabs button[role='tab'] {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+.mus-tabs button[role='tab']:hover {
+  color: var(--text);
+}
+.mus-tabs button.on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.mus-track-badge {
+  font-size: 12px;
+  color: var(--text-2);
+  padding: 3px 10px;
+  border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--trk) 60%, transparent);
+  background: color-mix(in srgb, var(--trk) 14%, transparent);
+  margin-bottom: 4px;
+}
+
+.mus-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+.mus-stage-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  min-height: 100%;
+}
+
+.mus-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+}
+.mus-controls .ui-field {
+  min-width: 150px;
+}
+.mus-ctl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mus-ctl-wide {
+  min-width: 220px;
+}
+.mus-num {
+  min-width: 34px;
+  text-align: center;
+  font-family: var(--font-mono);
+}
+
+.mus-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* chords */
+.mus-chords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.mus-chord {
+  min-width: 52px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: var(--r);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  font-weight: 700;
+  font-size: 14px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  transition: transform 0.08s var(--ease), background 0.12s;
+}
+.mus-chord small {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.mus-chord:hover {
+  background: var(--hover);
+}
+.mus-chord:active,
+.mus-chord.on {
+  background: color-mix(in srgb, var(--accent) 30%, var(--surface-2));
+  border-color: var(--accent);
+  box-shadow: var(--glow);
+}
+.mus-chord:active {
+  transform: scale(0.96);
+}
+.mus-chord-input {
+  width: 160px;
+}
+.mus-chord-input[aria-invalid='true'] {
+  border-color: var(--danger) !important;
+}
+
+/* keyboard */
+.mus-kb-wrap {
+  flex: 1 1 200px;
+  min-height: 170px;
+  display: flex;
+}
+.mus-kb-wrap.small {
+  flex: 0 0 150px;
+  min-height: 130px;
+}
+.mus-kb {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 100%;
+  user-select: none;
+  touch-action: none;
+  border-radius: 10px;
+  padding: 0;
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.35));
+}
+.mus-kb-white {
+  position: relative;
+  height: 100%;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(180deg, #e9ecf7 0%, #ffffff 70%, #f1f3fb 100%);
+  box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  transition: background 0.06s;
+}
+.mus-kb-white.on {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mus-key) 55%, #fff) 0%, color-mix(in srgb, var(--mus-key) 30%, #fff) 100%);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.1), 0 0 26px color-mix(in srgb, var(--mus-key) 70%, transparent);
+}
+.mus-kb-black {
+  position: absolute;
+  top: 0;
+  height: 62%;
+  z-index: 2;
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(180deg, #1b1f33 0%, #2a3050 85%, #11142a 100%);
+  border: 1px solid #05060d;
+  box-shadow: inset 0 -5px 0 rgba(255, 255, 255, 0.06), 0 3px 6px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+.mus-kb-black.on {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mus-key) 75%, #000) 0%, var(--mus-key) 100%);
+  box-shadow: 0 0 22px var(--mus-key);
+}
+.mus-kb-key {
+  position: absolute;
+  bottom: 22px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: 600 10px/1 var(--font-mono);
+  color: rgba(20, 24, 50, 0.45);
+  pointer-events: none;
+}
+.mus-kb-black .mus-kb-key {
+  bottom: 10px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.mus-kb-name {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: 600 10px/1 var(--font);
+  color: rgba(20, 24, 50, 0.6);
+  pointer-events: none;
+}
+
+/* guitar */
+.mus-guitar-top {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.mus-guitar-top .mus-chords {
+  flex: 1 1 320px;
+}
+.mus-fret {
+  margin: 0;
+  text-align: center;
+  color: var(--text-2);
+}
+.mus-fret figcaption {
+  font-weight: 700;
+  color: var(--text);
+}
+.mus-strings {
+  position: relative;
+  flex: 1 1 220px;
+  min-height: 200px;
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 80%, #3a2412), color-mix(in srgb, var(--surface-2) 70%, #1d1208));
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.mus-strings-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: ns-resize;
+}
+.mus-strum-btns {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 6px;
+}
+
+/* drums */
+.mus-pads {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  min-height: 210px;
+}
+.mus-pad {
+  position: relative;
+  overflow: hidden;
+  min-height: 92px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--pad) 55%, transparent);
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--pad) 32%, var(--surface-2)), var(--surface-2) 75%);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  transition: transform 0.06s var(--ease);
+}
+.mus-pad:active {
+  transform: scale(0.97);
+}
+.mus-pad.on {
+  box-shadow: 0 0 28px color-mix(in srgb, var(--pad) 70%, transparent), inset 0 0 0 2px var(--pad);
+}
+.mus-pad-name {
+  font-weight: 700;
+  font-size: 14px;
+  position: relative;
+}
+.mus-pad small {
+  font: 600 11px var(--font-mono);
+  color: var(--text-3);
+  position: relative;
+}
+.mus-pad-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, color-mix(in srgb, var(--pad) 85%, #fff) 0%, transparent 70%);
+  animation: mus-flash 0.32s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes mus-flash {
+  from {
+    opacity: 0.95;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+.mus-steps {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 8px 10px;
+  background: var(--surface-2);
+}
+.mus-steps-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.mus-steps-head b {
+  margin-right: auto;
+  font-size: 13px;
+}
+.mus-steps-grid {
+  display: grid;
+  gap: 3px;
+  align-items: center;
+}
+.mus-steps-label {
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mus-step {
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-3) 60%, transparent);
+  cursor: pointer;
+  padding: 0;
+}
+.mus-step.beat {
+  background: color-mix(in srgb, var(--surface-3) 100%, transparent);
+}
+.mus-step.on {
+  background: var(--pad);
+  border-color: var(--pad);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--pad) 70%, transparent);
+}
+
+/* synth */
+.mus-synth {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.mus-synth section {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 10px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mus-synth h4 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-2);
+}
+.mus-synth .mus-fx {
+  grid-column: 1 / -1;
+}
+.mus-knobs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.mus-scope {
+  width: 220px;
+  height: 56px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--bg-0) 60%, transparent);
+  border: 1px solid var(--line);
+}
+
+/* bottom panel */
+.mus-bottom {
+  flex: 0 0 auto;
+  max-height: 38%;
+  min-height: 120px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-2) 50%, transparent);
+  position: relative;
+}
+.mus-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+}
+.mus-track {
+  display: grid;
+  grid-template-columns: 14px minmax(120px, 1fr) 18px 30px 30px minmax(120px, 200px) 44px 34px 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.mus-track:hover {
+  background: var(--hover);
+}
+.mus-track.on {
+  border-color: color-mix(in srgb, var(--trk) 60%, transparent);
+  background: color-mix(in srgb, var(--trk) 12%, transparent);
+}
+.mus-track-color {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 0;
+  background: var(--trk);
+  box-shadow: 0 0 8px var(--trk);
+  cursor: pointer;
+  padding: 0;
+}
+.mus-track-name {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  overflow: hidden;
+}
+.mus-track-name b,
+.mus-track-name small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mus-track-name small {
+  color: var(--text-3);
+  font-size: 11px;
+}
+.mus-arm {
+  color: var(--danger);
+  display: inline-flex;
+}
+.mus-ms {
+  width: 30px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+}
+.mus-ms.mute {
+  background: var(--warn);
+  color: #1a1400;
+}
+.mus-ms.solo {
+  background: var(--ok);
+  color: #00140c;
+}
+.mus-track-vol {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mus-meter {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.mus-meter div {
+  height: 100%;
+  transform-origin: left;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--ok), var(--warn) 80%, var(--danger));
+}
+.mus-meter div.hot {
+  background: var(--danger);
+}
+.mus-track .ui-knob-label {
+  display: none;
+}
+.mus-add-track {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0 4px;
+  padding: 6px 12px;
+  border-radius: var(--r-sm);
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.mus-add-track:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.mus-fx-pop {
+  position: sticky;
+  bottom: 0;
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: var(--r);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  box-shadow: var(--shadow);
+}
+.mus-fx-pop section {
+  border: 0;
+  padding: 6px 0 0;
+}
+.mus-fx-pop h4 {
+  display: none;
+}
+
+.mus-open {
+  position: absolute;
+  top: 46px;
+  left: 10px;
+  z-index: 20;
+  width: min(420px, calc(100% - 20px));
+  max-height: 70%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-solid);
+  box-shadow: var(--shadow);
+}
+.mus-open-list {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mus-open-list .ui-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.mus-open-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .mus-pads {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mus-track {
+    grid-template-columns: 14px minmax(90px, 1fr) 30px 30px minmax(80px, 120px) 34px;
+  }
+  .mus-track .ui-knob,
+  .mus-arm,
+  .mus-track > .ui-icon-btn:first-of-type {
+    display: none;
+  }
+}

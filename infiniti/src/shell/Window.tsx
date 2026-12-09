@@ -36,8 +36,8 @@ class AppBoundary extends Component<{ appName: string; onRestart: () => void; ch
     return { error };
   }
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error(`[app] ${this.props.appName} abgestuerzt`, error, info.componentStack);
-    logAction('system', `${this.props.appName} ist abgestuerzt: ${error.message}`, { level: 'error', source: 'system' });
+    console.error(`[app] ${this.props.appName} abgestürzt`, error, info.componentStack);
+    logAction('system', `${this.props.appName} ist abgestürzt: ${error.message}`, { level: 'error', source: 'system' });
   }
   render() {
     if (this.state.error) {
@@ -250,7 +250,7 @@ export function Window({ id }: { id: string }) {
               <button className="win-ctrl" title="Vollbild" aria-label="Vollbild" onClick={() => void setFullscreen(id, true)}>
                 <Icon name="fullscreen" size={15} />
               </button>
-              <button className="win-ctrl close" title="Schliessen" aria-label="Schliessen" onClick={() => void closeWindow(id)}>
+              <button className="win-ctrl close" title="Schließen" aria-label="Schließen" onClick={() => void closeWindow(id)}>
                 <Icon name="close" size={16} />
               </button>
             </div>

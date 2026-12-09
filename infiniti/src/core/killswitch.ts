@@ -25,7 +25,7 @@ export function triggerKillSwitch(reason = 'Benutzer'): string[] {
   }
   killState.set({ engagedAt: Date.now() });
   bus.emit(EV.killSwitch, { reason, stopped });
-  logAction('sicherheit', `Not-Aus ausgeloest (${reason}). Gestoppt: ${stopped.join(', ') || 'nichts aktiv'}`, {
+  logAction('sicherheit', `Not-Aus ausgelöst (${reason}). Gestoppt: ${stopped.join(', ') || 'nichts aktiv'}`, {
     level: 'critical',
     source: 'system',
   });
@@ -41,7 +41,7 @@ export function installKillSwitchHotkey(): () => void {
     presses = [...presses.filter((p) => now - p < 900), now];
     if (presses.length >= 3) {
       presses = [];
-      triggerKillSwitch('Tastenkuerzel 3x Esc');
+      triggerKillSwitch('Tastenkürzel 3x Esc');
     }
   };
   window.addEventListener('keydown', onKey, true);

@@ -210,7 +210,7 @@ export function HandCursor() {
       {showPreview && (
         <div className="hand-preview">
           <canvas ref={preview} width={192} height={144} />
-          <span>{status.paused ? 'Pausiert: 2 offene Haende halten' : 'Pinch = Klick, Faust = Scrollen'}</span>
+          <span>{status.paused ? 'Pausiert: 2 offene Hände halten' : 'Pinch = Klick, Faust = Scrollen'}</span>
         </div>
       )}
     </>

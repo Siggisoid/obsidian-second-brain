@@ -40,7 +40,7 @@ export function ControlCenter() {
       <div className="panel-pop" role="dialog" aria-label="Kontrollzentrum">
         <div className="cc-grid">
           <Tile icon="hand" title="Handsteuerung" sub={hands === 'running' ? 'Kamera aktiv' : hands === 'loading' ? 'Startet' : 'Aus'} on={hands === 'running'} onClick={() => void toggleHands()} />
-          <Tile icon="mic" title="Sprache" sub={voice === 'off' ? 'Aus' : voice === 'wake' ? 'Wake Word' : 'Hoert zu'} on={voice !== 'off'} onClick={() => void toggleVoice()} />
+          <Tile icon="mic" title="Sprache" sub={voice === 'off' ? 'Aus' : voice === 'wake' ? 'Wake Word' : 'Hört zu'} on={voice !== 'off'} onClick={() => void toggleVoice()} />
           <Tile
             icon={theme === 'dark' ? 'moon' : 'sun'}
             title={theme === 'dark' ? 'Dunkel' : 'Hell'}
@@ -48,7 +48,7 @@ export function ControlCenter() {
             on={theme === 'dark'}
             onClick={() => updateSettings('theme', theme === 'dark' ? 'light' : 'dark')}
           />
-          <Tile icon="bell" title="Nicht stoeren" sub={dnd ? 'Ein' : 'Aus'} on={dnd} onClick={() => notifyStore.set({ dnd: !dnd })} />
+          <Tile icon="bell" title="Nicht stören" sub={dnd ? 'Ein' : 'Aus'} on={dnd} onClick={() => notifyStore.set({ dnd: !dnd })} />
           <Tile
             icon={full ? 'exitFullscreen' : 'fullscreen'}
             title="Vollbild"
@@ -66,7 +66,7 @@ export function ControlCenter() {
           />
           <Tile icon="sparkle" title="Partikel" sub={s.particles ? 'Ein' : 'Aus'} on={s.particles} onClick={() => updateSettings('particles', !s.particles)} />
           <div className="cc-wide ui-panel" style={{ display: 'grid', gap: 12 }}>
-            <Slider label="Lautstaerke" value={s.master} onChange={(v) => updateSettings('audio', { master: v })} format={(v) => `${Math.round(v * 100)} %`} />
+            <Slider label="Lautstärke" value={s.master} onChange={(v) => updateSettings('audio', { master: v })} format={(v) => `${Math.round(v * 100)} %`} />
             <Slider label="Glas-Effekt" value={s.glass} onChange={(v) => updateSettings('glass', v)} format={(v) => `${Math.round(v * 100)} %`} />
             <div className="ui-field">
               <span className="ui-label">Akzentfarbe</span>
@@ -127,7 +127,7 @@ export function NotificationCenter() {
           </div>
           {items.length > 0 && (
             <button className="ui-btn sm ghost" onClick={clearNotifications}>
-              Alle loeschen
+              Alle löschen
             </button>
           )}
         </div>

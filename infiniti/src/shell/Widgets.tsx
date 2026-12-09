@@ -56,7 +56,7 @@ function SystemWidget() {
       <div className="ui-row wrap" style={{ gap: 6, marginTop: 8 }}>
         <span className="ui-badge accent">Leistung: {tierLabel}</span>
         <span className={`ui-badge ${online ? 'ok' : 'warn'}`}>{online ? 'Online' : 'Offline'}</span>
-        <span className={`ui-badge ${hands.state === 'running' ? 'ok' : ''}`}>{hands.state === 'running' ? `Haende ${hands.fps} fps` : 'Haende aus'}</span>
+        <span className={`ui-badge ${hands.state === 'running' ? 'ok' : ''}`}>{hands.state === 'running' ? `Hände ${hands.fps} fps` : 'Hände aus'}</span>
         {active.microphone && <span className="ui-badge warn">Mikrofon an</span>}
         <span className="ui-badge">{host === 'artifact' ? 'Claude-Ansicht' : 'Browser'}</span>
       </div>

@@ -12,23 +12,23 @@ export type Grant = 'granted' | 'denied' | 'prompt';
 export const PERMISSION_INFO: Record<PermKind, { label: string; text: string }> = {
   camera: {
     label: 'Kamera',
-    text: 'Fuer Handtracking. Die Bilder werden nur lokal auf diesem Geraet ausgewertet und nie hochgeladen.',
+    text: 'Für Handtracking. Die Bilder werden nur lokal auf diesem Gerät ausgewertet und nie hochgeladen.',
   },
   microphone: {
     label: 'Mikrofon',
-    text: 'Fuer Sprachbefehle, Wake Word und Doppelklatschen. Solange es aktiv ist, leuchtet die Anzeige in der Menueleiste.',
+    text: 'Für Sprachbefehle, Wake Word und Doppelklatschen. Solange es aktiv ist, leuchtet die Anzeige in der Menüleiste.',
   },
   ai: {
     label: 'KI-Dienst',
-    text: 'Deine Frage und die noetigen Daten werden an den gewaehlten KI-Anbieter gesendet. Ohne Zustimmung bleibt die KI aus.',
+    text: 'Deine Frage und die nötigen Daten werden an den gewählten KI-Anbieter gesendet. Ohne Zustimmung bleibt die KI aus.',
   },
   network: {
     label: 'Internet-Recherche',
-    text: 'Suchanfragen werden an Wikipedia gesendet. Es werden keine privaten Dateien uebertragen.',
+    text: 'Suchanfragen werden an Wikipedia gesendet. Es werden keine privaten Dateien übertragen.',
   },
   cloud: {
     label: 'Cloud-Synchronisierung',
-    text: 'Einstellungen und ausgewaehlte Daten werden in deinem Claude-Konto gespeichert, um sie auf anderen Geraeten zu nutzen.',
+    text: 'Einstellungen und ausgewählte Daten werden in deinem Claude-Konto gespeichert, um sie auf anderen Geräten zu nutzen.',
   },
 };
 
@@ -85,7 +85,7 @@ export async function requestPermission(kind: PermKind, reason: string, source: 
     remembered: r.value === 'always' ? { ...st.remembered, [kind]: 'granted' } : st.remembered,
   }));
   persist();
-  logAction('berechtigung', `${info.label}: ${granted ? (r.value === 'always' ? 'immer erlaubt' : 'fuer diese Sitzung erlaubt') : 'abgelehnt'}`, {
+  logAction('berechtigung', `${info.label}: ${granted ? (r.value === 'always' ? 'immer erlaubt' : 'für diese Sitzung erlaubt') : 'abgelehnt'}`, {
     level: 'warn',
     source,
   });

@@ -133,7 +133,7 @@ function startDictation(mode: 'command' | 'wake'): boolean {
   ].filter(Boolean);
   // Must be called directly from the user's click: nothing awaited before it.
   d.start().catch((e: any) => {
-    voiceStore.set({ mode: 'off', error: e?.code === 'not_granted' ? 'Spracheingabe wurde nicht erlaubt.' : 'Spracheingabe nicht verfuegbar.' });
+    voiceStore.set({ mode: 'off', error: e?.code === 'not_granted' ? 'Spracheingabe wurde nicht erlaubt.' : 'Spracheingabe nicht verfügbar.' });
   });
   return true;
 }
@@ -141,14 +141,14 @@ function startDictation(mode: 'command' | 'wake'): boolean {
 // ---------------------------------------------------------------- browser
 
 async function ensureMic(): Promise<boolean> {
-  return requestPermission('microphone', 'INFINITI moechte das Mikrofon fuer Sprachbefehle nutzen.');
+  return requestPermission('microphone', 'INFINITI möchte das Mikrofon für Sprachbefehle nutzen.');
 }
 
 function runRec(mode: 'command' | 'wake') {
   rec?.abort();
   const r = createRec();
   if (!r) {
-    voiceStore.set({ error: 'Dieser Browser unterstuetzt keine Spracherkennung (z. B. Chrome, Edge oder Safari verwenden).' });
+    voiceStore.set({ error: 'Dieser Browser unterstützt keine Spracherkennung (z. B. Chrome, Edge oder Safari verwenden).' });
     notify({ title: 'Sprachsteuerung', body: voiceStore.get().error ?? undefined, tone: 'warn' });
     return;
   }
@@ -210,7 +210,7 @@ export async function listenOnce(): Promise<void> {
     wantWake = false;
     if (!startDictation('command')) {
       void claudeCap('dictation');
-      notify({ title: 'Sprachsteuerung', body: 'Spracheingabe ist in dieser Ansicht nicht verfuegbar. Tippe deine Frage in den Assistenten.', tone: 'info' });
+      notify({ title: 'Sprachsteuerung', body: 'Spracheingabe ist in dieser Ansicht nicht verfügbar. Tippe deine Frage in den Assistenten.', tone: 'info' });
     }
     return;
   }
@@ -224,7 +224,7 @@ export async function startWakeWord(): Promise<void> {
   if (isArtifact()) {
     if (!startDictation('wake')) {
       wantWake = false;
-      notify({ title: 'Wake Word', body: 'In dieser Ansicht ist dauerhaftes Zuhoeren nicht moeglich.', tone: 'info' });
+      notify({ title: 'Wake Word', body: 'In dieser Ansicht ist dauerhaftes Zuhören nicht möglich.', tone: 'info' });
     }
     return;
   }
@@ -257,7 +257,7 @@ export async function startClapDetection(): Promise<boolean> {
     setSensorActive('microphone', true);
     return true;
   } catch (err) {
-    notify({ title: 'Doppelklatschen', body: `Mikrofon nicht verfuegbar: ${err instanceof Error ? err.message : err}`, tone: 'error' });
+    notify({ title: 'Doppelklatschen', body: `Mikrofon nicht verfügbar: ${err instanceof Error ? err.message : err}`, tone: 'error' });
     return false;
   }
 }

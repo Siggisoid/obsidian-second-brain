@@ -1,0 +1,102 @@
+/* Shared AIR app chrome: hand status bar and hand markers. */
+.airk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 6px 3px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--text-2);
+  max-width: 100%;
+}
+.airk-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-3);
+  flex: none;
+}
+.airk-bar[data-state='running'] .airk-dot {
+  background: var(--ok);
+  box-shadow: 0 0 10px var(--ok);
+}
+.airk-bar[data-state='loading'] .airk-dot {
+  background: var(--warn);
+  animation: airk-pulse 1s infinite;
+}
+.airk-bar[data-state='error'] .airk-dot,
+.airk-bar[data-state='unavailable'] .airk-dot {
+  background: var(--danger);
+}
+.airk-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1 1 auto;
+}
+.airk-hint {
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+}
+.airk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+  flex: none;
+}
+.airk-btn:hover {
+  background: var(--hover);
+}
+.airk-btn.primary {
+  background: var(--grad);
+  color: #fff;
+  border-color: transparent;
+}
+.airk-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@keyframes airk-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Hand marker drawn by AIR apps over their own stages. */
+.airk-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  border: 2px solid var(--marker, var(--accent));
+  box-shadow: 0 0 14px var(--marker, var(--accent));
+  pointer-events: none;
+  transition: width 0.12s, height 0.12s, margin 0.12s, background 0.12s;
+  z-index: 5;
+}
+.airk-marker.down {
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  background: var(--marker, var(--accent));
+}
+.airk-marker[hidden] {
+  display: none;
+}

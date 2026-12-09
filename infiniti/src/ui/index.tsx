@@ -410,7 +410,7 @@ export function Swatches({ value, onChange, colors = PALETTE }: { value: string;
           onClick={() => onChange(c)}
         />
       ))}
-      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Eigene Farbe" style={{ width: 30, height: 28, border: 0, background: 'none', padding: 0 }} />
+      <input type="color" className="ui-swatch-input" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Eigene Farbe" title="Eigene Farbe" />
     </div>
   );
 }

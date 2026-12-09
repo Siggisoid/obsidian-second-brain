@@ -12,6 +12,9 @@ import { useStore } from '../core/store';
 import { HandCursor } from '../input/hands/HandCursor';
 import { stopHands } from '../input/hands/service';
 import { stopVoiceNow, toggleHands, toggleVoice } from '../input/controller';
+import { startClapDetection, startWakeWord } from '../input/voice/engine';
+import { permStore } from '../core/permissions';
+import { initAssistant } from '../assistant/engine';
 import { Orb } from '../assistant/Orb';
 import { Button, Segmented } from '../ui';
 import { Icon } from '../ui/icons';
@@ -84,14 +87,14 @@ function ExitScreen() {
     <div className="exit-screen">
       <LogoMark size={64} />
       <h1 style={{ fontSize: 30 }}>Du hast INFINITI verlassen</h1>
-      <p>Kamera, Mikrofon und Sprachausgabe sind gestoppt. Dein Betriebssystem ist wieder vollstaendig nutzbar; du kannst diesen Tab oder dieses Fenster einfach schliessen. Deine Dateien bleiben lokal gespeichert.</p>
+      <p>Kamera, Mikrofon und Sprachausgabe sind gestoppt. Dein Betriebssystem ist wieder vollständig nutzbar; du kannst diesen Tab oder dieses Fenster einfach schließen. Deine Dateien bleiben lokal gespeichert.</p>
       <div className="ui-row" style={{ justifyContent: 'center' }}>
         <Button variant="primary" size="lg" icon="arrowLeft" onClick={() => shellStore.set({ exited: false })}>
-          Zurueck zu INFINITI
+          Zurück zu INFINITI
         </Button>
         {pwa && (
           <Button size="lg" icon="close" onClick={() => window.close()}>
-            Fenster schliessen
+            Fenster schließen
           </Button>
         )}
       </div>
@@ -109,12 +112,12 @@ function Welcome({ onDone }: { onDone: () => void }) {
           <LogoMark size={40} />
           <h3 style={{ fontSize: 24 }}>Willkommen bei INFINITI</h3>
         </div>
-        <p>Eine eigene Computer-Umgebung mit Fenstern, Apps, KI-Assistent, Hand- und Sprachsteuerung, 3D Studio und AIR Music Studio. Alles laeuft lokal in diesem Browser.</p>
+        <p>Eine eigene Computer-Umgebung mit Fenstern, Apps, KI-Assistent, Hand- und Sprachsteuerung, 3D Studio und AIR Music Studio. Alles läuft lokal in diesem Browser.</p>
         <ul>
           <li>Kamera und Mikrofon starten nur, wenn du es erlaubst. Aktive Sensoren siehst du immer oben rechts.</li>
           <li>Die KI arbeitet online und erst nach deiner Zustimmung. Ohne Internet bleibt alles andere nutzbar.</li>
-          <li>Not-Aus: dreimal Esc druecken oder den roten Knopf im Kontrollzentrum nutzen.</li>
-          <li>Suche und Apps: Strg+K. Zurueck zum Betriebssystem: INFINITI-Menue oben links.</li>
+          <li>Not-Aus: dreimal Esc drücken oder den roten Knopf im Kontrollzentrum nutzen.</li>
+          <li>Suche und Apps: Strg+K. Zurück zum Betriebssystem: INFINITI-Menü oben links.</li>
         </ul>
         <label className="ui-field">
           <span className="ui-label">Wie darf dich der Assistent nennen? (optional)</span>
@@ -163,20 +166,31 @@ export function Shell() {
     const t0 = performance.now();
     registerSystemActions();
     registerAppActions();
+    initAssistant();
     const offKill = installKillSwitchHotkey();
     const offKillBus = bus.on(EV.killSwitch, () => shellStore.set({ killFlash: Date.now() }));
     (async () => {
       await vfs.ready();
       await runFirstRunHooks();
-      if (!vfs.persistent) notify({ title: 'Speicher nur temporaer', body: 'Diese Umgebung erlaubt keinen dauerhaften Speicher. Sichere wichtige Dateien ueber Einstellungen > Speicher.', tone: 'warn', duration: 9000 });
+      if (!vfs.persistent) notify({ title: 'Speicher nur temporär', body: 'Diese Umgebung erlaubt keinen dauerhaften Speicher. Sichere wichtige Dateien über Einstellungen > Speicher.', tone: 'warn', duration: 9000 });
       if (getSettings().onboardingDone) restoreSession();
       const wait = Math.max(0, 900 - (performance.now() - t0));
       setTimeout(() => setBooted(true), wait);
       if (isArtifact()) for (const c of ['sample', 'downloads', 'tts', 'dictation']) void claudeCap(c);
       setTimeout(() => void analyzeHardware(), 2500);
+      // Wake word and double clap resume only if the user enabled them and allowed
+      // the microphone permanently; the menu bar shows the open microphone.
+      const v = getSettings().voice;
+      if (!isArtifact() && permStore.get().remembered.microphone === 'granted' && (v.wakeWord || v.clap)) {
+        setTimeout(() => {
+          if (v.wakeWord) void startWakeWord();
+          if (v.clap) void startClapDetection();
+          notify({ title: 'Mikrofon aktiv', body: v.wakeWord ? 'INFINITI hört auf das Wake Word. Ausschalten in Einstellungen > Mikrofon.' : 'Doppelklatschen ist aktiv. Ausschalten in Einstellungen > Mikrofon.', tone: 'info' });
+        }, 1500);
+      }
     })();
     const backupTimer = setInterval(() => void runAutoBackup(), 15 * 60 * 1000);
-    const onOnline = () => notify({ title: platformStore.get().online ? 'Wieder online' : 'Offline', body: platformStore.get().online ? 'KI und Recherche sind wieder verfuegbar.' : 'KI und Recherche pausieren. Alle anderen Funktionen laufen weiter.', tone: platformStore.get().online ? 'success' : 'warn' });
+    const onOnline = () => notify({ title: platformStore.get().online ? 'Wieder online' : 'Offline', body: platformStore.get().online ? 'KI und Recherche sind wieder verfügbar.' : 'KI und Recherche pausieren. Alle anderen Funktionen laufen weiter.', tone: platformStore.get().online ? 'success' : 'warn' });
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOnline);
     return () => {

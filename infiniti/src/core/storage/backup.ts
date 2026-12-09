@@ -63,7 +63,7 @@ export async function restoreBackup(file: Blob, opts: { settings?: boolean } = {
   const files = await readZip(file);
   const dec = new TextDecoder();
   const nodes = parseJSON<VNode[]>(dec.decode(files.get('nodes.json') ?? new Uint8Array()), []);
-  if (!Array.isArray(nodes) || !nodes.length) throw new Error('Sicherung enthaelt keine Dateiliste');
+  if (!Array.isArray(nodes) || !nodes.length) throw new Error('Sicherung enthält keine Dateiliste');
   const blobs = new Map<string, { type: string; data: ArrayBuffer }>();
   for (const n of nodes) {
     if (n.kind !== 'file') continue;
@@ -123,9 +123,9 @@ export async function deleteLocalBackup(id: number): Promise<void> {
 }
 
 /** Store a local snapshot and keep only the newest N. Skips very large file systems. */
-export async function runAutoBackup(): Promise<boolean> {
+export async function runAutoBackup(force = false): Promise<boolean> {
   const s = getSettings();
-  if (!s.storage.autoBackup) return false;
+  if (!s.storage.autoBackup && !force) return false;
   if (vfs.usage().bytes > AUTO_LIMIT_BYTES) return false;
   try {
     const blob = await createBackup();

@@ -129,7 +129,7 @@ async function loadLandmarker(): Promise<HL> {
       try {
         landmarker = await HandLandmarker.createFromOptions(fileset, opts('GPU'));
       } catch (err) {
-        console.warn('[hands] GPU-Delegate nicht verfuegbar, nutze CPU', err);
+        console.warn('[hands] GPU-Delegate nicht verfügbar, nutze CPU', err);
         landmarker = await HandLandmarker.createFromOptions(fileset, opts('CPU'));
       }
       return landmarker;
@@ -158,12 +158,12 @@ export async function startHands(source: 'camera' | File = 'camera'): Promise<bo
       handStatus.set({
         state: 'unavailable',
         error: isArtifact()
-          ? 'In dieser eingebetteten Ansicht ist die Kamera gesperrt. Oeffne INFINITI im Browser (Standalone/PWA) oder nutze eine Videodatei.'
+          ? 'In dieser eingebetteten Ansicht ist die Kamera gesperrt. Öffne INFINITI im Browser (Standalone/PWA) oder nutze eine Videodatei.'
           : 'Dieser Browser bietet keinen Kamerazugriff.',
       });
       return false;
     }
-    const ok = await requestPermission('camera', 'INFINITI moechte die Kamera fuer die Handsteuerung nutzen.');
+    const ok = await requestPermission('camera', 'INFINITI möchte die Kamera für die Handsteuerung nutzen.');
     if (!ok) return false;
   }
   handStatus.set({ state: 'loading', error: undefined, source: source === 'camera' ? 'camera' : 'video' });
@@ -369,7 +369,7 @@ function processResult(all: Landmark[][], handed: { categoryName: string }[][], 
         handStatus.set({ controlPaused: paused });
         notify({
           title: paused ? 'Handsteuerung pausiert' : 'Handsteuerung aktiv',
-          body: paused ? 'Zwei offene Haende erneut 2 Sekunden halten, um fortzusetzen.' : undefined,
+          body: paused ? 'Zwei offene Hände erneut 2 Sekunden halten, um fortzusetzen.' : undefined,
           tone: 'info',
         });
       }

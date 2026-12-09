@@ -1,5 +1,6 @@
 // Action log: every critical or permission-relevant action is recorded locally
 // so the user can audit what INFINITI (and the assistant) did.
+import { getSettings } from './settings';
 import { createStore } from './store';
 import { parseJSON, safeStorage, uid } from './util';
 
@@ -37,7 +38,7 @@ export function logAction(
   const s = actionLog.get();
   const level = opts.level ?? 'info';
   // Critical entries and errors are always kept, even if logging is turned off.
-  if (!s.enabled && level === 'info') return;
+  if ((!s.enabled || !getSettings().privacy.actionLog) && level === 'info') return;
   const e: LogEntry = { id: uid(), t: Date.now(), level, source: opts.source ?? 'user', category, message };
   actionLog.set({ entries: [...s.entries.slice(-(MAX - 1)), e] });
 }

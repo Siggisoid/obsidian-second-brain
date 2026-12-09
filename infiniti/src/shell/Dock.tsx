@@ -96,14 +96,14 @@ export function Dock() {
                   onClick={() => activateApp(id)}
                   onContext={(e) =>
                     openContextMenu(e, [
-                      { label: 'Oeffnen', icon: 'arrowUp', onSelect: () => activateApp(id) },
+                      { label: 'Öffnen', icon: 'arrowUp', onSelect: () => activateApp(id) },
                       ...(!app.singleInstance ? [{ label: 'Neues Fenster', icon: 'plus', onSelect: () => void openApp(id) }] : []),
                       { label: pins.includes(id) ? 'Aus dem Dock entfernen' : 'Im Dock behalten', icon: 'star', onSelect: () => togglePin(id) },
                       ...(isRunning
                         ? [
                             { separator: true, label: '' },
                             {
-                              label: 'Alle Fenster schliessen',
+                              label: 'Alle Fenster schließen',
                               icon: 'close',
                               danger: true,
                               onSelect: () => wmStore.get().windows.filter((w) => w.appId === id).forEach((w) => void closeWindow(w.id)),

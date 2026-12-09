@@ -93,7 +93,7 @@ export function openApp(appId: string, args?: AppLaunchArgs, source: LogSource =
     opened: Date.now(),
   };
   wmStore.set({ windows: [...s.windows, win], focused: win.id, zTop: z, showDesktop: false });
-  if (source !== 'user') logAction('fenster', `${app.name} geoeffnet`, { source });
+  if (source !== 'user') logAction('fenster', `${app.name} geöffnet`, { source });
   persistSession();
   return win.id;
 }
@@ -102,7 +102,7 @@ export function openApp(appId: string, args?: AppLaunchArgs, source: LogSource =
 export function openFile(path: string, source: LogSource = 'user'): string | null {
   const app = appForFile(path);
   if (!app) {
-    notify({ title: 'Keine passende App', body: `Fuer ${basename(path)} ist keine App registriert.`, tone: 'warn' });
+    notify({ title: 'Keine passende App', body: `Für ${basename(path)} ist keine App registriert.`, tone: 'warn' });
     return null;
   }
   return openApp(app.id, { path }, source);

@@ -70,7 +70,7 @@ export function MenuBar({ onStopHands, onStopVoice, onToggleHands, onToggleVoice
       </button>
       {panel === 'menu' && (
         <div className="mb-menu" style={{ left: 8 }} role="menu">
-          <MenuEntry icon="info" label="Ueber INFINITI" onClick={() => openApp('settings', { tab: 'about' })} />
+          <MenuEntry icon="info" label="Über INFINITI" onClick={() => openApp('settings', { tab: 'about' })} />
           <MenuEntry icon="settings" label="Einstellungen" sc="Alt+," onClick={() => openApp('settings')} />
           <MenuEntry icon="cpu" label="Hardware-Analyse" onClick={() => openApp('settings', { tab: 'hardware' })} />
           <MenuEntry icon="hand" label="Handsteuerung und Kalibrierung" onClick={() => openApp('handcontrol')} />
@@ -79,7 +79,7 @@ export function MenuBar({ onStopHands, onStopVoice, onToggleHands, onToggleVoice
           <MenuEntry icon="tile" label="Fenster anordnen" sc="Alt+T" onClick={tileWindows} />
           <MenuEntry icon="minus" label="Alle minimieren" sc="Alt+D" onClick={minimizeAll} />
           <div className="menu-sep" />
-          <MenuEntry icon="stopCircle" label="Not-Aus (alles stoppen)" sc="3x Esc" danger onClick={() => triggerKillSwitch('Menue')} />
+          <MenuEntry icon="stopCircle" label="Not-Aus (alles stoppen)" sc="3x Esc" danger onClick={() => triggerKillSwitch('Menü')} />
           <MenuEntry icon="logout" label="INFINITI verlassen" onClick={exitInfiniti} />
         </div>
       )}
@@ -95,7 +95,7 @@ export function MenuBar({ onStopHands, onStopVoice, onToggleHands, onToggleVoice
               {!compact && <MenuEntry icon="maximize" label={focusedWin.maximized ? 'Wiederherstellen' : 'Maximieren'} sc="Alt+Enter" onClick={() => toggleMaximize(focusedWin.id)} />}
               <MenuEntry icon="fullscreen" label="Vollbild" onClick={() => void setFullscreen(focusedWin.id, true)} />
               <div className="menu-sep" />
-              <MenuEntry icon="close" label="Fenster schliessen" sc="Alt+W" onClick={() => void closeWindow(focusedWin.id)} />
+              <MenuEntry icon="close" label="Fenster schließen" sc="Alt+W" onClick={() => void closeWindow(focusedWin.id)} />
             </div>
           )}
         </>
@@ -123,13 +123,13 @@ export function MenuBar({ onStopHands, onStopVoice, onToggleHands, onToggleVoice
           </button>
         )}
         {active.ai && (
-          <span className="mb-sensor ai" title="Eine Anfrage an den KI-Dienst laeuft">
+          <span className="mb-sensor ai" title="Eine Anfrage an den KI-Dienst läuft">
             <span className="dot" />
             KI
           </span>
         )}
         {active.network && (
-          <span className="mb-sensor net" title="Internet-Recherche laeuft">
+          <span className="mb-sensor net" title="Internet-Recherche läuft">
             <span className="dot" />
             Web
           </span>

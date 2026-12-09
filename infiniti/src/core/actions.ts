@@ -31,6 +31,8 @@ export interface ActionDef {
   critical?: boolean;
   /** Offered in AIR Control and the launcher (default true). */
   userVisible?: boolean;
+  /** Only reads state and changes nothing (the AI may call it without extra confirmation). */
+  readOnly?: boolean;
   run: (params: Record<string, unknown>) => Promise<ActionResult | void> | ActionResult | void;
 }
 
@@ -87,10 +89,10 @@ export async function runAction(
   if (err) return { ok: false, message: err };
   if (def.critical && source !== 'user') {
     const ok = await confirmDialog({
-      title: 'Aktion bestaetigen',
-      message: `${sourceLabel(source)} moechte "${def.title}" ausfuehren.`,
+      title: 'Aktion bestätigen',
+      message: `${sourceLabel(source)} möchte "${def.title}" ausführen.`,
       details: [def.description, ...Object.entries(p).map(([k, v]) => `${k}: ${String(v).slice(0, 200)}`)],
-      confirmLabel: 'Ausfuehren',
+      confirmLabel: 'Ausführen',
       danger: true,
     });
     if (!ok) {

@@ -131,7 +131,7 @@ export async function saveFile(data: Blob | string, filename: string): Promise<b
   if (isArtifact()) {
     const dl = await claudeCap<any>('downloads');
     if (!dl) {
-      notify({ title: 'Export nicht verfuegbar', body: 'Diese Umgebung erlaubt keine Downloads.', tone: 'warn' });
+      notify({ title: 'Export nicht verfügbar', body: 'Diese Umgebung erlaubt keine Downloads.', tone: 'warn' });
       return false;
     }
     let name = filename;

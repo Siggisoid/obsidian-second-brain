@@ -23,21 +23,21 @@ export function registerSystemActions() {
   const appIds = allApps().map((a) => a.id);
   registerAction({
     id: 'system.openApp',
-    title: 'App oeffnen',
-    description: 'Oeffnet eine INFINITI-App nach Name oder ID.',
+    title: 'App öffnen',
+    description: 'Öffnet eine INFINITI-App nach Name oder ID.',
     category: 'system',
     params: [{ name: 'app', type: 'string', description: `App-Name oder ID (${appIds.join(', ')})`, required: true }],
     run: (p) => {
       const app = findApp(String(p.app));
       if (!app) return { ok: false, message: `Keine App "${p.app}" gefunden` };
       openApp(app.id, undefined, 'ai');
-      return { ok: true, message: `${app.name} geoeffnet` };
+      return { ok: true, message: `${app.name} geöffnet` };
     },
   });
   registerAction({
     id: 'system.closeApp',
-    title: 'App schliessen',
-    description: 'Schliesst alle Fenster einer App (nicht gespeicherte Aenderungen werden abgefragt).',
+    title: 'App schließen',
+    description: 'Schließt alle Fenster einer App (nicht gespeicherte Änderungen werden abgefragt).',
     category: 'system',
     params: [{ name: 'app', type: 'string', description: 'App-Name oder ID', required: true }],
     run: async (p) => {
@@ -54,6 +54,7 @@ export function registerSystemActions() {
     description: 'Liefert die offenen Fenster (App und Titel).',
     category: 'system',
     userVisible: false,
+    readOnly: true,
     run: () => ({ ok: true, data: wmStore.get().windows.map((w) => ({ app: w.appId, title: w.title, minimized: w.minimized })) }),
   });
   registerAction({
@@ -62,6 +63,7 @@ export function registerSystemActions() {
     description: 'Liefert alle installierten INFINITI-Apps mit Beschreibung.',
     category: 'system',
     userVisible: false,
+    readOnly: true,
     run: () => ({ ok: true, data: allApps().map((a) => ({ id: a.id, name: a.name, description: a.description })) }),
   });
   registerAction({ id: 'system.tile', title: 'Fenster anordnen', description: 'Ordnet alle sichtbaren Fenster als Raster an.', category: 'system', run: () => tileWindows() });
@@ -79,14 +81,14 @@ export function registerSystemActions() {
   });
   registerAction({
     id: 'system.volume',
-    title: 'Lautstaerke setzen',
-    description: 'Setzt die Gesamtlautstaerke von 0 bis 100.',
+    title: 'Lautstärke setzen',
+    description: 'Setzt die Gesamtlautstärke von 0 bis 100.',
     category: 'system',
     params: [{ name: 'percent', type: 'number', description: '0 bis 100', required: true }],
     run: (p) => {
       const v = Math.max(0, Math.min(100, Number(p.percent)));
       updateSettings('audio', { master: v / 100 });
-      return { ok: true, message: `Lautstaerke ${v} %` };
+      return { ok: true, message: `Lautstärke ${v} %` };
     },
   });
   registerAction({
@@ -97,7 +99,7 @@ export function registerSystemActions() {
     params: [{ name: 'color', type: 'string', description: 'Hex-Farbe', required: true }],
     run: (p) => {
       const c = String(p.color);
-      if (!/^#[0-9a-f]{6}$/i.test(c)) return { ok: false, message: 'Ungueltige Farbe' };
+      if (!/^#[0-9a-f]{6}$/i.test(c)) return { ok: false, message: 'Ungültige Farbe' };
       updateSettings('accent', c);
       return { ok: true };
     },
@@ -106,7 +108,7 @@ export function registerSystemActions() {
   registerAction({
     id: 'system.wakeWord',
     title: 'Wake Word ein/aus',
-    description: 'Schaltet das Zuhoeren auf das Wort INFINITI ein oder aus.',
+    description: 'Schaltet das Zuhören auf das Wort INFINITI ein oder aus.',
     category: 'system',
     params: [{ name: 'on', type: 'boolean', description: 'true zum Einschalten', required: true }],
     run: async (p) => {
@@ -114,14 +116,15 @@ export function registerSystemActions() {
       return { ok: true };
     },
   });
-  registerAction({ id: 'system.search', title: 'Suche oeffnen', description: 'Oeffnet die Suche mit einem Begriff.', category: 'system', params: [{ name: 'query', type: 'string', description: 'Suchbegriff' }], run: (p) => openLauncher(String(p.query ?? '')) });
+  registerAction({ id: 'system.search', title: 'Suche öffnen', description: 'Öffnet die Suche mit einem Begriff.', category: 'system', params: [{ name: 'query', type: 'string', description: 'Suchbegriff' }], run: (p) => openLauncher(String(p.query ?? '')) });
   registerAction({ id: 'system.killSwitch', title: 'Not-Aus', description: 'Stoppt sofort Kamera, Mikrofon, KI-Anfragen, Sprache und Ton.', category: 'sicherheit', run: () => ({ ok: true, message: `Gestoppt: ${triggerKillSwitch('Aktion').join(', ')}` }) });
-  registerAction({ id: 'system.exit', title: 'INFINITI verlassen', description: 'Verlaesst die INFINITI-Oberflaeche und kehrt zum Betriebssystem zurueck.', category: 'system', run: () => exitInfiniti() });
+  registerAction({ id: 'system.exit', title: 'INFINITI verlassen', description: 'Verlässt die INFINITI-Oberfläche und kehrt zum Betriebssystem zurück.', category: 'system', run: () => exitInfiniti() });
   registerAction({
     id: 'files.search',
     title: 'Dateien suchen',
     description: 'Sucht lokale INFINITI-Dateien nach Name und Textinhalt. Liefert Pfade.',
     category: 'dateien',
+    readOnly: true,
     params: [{ name: 'query', type: 'string', description: 'Suchbegriff', required: true }],
     run: async (p) => {
       const hits = await vfs.search(String(p.query), { content: true, limit: 15 });
@@ -130,8 +133,8 @@ export function registerSystemActions() {
   });
   registerAction({
     id: 'files.open',
-    title: 'Datei oeffnen',
-    description: 'Oeffnet eine lokale Datei oder einen Ordner mit der passenden App.',
+    title: 'Datei öffnen',
+    description: 'Öffnet eine lokale Datei oder einen Ordner mit der passenden App.',
     category: 'dateien',
     params: [{ name: 'path', type: 'string', description: 'Pfad, z. B. /Notizen/Idee.md', required: true }],
     run: (p) => {
@@ -140,7 +143,7 @@ export function registerSystemActions() {
       if (!n) return { ok: false, message: 'Pfad nicht gefunden' };
       if (n.kind === 'dir') openApp('files', { path }, 'ai');
       else openFile(path, 'ai');
-      return { ok: true, message: `${path} geoeffnet` };
+      return { ok: true, message: `${path} geöffnet` };
     },
   });
   registerAction({

@@ -105,8 +105,8 @@ export function basename(path: string): string {
 
 export function validateName(name: string): string | null {
   if (!name || !name.trim()) return 'Name darf nicht leer sein';
-  if (name.includes('/') || name.includes('\\')) return 'Name darf keine Schraegstriche enthalten';
-  if (name === '.' || name === '..') return 'Ungueltiger Name';
+  if (name.includes('/') || name.includes('\\')) return 'Name darf keine Schrägstriche enthalten';
+  if (name === '.' || name === '..') return 'Ungültiger Name';
   if (name.length > 200) return 'Name ist zu lang (max. 200 Zeichen)';
   return null;
 }
@@ -138,7 +138,7 @@ class VirtualFS {
       for (const n of all) this.index(n);
       this.persistent = true;
     } catch (err) {
-      console.warn('[vfs] IndexedDB nicht verfuegbar, Dateien bleiben nur bis zum Schliessen erhalten', err);
+      console.warn('[vfs] IndexedDB nicht verfügbar, Dateien bleiben nur bis zum Schließen erhalten', err);
       this.db = null;
       this.persistent = false;
     }
@@ -435,7 +435,7 @@ class VirtualFS {
   async trash(path: string): Promise<void> {
     const n = this.resolve(path);
     if (!n || n.id === ROOT_ID) throw new Error('Nicht gefunden');
-    if (path === TRASH_PATH || DEFAULT_DIRS.includes(path)) throw new Error('Systemordner koennen nicht geloescht werden');
+    if (path === TRASH_PATH || DEFAULT_DIRS.includes(path)) throw new Error('Systemordner können nicht gelöscht werden');
     if (path.startsWith(TRASH_PATH + '/')) return this.deletePermanent(path);
     const trash = this.resolve(TRASH_PATH)!;
     const name = this.uniqueName(TRASH_PATH, n.name);
@@ -459,7 +459,7 @@ class VirtualFS {
   async deletePermanent(path: string): Promise<void> {
     const n = this.resolve(path);
     if (!n || n.id === ROOT_ID) throw new Error('Nicht gefunden');
-    if (DEFAULT_DIRS.includes(path)) throw new Error('Systemordner koennen nicht geloescht werden');
+    if (DEFAULT_DIRS.includes(path)) throw new Error('Systemordner können nicht gelöscht werden');
     const all = [n, ...this.walk(path)];
     if (this.db) {
       const tx = this.db.transaction(['nodes', 'blobs'], 'readwrite');

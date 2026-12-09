@@ -53,7 +53,7 @@ export async function confirmDialog(opts: {
     details: opts.details,
     buttons: [
       { label: opts.cancelLabel ?? 'Abbrechen', value: 'cancel', variant: 'ghost' },
-      { label: opts.confirmLabel ?? 'Bestaetigen', value: 'ok', variant: opts.danger ? 'danger' : 'primary' },
+      { label: opts.confirmLabel ?? 'Bestätigen', value: 'ok', variant: opts.danger ? 'danger' : 'primary' },
     ],
   });
   return r.value === 'ok';

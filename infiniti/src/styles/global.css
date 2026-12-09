@@ -649,3 +649,28 @@ input[type='range'].ui-range::-moz-range-thumb {
   min-height: 0;
   display: flex;
 }
+
+/* custom colour picker next to the swatches */
+.ui-swatch-input {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px dashed var(--line-strong);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  overflow: hidden;
+}
+.ui-swatch-input::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+.ui-swatch-input::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+.ui-swatch-input::-moz-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}

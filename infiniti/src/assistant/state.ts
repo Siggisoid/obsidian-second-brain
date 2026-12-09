@@ -14,9 +14,9 @@ export type OrbState =
   | 'error';
 
 export const ORB_LABEL: Record<OrbState, string> = {
-  sleep: 'Schlaeft',
+  sleep: 'Schläft',
   idle: 'Bereit',
-  listening: 'Hoert zu',
+  listening: 'Hört zu',
   thinking: 'Denkt nach',
   speaking: 'Spricht',
   working: 'Arbeitet',
@@ -38,6 +38,10 @@ export interface ChatMessage {
   provider?: string;
   pending?: boolean;
   error?: boolean;
+  /** File paths the message refers to (shown as open buttons). */
+  files?: string[];
+  /** Follow-up button, e.g. to open the AI settings. */
+  cta?: { label: string; app: string; args?: Record<string, unknown> };
 }
 
 export const assistantStore = createStore<{
