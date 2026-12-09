@@ -127,7 +127,7 @@ export class SceneView {
     RectAreaLightUniformsLib.init();
 
     this.persp = new THREE.PerspectiveCamera(45, 1, 0.05, 2000);
-    this.persp.position.set(7, 5, 8);
+    this.persp.position.set(9.5, 6.5, 11);
     this.ortho = new THREE.OrthographicCamera(-5, 5, 5, -5, -1000, 1000);
     this.camera = this.persp;
     this.scene.add(this.root, this.overlay, this.helpers, this.ambient, this.solidHemi);

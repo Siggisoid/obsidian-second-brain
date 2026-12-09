@@ -51,6 +51,7 @@ const KIND_BY_EXT: Record<string, FileKind> = {
   '.iinst': 'project',
   '.isketch': 'project',
   '.idj': 'project',
+  '.iproj': 'project',
 };
 
 export function kindOf(n: Pick<VNode, 'kind' | 'name' | 'mime'>): FileKind {

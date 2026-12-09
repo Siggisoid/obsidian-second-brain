@@ -867,6 +867,7 @@
   .pj-board {
     grid-template-columns: repeat(4, minmax(200px, 78%));
     scroll-snap-type: x mandatory;
+    scroll-padding-inline: 14px;
   }
   .pj-col {
     scroll-snap-align: start;

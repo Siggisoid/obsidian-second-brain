@@ -14,8 +14,9 @@ import { clamp } from '../../core/util';
 import { setCloseGuard, setWindowTitle, useIsFocused } from '../../shell/wm';
 import { Button, Fader, Icon, IconButton, Knob, Toggle } from '../../ui';
 import type { AppProps } from '../types';
-import { HandBar, PinchEdges, stampName, toLocal, useHands, useMinimized, useStageCursor } from '../airdraw/airkit';
+import { HandBar, stampName, useHands, useMinimized, useStageCursor } from '../airdraw/airkit';
 import { fmtTime } from './analysis';
+import { DjGestures, type DjControls } from './gestures';
 import { DECKS, DjEngine, HOT_CUES, MAX_REC_SECONDS, type DeckId, type DeckState, type MixState } from './engine';
 import { AUDIO_ACCEPT, demosMissing, demosWanted, ensureDemoLoops, isAudioName, listLibrary, loadTrack, MUSIC_DIR, saveMeta } from './library';
 import { CUE_COLORS, DECK_COLOR, drawOverview, drawZoom, fitCanvas, renderOverview } from './wave';
@@ -31,7 +32,6 @@ type DeckRefs = {
   span: number;
 };
 
-const filterLabel = (v: number) => (Math.abs(v) < 0.04 ? 'aus' : v < 0 ? `Tiefpass ${Math.round(-v * 100)} %` : `Hochpass ${Math.round(v * 100)} %`);
 const dbFmt = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(v <= -25.5 ? 0 : 1)} dB`;
 const eqFmt = (v: number) => (v <= -25.5 ? 'Kill' : dbFmt(v));
 const meterLevel = (peak: number) => clamp((20 * Math.log10(Math.max(1e-6, peak)) + 48) / 48, 0, 1);
@@ -307,17 +307,35 @@ function DjUI({ eng, winId, args, argsRev }: AppProps & { eng: DjEngine }) {
   const markers = useRef<(HTMLDivElement | null)[]>([]);
   const hud = useRef<HTMLDivElement>(null);
   const hudUntil = useRef(0);
-  const edges = useRef(new PinchEdges());
-  const gest = useRef(new Map<string, { deck: DeckId; x0: number; y0: number; t0: number; vol0: number; filt0: number; axis: 'x' | 'y' | null; consumed: boolean }>());
-  const both = useRef<{ cx0: number; xf0: number } | null>(null);
+  const gestures = useRef(new DjGestures());
+  const controls = useMemo<DjControls>(
+    () => ({
+      deck: (id) => {
+        const d = eng.deck(id);
+        return { volume: d.volume, filter: d.filter, playing: d.playing, loaded: !!d.track };
+      },
+      mix: (id, p) => eng.mix(id, p),
+      xfade: () => eng.store.get().xfade,
+      setXfade: (x) => eng.setXfade(x),
+      togglePlay: (id) => {
+        const willPlay = !eng.deck(id).playing;
+        void eng.togglePlay(id).then(() => {
+          if (willPlay && eng.ctx.state !== 'running' && hud.current) {
+            hud.current.textContent = 'Audio ist noch gesperrt: einmal in das Fenster klicken.';
+            hud.current.hidden = false;
+            hudUntil.current = performance.now() + 2500;
+          }
+        });
+      },
+    }),
+    [eng],
+  );
   useStageCursor(stageRef, airOn);
   useEffect(() => {
     if (airOn) return;
     for (const m of markers.current) if (m) m.hidden = true;
     if (hud.current) hud.current.hidden = true;
-    gest.current.clear();
-    edges.current.reset();
-    both.current = null;
+    gestures.current.reset();
   }, [airOn]);
 
   useHands(
@@ -325,87 +343,27 @@ function DjUI({ eng, winId, args, argsRev }: AppProps & { eng: DjEngine }) {
       const stage = stageRef.current;
       if (!stage) return;
       const now = performance.now();
-      const say = (text: string | null, hold = 0) => {
-        const el = hud.current;
-        if (!el) return;
-        if (text) {
-          el.textContent = text;
-          el.hidden = false;
-          if (hold) hudUntil.current = now + hold;
-        } else if (now > hudUntil.current) el.hidden = true;
-      };
+      const out = gestures.current.step(f, stage.getBoundingClientRect(), now, controls);
       for (let i = 0; i < 2; i++) {
-        const m = markers.current[i];
-        const h = f.hands[i];
-        if (!m) continue;
-        if (!h) {
-          m.hidden = true;
+        const el = markers.current[i];
+        const m = out.markers[i];
+        if (!el) continue;
+        if (!m || !m.inside) {
+          el.hidden = true;
           continue;
         }
-        const l = toLocal(stage, h.screen.x, h.screen.y);
-        m.hidden = !l.inside;
-        m.style.transform = `translate(${l.x}px, ${l.y}px)`;
-        m.classList.toggle('down', h.pinch.active);
-        m.dataset.deck = l.x < l.w / 2 ? 'A' : 'B';
+        el.hidden = false;
+        el.style.transform = `translate(${m.x}px, ${m.y}px)`;
+        el.classList.toggle('down', m.down);
+        el.dataset.deck = m.deck;
       }
-      for (const id of edges.current.lost(f)) gest.current.delete(id);
-      const rect = stage.getBoundingClientRect();
-      const pinching = f.hands.filter((h) => h.pinch.active && toLocal(stage, h.screen.x, h.screen.y).inside);
-      if (pinching.length === 2) {
-        for (const h of f.hands) edges.current.step(h);
-        for (const g of gest.current.values()) g.consumed = true;
-        const cx = (pinching[0].screen.x + pinching[1].screen.x) / 2;
-        if (!both.current) both.current = { cx0: cx, xf0: eng.store.get().xfade };
-        eng.setXfade(both.current.xf0 + (cx - both.current.cx0) / (rect.width * 0.5));
-        const x = eng.store.get().xfade;
-        say(`Crossfader: ${x < 0.48 ? 'A' : x > 0.52 ? 'B' : 'Mitte'} (${Math.round(x * 100)} %)`);
-        return;
-      }
-      both.current = null;
-      let text: string | null = null;
-      for (const h of f.hands) {
-        const e = edges.current.step(h);
-        if (e === 'down') {
-          const l = toLocal(stage, h.screen.x, h.screen.y);
-          if (!l.inside) continue;
-          const deck: DeckId = l.x < l.w / 2 ? 'A' : 'B';
-          const st = eng.deck(deck);
-          gest.current.set(h.id, { deck, x0: h.screen.x, y0: h.screen.y, t0: now, vol0: st.volume, filt0: st.filter, axis: null, consumed: false });
-        } else if (e === 'hold') {
-          const g = gest.current.get(h.id);
-          if (!g || g.consumed) continue;
-          const dx = h.screen.x - g.x0;
-          const dy = h.screen.y - g.y0;
-          if (!g.axis && Math.hypot(dx, dy) > 22) g.axis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x';
-          if (g.axis === 'y') {
-            const v = clamp(g.vol0 - dy / 220, 0, 1);
-            eng.mix(g.deck, { volume: v });
-            text = `Deck ${g.deck}: Lautstärke ${Math.round(v * 100)} %`;
-          } else if (g.axis === 'x') {
-            let v = clamp(g.filt0 + dx / 260, -1, 1);
-            if (Math.abs(v) < 0.04) v = 0;
-            eng.mix(g.deck, { filter: v });
-            text = `Deck ${g.deck}: Filter ${filterLabel(v)}`;
-          }
-        } else if (e === 'up') {
-          const g = gest.current.get(h.id);
-          gest.current.delete(h.id);
-          if (g && !g.consumed && !g.axis && now - g.t0 < 450) {
-            const st = eng.deck(g.deck);
-            if (!st.track) {
-              say(`Deck ${g.deck}: kein Track geladen`, 1200);
-              continue;
-            }
-            const willPlay = !st.playing;
-            void eng.togglePlay(g.deck).then(() => {
-              if (willPlay && eng.ctx.state !== 'running') say('Audio ist noch gesperrt: einmal in das Fenster klicken.', 2500);
-            });
-            say(`Deck ${g.deck}: ${willPlay ? 'Play' : 'Pause'}`, 900);
-            return;
-          }
-        }
-      }
-      say(text);
+      const el = hud.current;
+      if (!el) return;
+      if (out.text) {
+        el.textContent = out.text;
+        el.hidden = false;
+        if (out.hold) hudUntil.current = now + out.hold;
+      } else if (now > hudUntil.current) el.hidden = true;
     },
     airOn && !minimized,
   );
@@ -688,6 +646,16 @@ function DeckPanel({
         ))}
         <Knob value={st.fx.amount} onChange={(v) => eng.mix(id, { fx: { ...st.fx, amount: v } })} size={30} label="Stärke" defaultValue={0.5} color={DECK_COLOR[id]} />
         <span className="adj-gap" />
+        <Knob
+          value={st.filter}
+          min={-1}
+          max={1}
+          onChange={(v) => eng.mix(id, { filter: Math.abs(v) < 0.04 ? 0 : v })}
+          size={30}
+          label={st.filter === 0 ? 'Filter' : st.filter < 0 ? `Tiefpass ${Math.round(-st.filter * 100)}` : `Hochpass ${Math.round(st.filter * 100)}`}
+          defaultValue={0}
+          color={DECK_COLOR[id]}
+        />
         <IconButton icon="close" label={`Deck ${id} leeren`} disabled={!t || st.playing} onClick={() => eng.eject(id)} />
       </div>
     </section>
@@ -712,23 +680,14 @@ function Mixer({ eng, s, meterRefs, masterMeter }: { eng: DjEngine; s: MixState;
           return (
             <div key={id} className="adj-strip" style={{ '--deck': DECK_COLOR[id] } as CSSProperties}>
               <div className="adj-strip-head">{id}</div>
-              <Knob value={st.gain} min={-12} max={12} onChange={(v) => eng.mix(id, { gain: v })} size={30} label="Gain" format={dbFmt} defaultValue={0} color={DECK_COLOR[id]} />
-              <Knob value={st.eq.high} min={-26} max={6} onChange={(v) => eng.mix(id, { eq: { ...st.eq, high: v } })} size={30} label="Höhen" format={eqFmt} defaultValue={0} color={DECK_COLOR[id]} />
-              <Knob value={st.eq.mid} min={-26} max={6} onChange={(v) => eng.mix(id, { eq: { ...st.eq, mid: v } })} size={30} label="Mitten" format={eqFmt} defaultValue={0} color={DECK_COLOR[id]} />
-              <Knob value={st.eq.low} min={-26} max={6} onChange={(v) => eng.mix(id, { eq: { ...st.eq, low: v } })} size={30} label="Bass" format={eqFmt} defaultValue={0} color={DECK_COLOR[id]} />
-              <Knob
-                value={st.filter}
-                min={-1}
-                max={1}
-                onChange={(v) => eng.mix(id, { filter: Math.abs(v) < 0.04 ? 0 : v })}
-                size={30}
-                label="Filter"
-                format={(v) => (Math.abs(v) < 0.04 ? 'aus' : v < 0 ? `TP ${Math.round(-v * 100)}` : `HP ${Math.round(v * 100)}`)}
-                defaultValue={0}
-                color={DECK_COLOR[id]}
-              />
+              <div className="adj-knobs">
+                <Knob value={st.gain} min={-12} max={12} onChange={(v) => eng.mix(id, { gain: v })} size={30} label="Gain" format={dbFmt} defaultValue={0} color={DECK_COLOR[id]} />
+                <Knob value={st.eq.high} min={-26} max={6} onChange={(v) => eng.mix(id, { eq: { ...st.eq, high: v } })} size={30} label="Höhen" format={eqFmt} defaultValue={0} color={DECK_COLOR[id]} />
+                <Knob value={st.eq.mid} min={-26} max={6} onChange={(v) => eng.mix(id, { eq: { ...st.eq, mid: v } })} size={30} label="Mitten" format={eqFmt} defaultValue={0} color={DECK_COLOR[id]} />
+                <Knob value={st.eq.low} min={-26} max={6} onChange={(v) => eng.mix(id, { eq: { ...st.eq, low: v } })} size={30} label="Bass" format={eqFmt} defaultValue={0} color={DECK_COLOR[id]} />
+              </div>
               <div className="adj-fader-row">
-                <Fader value={st.volume} onChange={(v) => eng.mix(id, { volume: v })} height={118} label={`${Math.round(st.volume * 100)}`} />
+                <Fader value={st.volume} onChange={(v) => eng.mix(id, { volume: v })} height={100} label={`${Math.round(st.volume * 100)}`} />
                 <div className="adj-meter" ref={(el) => void (meterRefs[id].meter = el)} aria-hidden>
                   <i />
                 </div>

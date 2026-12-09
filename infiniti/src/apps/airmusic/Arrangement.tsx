@@ -9,7 +9,7 @@ import { isBlack, midiToName } from '../../audio/theory';
 import { DRUM_PIECES } from '../../audio/voices/drums';
 import { Button, capturePointer, IconButton, Select, Slider, Toggle } from '../../ui';
 import { averageVelocity, chromaticRows, deleteNotes, GRIDS, moveNotes, notesInRect, quantizeNotes, resizeNotes, setVelocity } from './roll';
-import { commit, getEngine, selectTrack, studio, useEngine, useStudio } from './state';
+import { commit, getEngine, redo, selectTrack, studio, undo, useEngine, useStudio } from './state';
 
 const LEFT = 132;
 const RULER = 22;
@@ -60,9 +60,14 @@ export function Arrangement({ paused }: { paused: boolean }) {
   const view = useRef({ x: 0, ppb: 40, rowY: 0, w: 0, h: 0 });
   const drag = useRef<Drag>(null);
   const dirty = useRef(true);
+  const centerRows = useRef(true);
   const velSession = useRef(false);
   const state = useRef({ project, track, info, sel, g });
   state.current = { project, track, info, sel, g };
+
+  useEffect(() => {
+    centerRows.current = true;
+  }, [track.id]);
 
   // keep selection valid for the current track
   useEffect(() => {
@@ -174,6 +179,14 @@ export function Arrangement({ paused }: { paused: boolean }) {
     const line = light ? 'rgba(40,60,140,0.10)' : 'rgba(150,170,255,0.08)';
     const lineStrong = light ? 'rgba(40,60,140,0.22)' : 'rgba(160,180,255,0.2)';
     const { project: p, track: t, info: ri, sel: s, g: gridB } = state.current;
+    if (centerRows.current) {
+      // show the notes of a newly selected track (or the middle of the range)
+      centerRows.current = false;
+      const r0 = rollArea();
+      const idx = t.notes.length ? t.notes.reduce((a, n) => a + Math.max(0, ri.rows.indexOf(n.m)), 0) / t.notes.length : ri.rows.length / 2;
+      view.current.rowY = idx * r0.rowH - r0.h / 2;
+      rollArea();
+    }
     const e = getEngine();
     const pos = e ? e.position() : 0;
     const v = view.current;
@@ -547,7 +560,12 @@ export function Arrangement({ paused }: { paused: boolean }) {
   const onKeyDown = (e: React.KeyboardEvent) => {
     const ids = state.current.sel;
     const mod = e.ctrlKey || e.metaKey;
-    if ((e.key === 'Delete' || e.key === 'Backspace') && ids.size) {
+    if (mod && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key.toLowerCase() === 'y' || e.shiftKey) redo();
+      else undo();
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && ids.size) {
       e.preventDefault();
       editNotes((n) => deleteNotes(n, ids));
       setSel(new Set());

@@ -38,13 +38,13 @@ export function renderOverview(peaks: Peaks, w: number, h: number, color: string
       if (peaks.max[b] > m) m = peaks.max[b];
       if (peaks.low[b] > l) l = peaks.low[b];
     }
-    const a = Math.min(1, m) * (mid - 1);
+    const a = Math.min(1, m) * 0.92 * (mid - 1);
     g.fillStyle = color;
-    g.globalAlpha = 0.55;
+    g.globalAlpha = 0.85;
     g.fillRect(x, mid - a, 1, a * 2);
-    const la = Math.min(1, l) * (mid - 1);
-    g.globalAlpha = 0.9;
-    g.fillStyle = '#ffffff';
+    const la = Math.min(1, l * 0.6) * 0.92 * (mid - 1);
+    g.globalAlpha = 0.4;
+    g.fillStyle = '#0b0e1c';
     g.fillRect(x, mid - la, 1, la * 2);
   }
   g.globalAlpha = 1;
@@ -107,14 +107,15 @@ export function drawZoom(g: CanvasRenderingContext2D, w: number, h: number, dpr:
       if (v.peaks.max[b] > m) m = v.peaks.max[b];
       if (v.peaks.low[b] > l) l = v.peaks.low[b];
     }
-    const a = Math.min(1, m) * (mid - 2);
+    const a = Math.min(1, m) * 0.9 * (mid - 2);
     const past = x < w / 2;
     g.fillStyle = v.color;
-    g.globalAlpha = past ? 0.38 : 0.8;
+    g.globalAlpha = past ? 0.4 : 0.9;
     g.fillRect(x, mid - a, step, a * 2);
-    const la = Math.min(1, l) * (mid - 2);
-    g.fillStyle = '#ffffff';
-    g.globalAlpha = past ? 0.4 : 0.85;
+    // low band (kick, bass) as a darker core, so drums stand out
+    const la = Math.min(1, l * 0.6) * 0.9 * (mid - 2);
+    g.fillStyle = '#0b0e1c';
+    g.globalAlpha = past ? 0.25 : 0.42;
     g.fillRect(x, mid - la, step, la * 2);
   }
   g.globalAlpha = 1;

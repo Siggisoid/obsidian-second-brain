@@ -153,10 +153,20 @@
   align-items: center;
   gap: 6px;
 }
+.nt-list-actions .ui-btn {
+  flex: none;
+}
+.nt-list-actions .ui-btn svg {
+  flex: none;
+}
 .nt-list-actions .ui-select {
   height: 30px;
   font-size: 12px;
+  width: auto;
+  min-width: 100px;
   max-width: 132px;
+  flex: 0 0 auto;
+  padding-right: 26px;
 }
 .nt-items {
   flex: 1;
