@@ -43,8 +43,12 @@ function buildGeometry(s: Stroke3D): THREE.BufferGeometry {
 function buildMaterial(s: Stroke3D): THREE.Material {
   const c = new THREE.Color(s.color);
   if (s.brush === 'neon') {
-    // Values above 1 survive into the HDR buffer and trigger the bloom pass.
-    return new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(2.4) });
+    // Values above 1 survive into the HDR buffer and trigger the bloom pass,
+    // whose threshold is on luminance. Dark hues (blue, violet, pink, red)
+    // need a larger boost than cyan or white to reach it, or they would not glow.
+    const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    const boost = Math.min(8, Math.max(2.4, 1.6 / Math.max(lum, 0.01)));
+    return new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(boost) });
   }
   return new THREE.MeshStandardMaterial({ color: c, roughness: 0.38, metalness: 0.15, emissive: c, emissiveIntensity: 0.18 });
 }

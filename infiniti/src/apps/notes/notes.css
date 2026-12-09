@@ -150,6 +150,7 @@
 }
 .nt-list-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -270,13 +271,14 @@
 }
 .nt-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 10px 12px 4px 16px;
 }
 .nt-title {
-  flex: 1;
-  min-width: 80px;
+  flex: 1 1 220px;
+  min-width: 0;
   border: 1px solid transparent;
   background: none;
   color: var(--text);

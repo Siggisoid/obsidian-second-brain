@@ -264,10 +264,10 @@ h4 {
   appearance: none;
   width: auto;
   max-width: 100%;
-  min-width: 0;
+  flex-shrink: 0;
   padding-right: 30px;
   background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
-  background-position: calc(100% - 15px) 15px, calc(100% - 10px) 15px;
+  background-position: calc(100% - 15px) calc(50% + 1px), calc(100% - 10px) calc(50% + 1px);
   background-size: 5px 5px;
   background-repeat: no-repeat;
 }

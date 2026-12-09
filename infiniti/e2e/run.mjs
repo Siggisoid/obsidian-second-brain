@@ -28,7 +28,8 @@ try {
 const OUT = join(root, 'e2e/out');
 mkdirSync(join(OUT, 'apps'), { recursive: true });
 mkdirSync(join(OUT, 'site'), { recursive: true });
-const only = process.argv.includes('--dev-only') ? 'dev' : process.argv.includes('--prod-only') ? 'prod' : 'all';
+const only = process.argv.includes('--dev-only') || process.argv.includes('--shots-only') ? 'dev' : process.argv.includes('--prod-only') ? 'prod' : 'all';
+const shotsOnly = process.argv.includes('--shots-only');
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push({ name, ok, detail });
@@ -144,7 +145,7 @@ if (only !== 'prod') {
   await sleep(2500);
   const apps = await page.evaluate(() => window.__infiniti.apps().map((a) => a.id));
   check('Apps registriert', apps.length >= 10, `${apps.length}: ${apps.join(', ')}`);
-  for (const id of apps) {
+  for (const id of shotsOnly ? [] : apps) {
     const before = errors.length;
     await page.evaluate((a) => window.__infiniti.openApp(a), id);
     await sleep(id === 'studio3d' || id === 'air3d' || id === 'airdraw' ? 3500 : 2200);
@@ -161,14 +162,73 @@ if (only !== 'prod') {
   }
   await ctx.close();
 
-  // Website screenshots: one composed scene per shot.
+  // Website screenshots: one composed scene per shot, with a little real
+  // interaction where an empty app would say little.
+  const biggestCanvas = (page) =>
+    page.evaluate(() => {
+      let best = null;
+      for (const c of document.querySelectorAll('.win canvas')) {
+        const r = c.getBoundingClientRect();
+        if (!best || r.width * r.height > best.w * best.h) best = { x: r.x, y: r.y, w: r.width, h: r.height };
+      }
+      return best;
+    });
+  const drawPath = async (page, pts) => {
+    await page.mouse.move(pts[0][0], pts[0][1]);
+    await page.mouse.down();
+    for (const [x, y] of pts.slice(1)) await page.mouse.move(x, y, { steps: 2 });
+    await page.mouse.up();
+  };
   const shots = [
-    ['desktop', ["openApp('assistant')", "openApp('notes')"], 2600],
+    ['desktop', ["openApp('notes')", "openApp('assistant', { prompt: 'Timer 10 Minuten für Tee' })", "runAction('system.tile', {}, 'user')"], 2600],
     ['assistant', ["openApp('assistant', { prompt: 'Was ist 7 * 6?' })"], 2400],
-    ['studio3d', ["openApp('studio3d')"], 4000],
+    [
+      'studio3d',
+      ["openApp('studio3d')"],
+      4000,
+      async (page) => {
+        await page.getByText('Würfel', { exact: true }).first().click().catch(() => {});
+      },
+    ],
     ['airmusic', ["openApp('airmusic')"], 2500],
-    ['airdraw', ["openApp('airdraw', { mode: '3d' })"], 4000],
-    ['airdj', ["openApp('airdj')"], 3000],
+    [
+      'airdraw',
+      ["openApp('airdraw', { mode: '3d' })"],
+      3500,
+      async (page) => {
+        const r = await biggestCanvas(page);
+        if (!r) return;
+        const cx = r.x + r.w / 2;
+        const cy = r.y + r.h * 0.42;
+        const A = Math.min(r.w, r.h) * 0.36;
+        const lem = [];
+        for (let i = 0; i <= 120; i++) {
+          const t = (i / 120) * Math.PI * 2;
+          const d = 1 + Math.sin(t) ** 2;
+          lem.push([cx + (A * Math.cos(t)) / d, cy + (A * Math.sin(t) * Math.cos(t)) / d]);
+        }
+        await drawPath(page, lem);
+        // The hidden 2D view carries the same swatch, so pick the visible one.
+        await page.locator('[aria-label="#e86bff"]:visible').first().click({ timeout: 4000 }).catch(() => {});
+        const spiral = [];
+        for (let i = 0; i <= 90; i++) {
+          const t = (i / 90) * Math.PI * 5;
+          spiral.push([cx + Math.cos(t) * (8 + i * 0.9), r.y + r.h * 0.78 + Math.sin(t) * (4 + i * 0.25)]);
+        }
+        await drawPath(page, spiral);
+      },
+    ],
+    [
+      'airdj',
+      ["openApp('airdj')"],
+      8000,
+      async (page) => {
+        await page.locator('.adj-load.a').first().click().catch(() => {});
+        await sleep(800);
+        await page.locator('.adj-load.b').nth(1).click().catch(() => {});
+        await sleep(2500);
+      },
+    ],
     ['files', ["openApp('files')"], 2200],
     ['notes', ["openApp('notes')"], 2200],
     ['gallery', ["openApp('gallery')"], 3000],
@@ -177,16 +237,20 @@ if (only !== 'prod') {
     ['handcontrol', ["openApp('handcontrol')"], 2200],
     ['launcher', ['openLauncher()'], 1200],
   ];
-  for (const [name, steps, wait] of shots) {
+  const pick = process.argv.find((a) => a.startsWith('--shots='))?.slice(8).split(',');
+  for (const [name, steps, wait, act] of shots) {
+    if (pick && !pick.includes(name)) continue;
     const s = await newPage(browser, 1600, 1000);
     await s.page.goto('http://127.0.0.1:5199/');
     await s.page.waitForFunction(() => !!window.__infiniti, null, { timeout: 30000 });
     await sleep(2200);
     for (const st of steps) {
-      await s.page.evaluate(`(async () => { const { openApp, openLauncher } = window.__infiniti; await ${st}; })()`);
+      await s.page.evaluate(`(async () => { const { openApp, openLauncher, runAction } = window.__infiniti; await ${st}; })()`);
       await sleep(500);
     }
     await sleep(wait);
+    if (act) await act(s.page);
+    await sleep(600);
     await s.page.evaluate(() => document.querySelectorAll('vite-error-overlay').forEach((e) => e.remove()));
     await s.page.screenshot({ path: join(OUT, 'site', `${name}.png`) });
     await s.ctx.close();
