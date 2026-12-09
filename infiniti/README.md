@@ -8,7 +8,14 @@ Betriebssystem ist immer offen.
 
 ## Schnellstart
 
-Voraussetzung: Node.js 22 oder neuer.
+Voraussetzung: Node.js 22 oder neuer. Unter Windows installieren zwei Befehle in PowerShell
+alles Nötige, danach PowerShell neu öffnen:
+
+```powershell
+winget install -e --id OpenJS.NodeJS.LTS
+winget install -e --id Git.Git
+git clone -b claude/zealous-allen-jjaq4p https://github.com/Siggisoid/obsidian-second-brain.git
+```
 
 ```bash
 cd infiniti

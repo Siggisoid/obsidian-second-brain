@@ -78,6 +78,9 @@ Quellen der Recherche:
 1. Ollama installieren und ein Modell laden, zum Beispiel `ollama pull <modellname>`.
 2. Ollama muss Anfragen von der INFINITI-Adresse erlauben. Für den Entwicklungsserver:
    `OLLAMA_ORIGINS=http://localhost:5173,http://localhost:4173 ollama serve`
+   Unter Windows (PowerShell) stattdessen
+   `setx OLLAMA_ORIGINS "http://localhost:5173,http://localhost:4173"` ausführen und Ollama
+   im Infobereich beenden und neu starten.
 3. In INFINITI: Einstellungen > KI-Assistent > Anbieter "Eigener Endpunkt", Preset
    "Ollama" (`http://localhost:11434/v1`), Modellnamen eintragen, "Verbindung testen".
 
@@ -90,6 +93,9 @@ export GROQ_API_KEY="dein-schlüssel"
 node server/ai-proxy.mjs --provider groq --list-models
 node server/ai-proxy.mjs --provider groq --model <modell-id>
 ```
+
+Unter Windows (PowerShell) wird der Schlüssel mit `$env:GROQ_API_KEY="dein-schlüssel"`
+gesetzt, der Rest ist gleich.
 
 Dann in INFINITI: Anbieter "Eigener Endpunkt", Preset "INFINITI-Proxy"
 (`http://localhost:8787/v1`). Das Modell kann leer bleiben, wenn der Proxy mit `--model`

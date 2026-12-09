@@ -94,6 +94,7 @@ tr:last-child td{border-bottom:0}
 .step::before{counter-increment:s;content:counter(s);width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font:700 18px Sora,sans-serif;background:linear-gradient(135deg,var(--blue),var(--violet))}
 .step p{color:var(--ink2);margin-top:6px;font-size:15px}
 .code{position:relative;margin-top:10px}
+.os{margin:14px 0 0;font-size:13px;font-weight:600;color:var(--ink3)}
 pre{margin:0;padding:14px 16px;padding-right:86px;border-radius:12px;background:#03040b;border:1px solid var(--line);font:14px/1.6 ui-monospace,'SF Mono',Consolas,monospace;color:#d7defc;overflow-x:auto}
 .cp{position:absolute;top:8px;right:8px;min-height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--glass);color:var(--ink);font:600 13px Inter,sans-serif;cursor:pointer}
 .note{margin-top:14px;color:var(--ink3);font-size:14px}
@@ -233,17 +234,28 @@ footer b{color:var(--ink2);display:block;margin-bottom:6px}
   <div class="steps">
     <div class="step"><div><h3>Öffnen</h3><p>Starte INFINITI über den Knopf oben. Beim ersten Start führt dich eine kurze Einrichtung durch Namen, Design und Berechtigungen.</p></div></div>
     <div class="step"><div><h3>Als App installieren</h3><p>In der Claude-Desktop-App lässt sich INFINITI als eigene App mit eigenem Fenster installieren. Selbst gehostet (Schritt 3) bieten Chrome und Edge das Installieren-Symbol in der Adressleiste, Safari "Zum Dock" oder "Zum Home-Bildschirm". Diese Version läuft dann auch offline.</p></div></div>
-    <div class="step"><div><h3>Selbst hosten</h3><p>Mit Node.js 22 oder neuer aus dem Quellcode bauen und lokal starten:</p>
-      <div class="code"><pre>git clone https://github.com/Siggisoid/obsidian-second-brain.git
+    <div class="step"><div><h3>Selbst hosten</h3><p>Mit Node.js 22 oder neuer aus dem Quellcode bauen und lokal starten. Unter Windows zuerst Node.js und Git installieren und danach PowerShell neu öffnen:</p>
+      <p class="os">Nur Windows (PowerShell)</p>
+      <div class="code"><pre>winget install -e --id OpenJS.NodeJS.LTS
+winget install -e --id Git.Git</pre><button type="button" class="cp">Kopieren</button></div>
+      <p class="os">Alle Systeme</p>
+      <div class="code"><pre>git clone -b claude/zealous-allen-jjaq4p https://github.com/Siggisoid/obsidian-second-brain.git
 cd obsidian-second-brain/infiniti
 npm install
 npm run build
 npm run serve</pre><button type="button" class="cp">Kopieren</button></div>
       <p>Danach <b>http://localhost:4173</b> öffnen. Der Server ist nur auf diesem Rechner erreichbar.</p></div></div>
     <div class="step"><div><h3>Lokale KI (optional)</h3><p>Ollama installieren, ein Modell laden und INFINITI den Zugriff erlauben. In INFINITI dann Einstellungen, KI-Assistent, Preset "Ollama".</p>
-      <div class="code"><pre>OLLAMA_ORIGINS=http://localhost:4173 ollama serve</pre><button type="button" class="cp">Kopieren</button></div></div></div>
+      <p class="os">macOS und Linux</p>
+      <div class="code"><pre>OLLAMA_ORIGINS=http://localhost:4173 ollama serve</pre><button type="button" class="cp">Kopieren</button></div>
+      <p class="os">Windows (PowerShell), danach Ollama im Infobereich beenden und neu starten</p>
+      <div class="code"><pre>setx OLLAMA_ORIGINS http://localhost:4173</pre><button type="button" class="cp">Kopieren</button></div></div></div>
     <div class="step"><div><h3>Online-KI über den Proxy (optional)</h3><p>Der Proxy hält den API-Schlüssel aus dem Browser fern, begrenzt Anfragen pro Tag und protokolliert keine Inhalte.</p>
+      <p class="os">macOS und Linux</p>
       <div class="code"><pre>export GROQ_API_KEY="dein-schlüssel"
+node server/ai-proxy.mjs --provider groq --model &lt;modell-id&gt;</pre><button type="button" class="cp">Kopieren</button></div>
+      <p class="os">Windows (PowerShell)</p>
+      <div class="code"><pre>$env:GROQ_API_KEY="dein-schlüssel"
 node server/ai-proxy.mjs --provider groq --model &lt;modell-id&gt;</pre><button type="button" class="cp">Kopieren</button></div></div></div>
   </div>
   <div class="scroll"><table>
