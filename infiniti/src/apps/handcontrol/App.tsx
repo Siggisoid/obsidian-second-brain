@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { pickFiles } from '../../core/files';
 import { notify } from '../../core/notifications';
-import { platformStore } from '../../core/platform';
+import { isArtifact, platformStore } from '../../core/platform';
 import { getSettings, updateSettings, useSettings, type Calibration } from '../../core/settings';
 import { useStore } from '../../core/store';
 import { pinchRatio } from '../../input/hands/gestures';
-import { getHandVideo, getLastHandFrame, rawIndexTip, startHands, stopHands, subscribeHands, useHandFrame, useHandStatus } from '../../input/hands/service';
+import { ARTIFACT_HANDS_NOTE, getHandVideo, getLastHandFrame, rawIndexTip, startHands, stopHands, subscribeHands, useHandFrame, useHandStatus } from '../../input/hands/service';
 import type { GestureName, HandState } from '../../input/hands/types';
 import { Button, Tabs } from '../../ui';
 import { Icon } from '../../ui/icons';
@@ -151,22 +151,22 @@ function Controls() {
           Stoppen
         </Button>
       ) : (
-        <>
-          {host !== 'artifact' && (
+        host !== 'artifact' && (
+          <>
             <Button variant="primary" icon="camera" onClick={() => void startHands('camera')}>
               Kamera starten
             </Button>
-          )}
-          <Button
-            icon="video"
-            onClick={async () => {
-              const [f] = await pickFiles({ accept: 'video/*' });
-              if (f) void startHands(f);
-            }}
-          >
-            Videodatei nutzen
-          </Button>
-        </>
+            <Button
+              icon="video"
+              onClick={async () => {
+                const [f] = await pickFiles({ accept: 'video/*' });
+                if (f) void startHands(f);
+              }}
+            >
+              Videodatei nutzen
+            </Button>
+          </>
+        )
       )}
     </div>
   );
@@ -182,7 +182,7 @@ function LiveTab({ paused }: { paused: boolean }) {
         {st.state !== 'running' && (
           <div className="hc-overlay">
             <Icon name="hand" size={40} stroke={1.3} />
-            <p>{st.error ?? 'Starte die Kamera oder wähle eine Videodatei mit Händen darin. Die Erkennung läuft lokal auf diesem Gerät.'}</p>
+            <p>{st.error ?? (isArtifact() ? ARTIFACT_HANDS_NOTE : 'Starte die Kamera oder wähle eine Videodatei mit Händen darin. Die Erkennung läuft lokal auf diesem Gerät.')}</p>
           </div>
         )}
       </div>

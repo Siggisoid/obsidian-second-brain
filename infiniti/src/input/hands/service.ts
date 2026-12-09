@@ -149,18 +149,22 @@ export async function listCameras(): Promise<MediaDeviceInfo[]> {
 
 /**
  * Start tracking from the camera (asks for consent) or from a video file
- * (useful for testing, and the only source inside the sandboxed artifact host).
+ * (useful for testing without a camera).
  */
+export const ARTIFACT_HANDS_NOTE =
+  'In der Claude-Ansicht gibt es keine Handsteuerung: Die Kamera ist dort gesperrt und das Handmodell ist nicht enthalten. Starte INFINITI selbst gehostet oder als installierte Web-App.';
+
 export async function startHands(source: 'camera' | File = 'camera'): Promise<boolean> {
   if (running) stopHands();
+  // The artifact build ships without the MediaPipe runtime and hand model
+  // (binary files, about 22 MB), so neither the camera nor a video can be used.
+  if (isArtifact()) {
+    handStatus.set({ state: 'unavailable', error: ARTIFACT_HANDS_NOTE });
+    return false;
+  }
   if (source === 'camera') {
     if (!canUseMediaDevices()) {
-      handStatus.set({
-        state: 'unavailable',
-        error: isArtifact()
-          ? 'In dieser eingebetteten Ansicht ist die Kamera gesperrt. Öffne INFINITI im Browser (Standalone/PWA) oder nutze eine Videodatei.'
-          : 'Dieser Browser bietet keinen Kamerazugriff.',
-      });
+      handStatus.set({ state: 'unavailable', error: 'Dieser Browser bietet keinen Kamerazugriff.' });
       return false;
     }
     const ok = await requestPermission('camera', 'INFINITI möchte die Kamera für die Handsteuerung nutzen.');

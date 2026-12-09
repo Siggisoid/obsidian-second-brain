@@ -38,7 +38,9 @@ listet, was bewusst nicht geht, was eingeschränkt ist und was noch geplant ist.
 ## Handsteuerung
 
 - Braucht eine Kamera, gutes Licht und einen Browser mit WebAssembly und WebGL.
-- In der Claude-App ist die Kamera nicht verfügbar; dort gilt Maus, Tastatur und Touch.
+- In der Claude-App gibt es keine Handsteuerung: Die Kamera ist dort gesperrt, und die
+  Artefakt-Version enthält MediaPipe und das Handmodell nicht (Binärdateien, rund 22 MB).
+  Dort gilt Maus, Tastatur und Touch.
 - Genauigkeit hängt von Kamera und Licht ab. Die Kalibrierung (App "Handsteuerung")
   verbessert Arbeitsbereich und Pinch-Erkennung deutlich.
 
@@ -58,6 +60,8 @@ listet, was bewusst nicht geht, was eingeschränkt ist und was noch geplant ist.
   außer mit lokalen Modellen auf eigener Hardware.
 - Ohne KI-Dienst laufen alle eingebauten Befehle weiter, freie Fragen nicht.
 - Die Recherche nutzt Wikipedia. Sie ersetzt keine Websuche.
+- In der Claude-App sperrt die Sandbox das Netzwerk: Dort gibt es keine Recherche und keine
+  lokalen KI-Server. Als KI stehen dort Claude und die eingebaute Browser-KI zur Verfügung.
 
 ## 3D Studio
 

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { platformStore, speak } from '../../core/platform';
 import { DEFAULT_SETTINGS, getSettings, updateSettings, useSettings } from '../../core/settings';
 import { useStore } from '../../core/store';
-import { listCameras, startHands, stopHands, useHandStatus } from '../../input/hands/service';
+import { ARTIFACT_HANDS_NOTE, listCameras, startHands, stopHands, useHandStatus } from '../../input/hands/service';
 import { speechRecognitionSupported, startClapDetection, startWakeWord, stopClapDetection, stopVoice } from '../../input/voice/engine';
 import { voiceStore } from '../../input/voice/state';
 import { openApp } from '../../shell/wm';
@@ -35,16 +35,18 @@ export function HandsSection() {
       >
         <Row
           label={`Status: ${HAND_STATE[st.state]}`}
-          hint={st.error ?? (st.state === 'running' ? `${st.fps} Bilder/s, ${st.handsVisible} Hand/Hände erkannt${st.controlPaused ? ', Steuerung pausiert' : ''}` : host === 'artifact' ? 'In der Claude-App ist die Kamera gesperrt. Öffne INFINITI im Browser oder nutze im Kalibrierungsfenster eine Videodatei.' : 'Starte die Kamera, um INFINITI mit den Händen zu steuern.')}
+          hint={st.error ?? (st.state === 'running' ? `${st.fps} Bilder/s, ${st.handsVisible} Hand/Hände erkannt${st.controlPaused ? ', Steuerung pausiert' : ''}` : host === 'artifact' ? ARTIFACT_HANDS_NOTE : 'Starte die Kamera, um INFINITI mit den Händen zu steuern.')}
         >
           {running ? (
             <Button icon="cameraOff" onClick={() => stopHands()}>
               Stoppen
             </Button>
           ) : (
-            <Button variant="primary" icon="hand" onClick={() => void startHands('camera')}>
-              Starten
-            </Button>
+            host !== 'artifact' && (
+              <Button variant="primary" icon="hand" onClick={() => void startHands('camera')}>
+                Starten
+              </Button>
+            )
           )}
         </Row>
         <Row label="Kalibrierung und Gestentest" hint="Bereich festlegen, Pinch-Empfindlichkeit messen und Gesten ausprobieren.">

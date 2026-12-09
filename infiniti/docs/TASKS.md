@@ -14,8 +14,9 @@ und was fehlt. Sie wird bei jeder Änderung mitgepflegt.
 | fertig | Umgesetzt und im Browser von Hand geprüft, aber ohne eigenen automatischen Test. |
 | getestet | Umgesetzt und durch automatische Tests abgedeckt (`npm test` oder `npm run e2e`). |
 
-Automatische Tests heute: 90 Unit-Tests in 8 Dateien (Vitest) und 25 Browser-Prüfungen
-(Playwright, `e2e/run.mjs`) gegen den Produktions-Build mit strenger CSP. Die
+Automatische Tests heute: 90 Unit-Tests in 8 Dateien (Vitest) und 27 Browser-Prüfungen
+(Playwright, `e2e/run.mjs`) gegen den Produktions-Build mit strenger CSP, auch in einer
+simulierten Claude-Umgebung. Die
 Browser-Prüfungen öffnen alle 14 Apps und brechen bei jedem Konsolenfehler ab.
 Für eine App heißt "getestet" deshalb mindestens: startet fehlerfrei. Welche
 Funktionen darüber hinaus Unit-Tests haben, steht in der Spalte Nachweis.
@@ -136,5 +137,5 @@ Es ist kein Ersatz für Blender, und diese Liste zeigt, warum.
 |---|---|---|
 | Produktwebsite `website/` mit echten Screenshots | fertig | `node website/build.mjs` |
 | Screenshots aus der laufenden App | getestet | `node e2e/run.mjs --shots-only` |
-| Veröffentlichung als Claude-Artefakt (App und Website) | fertig | Ohne Kamera und ohne Service Worker, siehe [LIMITS.md](LIMITS.md) |
+| Veröffentlichung als Claude-Artefakt (App und Website) | fertig | Ohne Kamera, Handmodell und Service Worker, siehe [LIMITS.md](LIMITS.md) |
 | Native Installer (.exe, .dmg, .deb) | geplant | Braucht kostenpflichtige Signaturzertifikate, siehe [LIMITS.md](LIMITS.md) |

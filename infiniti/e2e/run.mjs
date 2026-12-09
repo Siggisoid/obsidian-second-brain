@@ -131,6 +131,33 @@ if (only !== 'dev') {
     check('Keine Konsolenfehler nach Bedienung', errors.length === 0, errors.slice(0, 3).join(' | '));
     await page.screenshot({ path: join(OUT, 'prod.png') });
     await ctx.close();
+
+    // Simulated Claude artifact host: window.claude exists, every capability
+    // resolves to null. The app must boot cleanly and say plainly that hand
+    // control is not part of that build instead of offering dead buttons.
+    {
+      const a = await newPage(browser);
+      await a.page.addInitScript(() => {
+        Object.defineProperty(window, 'claude', { value: { use: async () => null }, configurable: true });
+      });
+      await a.page.goto('http://127.0.0.1:4179/');
+      await a.page.waitForSelector('.menubar', { timeout: 15000 }).catch(() => {});
+      await sleep(2000);
+      await a.page.keyboard.press('Control+k');
+      await sleep(400);
+      await a.page.keyboard.type('Handsteuerung');
+      await sleep(300);
+      await a.page.keyboard.press('Enter');
+      await sleep(2000);
+      const state = await a.page.evaluate(() => ({
+        note: document.body.innerText.includes('In der Claude-Ansicht gibt es keine Handsteuerung'),
+        dead: [...document.querySelectorAll('.win button')].some((b) => /Kamera starten|Videodatei nutzen/.test(b.textContent ?? '')),
+        sw: 'serviceWorker' in navigator && !!navigator.serviceWorker.controller,
+      }));
+      check('Claude-Host: Handsteuerung erklärt statt toter Knöpfe', state.note && !state.dead);
+      check('Claude-Host: ohne Service Worker und ohne Fehler', !state.sw && a.errors.length === 0, a.errors.slice(0, 3).join(' | '));
+      await a.ctx.close();
+    }
     srv.p.kill();
   }
 }

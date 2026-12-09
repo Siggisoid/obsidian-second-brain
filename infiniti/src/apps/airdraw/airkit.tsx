@@ -6,9 +6,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { promptDialog } from '../../core/dialogs';
 import { importFiles, pickFiles } from '../../core/files';
 import { notify } from '../../core/notifications';
+import { isArtifact } from '../../core/platform';
 import { joinPath, validateName, vfs } from '../../core/storage/vfs';
 import { extOf, formatDateTime } from '../../core/util';
-import { handStatus, startHands, stopHands, subscribeHands, useHandStatus } from '../../input/hands/service';
+import { ARTIFACT_HANDS_NOTE, handStatus, startHands, stopHands, subscribeHands, useHandStatus } from '../../input/hands/service';
 import type { HandFrame, HandState } from '../../input/hands/types';
 import { useWindow } from '../../shell/wm';
 import { Icon, openContextMenu, type MenuItem } from '../../ui';
@@ -134,6 +135,16 @@ export function HandBar({ hint, compact }: { hint?: ReactNode; compact?: boolean
         : st.state === 'unavailable' || st.state === 'error'
           ? (st.error ?? 'Handtracking nicht verfügbar')
           : 'Handsteuerung aus';
+  if (isArtifact()) {
+    return (
+      <div className={`airk-bar ${compact ? 'compact' : ''}`} data-state="unavailable">
+        <span className="airk-dot" aria-hidden />
+        <span className="airk-label" title={ARTIFACT_HANDS_NOTE}>
+          Handsteuerung nur in der selbst gehosteten Version. Maus und Touch funktionieren.
+        </span>
+      </div>
+    );
+  }
   return (
     <div className={`airk-bar ${compact ? 'compact' : ''}`} data-state={st.state}>
       <span className="airk-dot" aria-hidden />
