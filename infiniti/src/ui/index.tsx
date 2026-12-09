@@ -194,13 +194,23 @@ export function Segmented<T extends string>({
 }: {
   value: T;
   onChange: (v: T) => void;
-  options: { value: T; label: string; icon?: string }[];
+  /** `title` names icon-only options (empty `label`) for tooltips and screen readers. */
+  options: { value: T; label: string; icon?: string; title?: string }[];
   label?: string;
 }) {
   return (
     <div className="ui-seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          aria-label={o.label ? undefined : o.title}
+          title={o.title}
+          className={value === o.value ? 'on' : ''}
+          onClick={() => onChange(o.value)}
+        >
           {o.icon && <Icon name={o.icon} size={14} />}
           {o.label}
         </button>

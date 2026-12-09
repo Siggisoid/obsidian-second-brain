@@ -229,7 +229,17 @@ if (only !== 'prod') {
         await sleep(2500);
       },
     ],
-    ['files', ["openApp('files')"], 2200],
+    [
+      'files',
+      ["openApp('files', { path: '/Bilder' })"],
+      2200,
+      async (page) => {
+        await page.getByRole('radio', { name: 'Raster' }).click({ timeout: 4000 }).catch(() => {});
+        await sleep(700);
+        await page.getByText('Beispiel Kristall.png').first().click({ timeout: 4000 }).catch(() => {});
+        await sleep(1200);
+      },
+    ],
     ['notes', ["openApp('notes')"], 2200],
     ['gallery', ["openApp('gallery')"], 3000],
     ['projects', ["openApp('projects')"], 2200],

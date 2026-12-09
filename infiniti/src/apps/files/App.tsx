@@ -969,8 +969,8 @@ export default function FilesApp({ winId }: AppProps) {
           onChange={(view) => setPrefs({ view })}
           label="Ansicht"
           options={[
-            { value: 'list', label: '', icon: 'list' },
-            { value: 'grid', label: '', icon: 'grid' },
+            { value: 'list', label: '', icon: 'list', title: 'Liste' },
+            { value: 'grid', label: '', icon: 'grid', title: 'Raster' },
           ]}
         />
         <IconButton icon="eye" label={prefs.preview ? 'Vorschau ausblenden' : 'Vorschau einblenden'} active={prefs.preview} onClick={() => setPrefs({ preview: !prefs.preview })} />
