@@ -9,7 +9,7 @@ import { Icon, IconButton, Knob } from '../../ui';
 import { FxSection } from './SynthStage';
 import { commit, getEngine, selectTrack, studio, updateTrack, useStudio } from './state';
 
-const KIND_LABEL: Record<InstrumentKind, string> = { piano: 'Klavier', guitar: 'Gitarre', drums: 'Schlagzeug', synth: 'Synthesizer' };
+const KIND_LABEL: Record<InstrumentKind, string> = { piano: 'Klavier', guitar: 'Gitarre', drums: 'Schlagzeug', synth: 'Synthesizer', custom: 'Eigenes Instrument' };
 
 export async function addTrackDialog() {
   const r = await choiceDialog({
@@ -84,10 +84,12 @@ export function TrackPanel({ paused }: { paused: boolean }) {
               {patchLabel(t.patch)} · {t.notes.length} Noten
             </small>
           </div>
-          {t.id === sel && (
+          {t.id === sel ? (
             <span className="mus-arm" title="Aufnahmeziel">
               <Icon name="record" size={12} />
             </span>
+          ) : (
+            <span aria-hidden="true" />
           )}
           <button type="button" className={`mus-ms ${t.mute ? 'on mute' : ''}`} aria-pressed={t.mute} title="Stumm" onClick={(e) => (e.stopPropagation(), updateTrack(t.id, { mute: !t.mute }))}>
             M

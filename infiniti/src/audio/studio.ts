@@ -3,6 +3,7 @@
 // recording with output-latency compensation.
 import { audioLatencyMs, getAudioContext, getMasterInput } from '../core/audio';
 import { Channel } from './fx';
+import { CustomInstrument } from './custom';
 import { createInstrument } from './instruments';
 import { audibleTracks, nid, type MusicProject, type NoteEv, type Track } from './project';
 import { SynthInstrument } from './voices/synth';
@@ -80,6 +81,10 @@ export class StudioEngine {
       } else if (s.patchKey !== key && t.patch.engine === 'synth' && s.inst instanceof SynthInstrument) {
         // knob changes: update the running synth instead of rebuilding it
         s.inst.set(t.patch.params);
+        s.patchKey = key;
+      } else if (s.patchKey !== key && t.patch.engine === 'custom' && s.inst instanceof CustomInstrument) {
+        // editor changes: update elements in place
+        s.inst.set(t.patch.def);
         s.patchKey = key;
       } else if (s.patchKey !== key) {
         s.inst.dispose();

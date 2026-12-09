@@ -671,3 +671,384 @@
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------- instrument editor */
+.mus-ed-start {
+  max-width: 980px;
+}
+.mus-ed-h {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+.mus-ed-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+.mus-ed-template {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease);
+}
+.mus-ed-template:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+}
+.mus-ed-template svg {
+  color: var(--accent);
+}
+.mus-ed-template small {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.mus-ed-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mus-ed-section h4 {
+  margin: 0;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-2);
+}
+.mus-ed-files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 560px;
+}
+.mus-ed-files .ui-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.mus-ed-name {
+  min-width: 200px;
+}
+.mus-ed-path {
+  margin-top: -6px;
+}
+.mus-ed-body {
+  flex: 1;
+  min-height: 240px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 12px;
+}
+.mus-ed-surface {
+  min-width: 0;
+  min-height: 220px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg-0) 40%, transparent);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  touch-action: none;
+}
+.mus-ed-surface .ui-empty {
+  margin: auto;
+}
+.mus-ed-pads {
+  flex: 1;
+  display: grid;
+  gap: 10px;
+  grid-auto-rows: minmax(84px, 1fr);
+}
+.mus-ed-keys {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+  min-height: 200px;
+}
+.mus-ed-keys .mus-ed-el {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: flex-end;
+  padding-bottom: 12px;
+  border-radius: 10px 10px 14px 14px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pad) 12%, var(--surface-2)), color-mix(in srgb, var(--pad) 34%, var(--surface-2)));
+}
+.mus-ed-keys .mus-pad-name {
+  font-size: 12px;
+  writing-mode: horizontal-tb;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.mus-ed-el {
+  position: relative;
+  overflow: hidden;
+  min-height: 84px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--pad) 55%, transparent);
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--pad) 32%, var(--surface-2)), var(--surface-2) 75%);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  transition: transform 0.06s var(--ease), box-shadow 0.15s var(--ease);
+}
+.mus-ed-el:active {
+  transform: scale(0.97);
+}
+.mus-ed-el.on {
+  box-shadow: 0 0 28px color-mix(in srgb, var(--pad) 70%, transparent), inset 0 0 0 2px var(--pad);
+}
+.mus-ed-el.sel {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.mus-ed-el small {
+  font: 600 11px var(--font-mono);
+  color: var(--text-3);
+  position: relative;
+}
+.mus-ed-strings {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  min-height: 220px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.mus-ed-string {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+}
+.mus-ed-string-label {
+  width: 92px;
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.mus-ed-string-label small {
+  font: 600 11px var(--font-mono);
+  color: var(--text-3);
+}
+.mus-ed-string-line {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--pad) 80%, #fff), var(--pad));
+  box-shadow: 0 0 6px color-mix(in srgb, var(--pad) 50%, transparent);
+}
+.mus-ed-string.on .mus-ed-string-line {
+  box-shadow: 0 0 16px var(--pad);
+}
+.mus-ed-string.sel .mus-ed-string-label {
+  color: var(--accent);
+}
+.mus-ed-string-line.twang {
+  animation: mus-twang 0.5s ease-out;
+}
+@keyframes mus-twang {
+  0% {
+    transform: scaleY(3);
+  }
+  30% {
+    transform: scaleY(0.6);
+  }
+  60% {
+    transform: scaleY(1.8);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+.mus-ed-insp {
+  min-width: 0;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+.mus-ed-insp-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mus-ed-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex: none;
+}
+.mus-ed-row {
+  gap: 12px;
+  align-items: flex-end;
+}
+.mus-ed-row .ui-field {
+  flex: 1;
+  min-width: 120px;
+}
+.mus-ed-note {
+  min-width: 42px;
+}
+.mus-ed-insp .ui-row > .ui-select {
+  flex: 1;
+  min-width: 0;
+}
+@container (max-width: 900px) {
+  .mus-ed-body {
+    grid-template-columns: 1fr;
+  }
+}
+.mus-stage {
+  container-type: inline-size;
+}
+
+/* ---------------------------------------------------------------- bottom panel and arrangement */
+.mus-bottom {
+  display: flex;
+  flex-direction: column;
+  max-height: 34%;
+}
+.mus-bottom-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px 0;
+  background: color-mix(in srgb, var(--surface-solid) 85%, transparent);
+}
+.mus-bottom.roll {
+  height: 52%;
+  max-height: none;
+  overflow: hidden;
+}
+.mus-arr {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mus-arr-bar {
+  gap: 8px;
+  background: transparent;
+}
+.mus-arr-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 650;
+  padding-left: 10px;
+  border-left: 3px solid var(--trk);
+  max-width: 260px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.mus-arr-title small {
+  font-weight: 500;
+  color: var(--text-3);
+}
+.mus-arr-vel {
+  width: 180px;
+}
+.mus-arr-vel .ui-slider {
+  gap: 2px;
+}
+.mus-arr-canvas {
+  flex: 1;
+  min-height: 120px;
+  position: relative;
+  overflow: hidden;
+}
+.mus-arr-canvas canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+.mus-arr-canvas canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.mus-arr-hint {
+  padding: 4px 10px 6px;
+}
+
+/* ---------------------------------------------------------------- microphone recording */
+.mus-mic {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  font-size: 13px;
+}
+.mus-mic-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 10px var(--danger);
+  animation: mus-mic-pulse 1.2s ease-in-out infinite;
+}
+@keyframes mus-mic-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.mus-mic-meter {
+  width: 180px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.mus-mic-meter span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--ok), var(--warn) 75%, var(--danger));
+  transform-origin: left;
+  transition: transform 0.08s linear;
+}
+.mus-mic-meter span.hot {
+  background: var(--danger);
+}

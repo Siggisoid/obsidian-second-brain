@@ -32,7 +32,7 @@ export function resetStudio(p?: MusicProject, path: string | null = null) {
 
 export function tabOf(t: Track): InstrumentTab {
   const k = trackKind(t);
-  return k;
+  return k === 'custom' ? 'editor' : k;
 }
 
 export const useStudio = <S,>(sel: (s: StudioState) => S) => useStore(studio, sel);
@@ -82,7 +82,9 @@ export function selectTrack(id: string) {
 export function selectTab(tab: InstrumentTab) {
   const s = studio.get();
   if (tab === 'editor') {
-    studio.set({ tab });
+    const cur = s.project.tracks.find((t) => t.id === s.trackId);
+    const custom = cur?.patch.engine === 'custom' ? cur : s.project.tracks.find((t) => t.patch.engine === 'custom');
+    studio.set(custom ? { tab, trackId: custom.id } : { tab });
     return;
   }
   const cur = s.project.tracks.find((t) => t.id === s.trackId);

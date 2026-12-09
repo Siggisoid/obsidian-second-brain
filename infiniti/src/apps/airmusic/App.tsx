@@ -1,20 +1,27 @@
 // AIR Music Studio: instruments, transport, tracks, editor and files.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { registerStopper } from '../../core/killswitch';
 import { useSettings } from '../../core/settings';
+import { useStore } from '../../core/store';
 import { useVfsVersion, vfs } from '../../core/storage/vfs';
 import { formatDateTime } from '../../core/util';
-import { projectLength } from '../../audio/project';
+import { projectLength, type Track } from '../../audio/project';
+import { midiToName } from '../../audio/theory';
 import { StudioEngine } from '../../audio/studio';
 import { setCloseGuard, setWindowTitle, useIsFocused, useWindow } from '../../shell/wm';
-import { Button, Icon, IconButton, openContextMenu, Select } from '../../ui';
+import { Button, Icon, IconButton, openContextMenu, Segmented, Select } from '../../ui';
 import type { AppProps } from '../types';
 import { setMusicCommandHandler, type InstrumentTab } from './commands';
-import { DrumStage } from './DrumStage';
-import { GuitarStage } from './GuitarStage';
-import { confirmDiscard, downloadProject, exportMidi, exportWav, importFromDevice, MUSIC_DIR, newSong, openPath, renameSong, saveProject } from './io';
+import { DrumStage, type DrumApi } from './DrumStage';
+import { EditorStage } from './EditorStage';
+import { GuitarStage, type GuitarApi } from './GuitarStage';
+import { PadHands, StringHands, useStageHands } from './hands';
+import { Keyboard } from './Keyboard';
+import { isMicSupported, micStore, startMicRecording, stopMicRecording } from './micrec';
+import { addsToSong, confirmDiscard, downloadProject, exportMidi, exportWav, importFromDevice, MUSIC_DIR, newSong, openPath, renameSong, saveProject } from './io';
 import { PianoStage } from './PianoStage';
-import { addRecordedNote, commit, getEngine, redo, resetStudio, selectTab, setEngine, studio, undo, useEngine, useStudio } from './state';
+import { Arrangement, setStudioPanel, useStudioPanel } from './Arrangement';
+import { addRecordedNote, commit, getEngine, redo, resetStudio, selectTab, setEngine, studio, undo, useActiveNotes, useEngine, useStudio } from './state';
 import { SynthStage } from './SynthStage';
 import { TrackPanel } from './TrackPanel';
 import './styles.css';
@@ -24,6 +31,7 @@ const TABS: { id: InstrumentTab; label: string; icon: string }[] = [
   { id: 'guitar', label: 'Gitarre', icon: 'guitar' },
   { id: 'drums', label: 'Schlagzeug', icon: 'drum' },
   { id: 'synth', label: 'Synthesizer', icon: 'wave' },
+  { id: 'editor', label: 'Instrument-Editor', icon: 'magic' },
 ];
 
 export default function App({ winId, args, argsRev }: AppProps) {
@@ -42,6 +50,39 @@ export default function App({ winId, args, argsRev }: AppProps) {
   const engine = useEngine();
   const track = project.tracks.find((t) => t.id === trackId) ?? project.tracks[0];
   const [openList, setOpenList] = useState(false);
+  const panel = useStudioPanel();
+  const mic = useStore(micStore, (m) => m.state);
+
+  // hand playing for the drum pads and guitar strings (raw hand zones)
+  const drumApi = useRef<DrumApi | null>(null);
+  const guitarApi = useRef<GuitarApi | null>(null);
+  const onDrumApi = useCallback((a: DrumApi | null) => void (drumApi.current = a), []);
+  const onGuitarApi = useCallback((a: GuitarApi | null) => void (guitarApi.current = a), []);
+  const drumHands = useMemo(
+    () =>
+      new PadHands<string>(
+        (x, y) => drumApi.current?.padAt(x, y) ?? null,
+        (piece, v) => {
+          drumApi.current?.hit(piece as Parameters<DrumApi['hit']>[0], v);
+          return () => undefined;
+        },
+      ),
+    [],
+  );
+  const stringHands = useMemo(
+    () =>
+      new StringHands(
+        () => guitarApi.current?.canvas()?.getBoundingClientRect() ?? null,
+        () => guitarApi.current?.stringYs() ?? [],
+        (i, v) => guitarApi.current?.pluck(i, v),
+      ),
+    [],
+  );
+  useStageHands(focused && !minimized && (tab === 'drums' || tab === 'guitar'), (f, now) => (tab === 'drums' ? drumHands.update(f, now) : stringHands.update(f)));
+  useEffect(() => {
+    drumHands.reset();
+    stringHands.reset();
+  }, [tab, drumHands, stringHands]);
 
   // engine lifecycle
   useEffect(() => {
@@ -63,6 +104,7 @@ export default function App({ winId, args, argsRev }: AppProps) {
       offStore();
       offRec();
       offKill();
+      void stopMicRecording();
       e.dispose();
       setEngine(null);
     };
@@ -73,7 +115,7 @@ export default function App({ winId, args, argsRev }: AppProps) {
     const p = args?.path;
     if (!p) return;
     void (async () => {
-      if (studio.get().dirty && !(await confirmDiscard())) return;
+      if (!addsToSong(p) && studio.get().dirty && !(await confirmDiscard())) return;
       await openPath(p);
     })();
   }, [argsRev]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -92,7 +134,7 @@ export default function App({ winId, args, argsRev }: AppProps) {
     if (!autosaveSec) return;
     const id = setInterval(() => {
       const s = studio.get();
-      if (!s.dirty || getRecording()) return;
+      if (!s.dirty || getRecording() || micStore.get().state !== 'idle') return;
       if (!s.path && projectLength(s.project) <= 0) return;
       void saveProject({ silent: true });
     }, autosaveSec * 1000);
@@ -196,6 +238,14 @@ export default function App({ winId, args, argsRev }: AppProps) {
             active={recording}
             onClick={() => (recording ? engine?.stop() : void engine?.start({ record: true, trackId: track.id, countIn }))}
           />
+          <IconButton
+            icon="mic"
+            label={mic === 'recording' ? 'Audioaufnahme beenden und speichern' : isMicSupported() ? 'Audio vom Mikrofon aufnehmen (neue Sample-Spur)' : 'Audioaufnahme wird von diesem Browser nicht unterstützt'}
+            className={`mus-rec ${mic === 'recording' ? 'live' : ''}`}
+            active={mic === 'recording'}
+            disabled={mic === 'starting' || mic === 'saving' || recording || !isMicSupported()}
+            onClick={() => (mic === 'recording' ? void stopMicRecording() : void startMicRecording())}
+          />
           <Position engine={engine} bpb={project.beatsPerBar} counting={counting} />
         </div>
         <Button size="sm" variant="ghost" active={countIn} onClick={() => studio.set({ countIn: !countIn })} title="Ein Takt Vorzähler vor der Aufnahme">
@@ -210,6 +260,7 @@ export default function App({ winId, args, argsRev }: AppProps) {
           options={[2, 3, 4, 5, 6, 7].map((n) => ({ value: String(n), label: `${n}/4` }))}
         />
       </div>
+      {mic !== 'idle' && <MicBanner />}
       {openList && <OpenList onClose={() => setOpenList(false)} current={path} />}
       <div className="mus-tabs" role="tablist">
         {TABS.map((t) => (
@@ -225,13 +276,26 @@ export default function App({ winId, args, argsRev }: AppProps) {
       </div>
       <div className="mus-stage">
         {tab === 'piano' && track.patch.engine === 'keys' && <PianoStage track={track} focused={focused} />}
-        {tab === 'guitar' && track.patch.engine === 'guitar' && <GuitarStage track={track} focused={focused} />}
-        {tab === 'drums' && track.patch.engine === 'drums' && <DrumStage track={track} focused={focused} />}
+        {tab === 'guitar' && track.patch.engine === 'guitar' && <GuitarStage track={track} focused={focused} onApi={onGuitarApi} />}
+        {tab === 'drums' && track.patch.engine === 'drums' && <DrumStage track={track} focused={focused} onApi={onDrumApi} />}
         {tab === 'synth' && track.patch.engine === 'synth' && <SynthStage track={track} focused={focused} minimized={minimized} />}
-        {track.patch.engine === 'sample' && tab !== 'editor' && <SampleNote name={track.patch.name} />}
+        {tab === 'editor' && <EditorStage track={track} focused={focused} minimized={minimized} />}
+        {track.patch.engine === 'sample' && tab !== 'editor' && <SampleStage track={track} />}
       </div>
-      <div className="mus-bottom">
-        <TrackPanel paused={minimized} />
+      <div className={`mus-bottom ${panel === 'roll' ? 'roll' : ''}`}>
+        <div className="mus-bottom-head">
+          <Segmented<'tracks' | 'roll'>
+            value={panel}
+            onChange={setStudioPanel}
+            label="Unterer Bereich"
+            options={[
+              { value: 'tracks', label: 'Spuren und Mixer', icon: 'sliders' },
+              { value: 'roll', label: 'Arrangement', icon: 'layers' },
+            ]}
+          />
+          <span className="mus-hint">{project.tracks.length} Spuren, {project.tracks.reduce((a, t) => a + t.notes.length, 0)} Noten</span>
+        </div>
+        {panel === 'roll' ? <Arrangement paused={minimized} /> : <TrackPanel paused={minimized} />}
       </div>
     </div>
   );
@@ -314,12 +378,65 @@ function Position({ engine, bpb, counting }: { engine: StudioEngine | null; bpb:
   );
 }
 
-function SampleNote({ name }: { name: string }) {
+function SampleStage({ track }: { track: Track }) {
+  const active = useActiveNotes(track.id);
+  const patch = track.patch.engine === 'sample' ? track.patch : null;
+  if (!patch) return null;
+  const missing = !vfs.exists(patch.path);
+  const play = (m: number, v: number) => getEngine()?.play(track.id, m, v) ?? (() => undefined);
   return (
     <div className="mus-stage-inner">
-      <p className="mus-hint">
-        Diese Spur spielt das Sample "{name}". Spiele es über die Tastatur einer anderen Spur nicht direkt; wähle eine Instrumentenspur oder nutze den Editor.
-      </p>
+      <div>
+        <h3 className="mus-ed-h">Sample-Spur</h3>
+        <p className="mus-hint">
+          {patch.path}
+          {missing ? ' (Datei fehlt)' : ''}. Die Spur spielt die Datei an ihren Noten im Arrangement. Auf der Klaviatur klingt sie bei {midiToName(patch.root)} unverändert, höhere Töne spielen sie schneller ab.
+        </p>
+      </div>
+      <div className="ui-row wrap">
+        <Button icon="layers" onClick={() => setStudioPanel('roll')}>
+          Im Arrangement zeigen
+        </Button>
+        <Button icon="magic" variant="ghost" onClick={() => selectTab('editor')} title="Eigene Instrumente können Samples als Elemente verwenden">
+          Instrument-Editor
+        </Button>
+      </div>
+      <div className="mus-kb-wrap">
+        <Keyboard low={48} octaves={2} active={active} onNote={play} color={track.color} />
+      </div>
+    </div>
+  );
+}
+
+function MicBanner() {
+  const m = useStore(micStore);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((x) => x + 1), 250);
+    return () => clearInterval(id);
+  }, []);
+  const sec = m.state === 'recording' ? Math.floor((Date.now() - m.startedAt) / 1000) : 0;
+  return (
+    <div className="mus-mic" role="status">
+      <span className="mus-mic-dot" aria-hidden />
+      <b>{m.state === 'saving' ? 'Aufnahme wird gespeichert' : m.state === 'starting' ? 'Mikrofon wird gestartet' : 'Mikrofon nimmt auf'}</b>
+      {m.state === 'recording' && (
+        <>
+          <span className="mus-num">
+            {Math.floor(sec / 60)}:{String(sec % 60).padStart(2, '0')}
+          </span>
+          <span className="mus-mic-meter" aria-label="Eingangspegel">
+            <span style={{ transform: `scaleX(${Math.min(1, m.level * 1.4)})` }} className={m.level > 0.95 ? 'hot' : ''} />
+          </span>
+          <span className="ui-spacer" />
+          <Button size="sm" variant="ghost" onClick={() => void stopMicRecording({ discard: true })}>
+            Verwerfen
+          </Button>
+          <Button size="sm" variant="primary" icon="stop" onClick={() => void stopMicRecording()}>
+            Stoppen und speichern
+          </Button>
+        </>
+      )}
     </div>
   );
 }

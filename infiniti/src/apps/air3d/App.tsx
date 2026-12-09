@@ -756,6 +756,15 @@ export default function Air3DApp({ winId, args, argsRev }: AppProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [args?.path, argsRev]);
 
+  // Global action "air3d.addShape" opens the app with { add: shape }.
+  useEffect(() => {
+    const add = args?.add;
+    if (typeof add !== 'string' || !three.current) return;
+    const shape = SHAPES.find((s) => s.id === add)?.id;
+    if (shape) spawn(shape);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [args?.add, argsRev]);
+
   const newScene = async () => {
     if (dirtyRef.current) {
       const ok = await confirmDialog({ title: 'Neue Szene', message: 'Ungespeicherte Änderungen gehen verloren.', confirmLabel: 'Verwerfen', danger: true });

@@ -1,0 +1,623 @@
+/* Galerie. Prefix: .gl- */
+
+.gl-root {
+  position: relative;
+  container-type: inline-size;
+  font-size: 13px;
+  outline: none;
+  --gl-accent: #ec4899;
+}
+
+/* sidebar */
+.gl-side {
+  width: 196px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+}
+.gl-side-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+.gl-side-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.gl-side-item.on {
+  background: color-mix(in srgb, var(--gl-accent) 20%, transparent);
+  border-color: color-mix(in srgb, var(--gl-accent) 40%, transparent);
+  color: var(--text);
+}
+.gl-side-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.gl-count {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.gl-side-head {
+  margin: 14px 4px 4px 10px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.gl-side-hint {
+  padding: 2px 10px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* main column */
+.gl-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.gl-toolbar {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gl-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  color: var(--text-3);
+  flex: 1 1 140px;
+  max-width: 260px;
+  min-width: 110px;
+}
+.gl-search > svg {
+  position: absolute;
+  left: 9px;
+  pointer-events: none;
+}
+.gl-search .ui-input {
+  height: 32px;
+  padding-left: 29px;
+}
+.gl-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 150px;
+  color: var(--text-3);
+}
+.gl-size .ui-slider {
+  flex: 1;
+}
+.gl-selcount {
+  margin: 0 6px;
+}
+.gl-scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 12px;
+}
+.gl-scope .ui-icon-btn {
+  width: 24px;
+  height: 24px;
+}
+.gl-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 14px 18px;
+}
+.gl-status {
+  padding: 5px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* groups and grid */
+.gl-group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+.gl-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 14px 2px 8px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text);
+}
+.gl-group-head button {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.gl-group-head button:hover {
+  color: var(--gl-accent);
+}
+.gl-group-head span {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.gl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--gl-size, 150px), 1fr));
+  gap: 8px;
+}
+.gl-tile {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--surface-2) 80%, transparent);
+  cursor: pointer;
+  transition: transform 0.18s var(--ease), box-shadow 0.18s, border-color 0.18s;
+}
+.gl-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.7);
+}
+.gl-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.gl-tile.sel {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), var(--glow);
+}
+.gl-tile img,
+.gl-tile video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+.gl-tile img.gl-thumb-model {
+  object-fit: contain;
+  padding: 8%;
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%);
+}
+.gl-thumb-icon {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, transparent), color-mix(in srgb, var(--accent-2) 10%, transparent));
+}
+.gl-thumb-icon small {
+  font-size: 11px;
+}
+.gl-badge {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(6, 8, 20, 0.62);
+  backdrop-filter: blur(6px);
+}
+.gl-tile-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18px 8px 6px;
+  font-size: 11.5px;
+  color: #fff;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: linear-gradient(transparent, rgba(4, 6, 16, 0.82));
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.gl-tile:hover .gl-tile-name,
+.gl-tile:focus-visible .gl-tile-name,
+.gl-tile.sel .gl-tile-name {
+  opacity: 1;
+}
+.gl-check {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: rgba(6, 8, 20, 0.35);
+  color: #fff;
+}
+.gl-check.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* viewer */
+.gl-viewer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--bg-0) 94%, transparent);
+  backdrop-filter: blur(14px);
+  outline: none;
+  animation: gl-in 0.18s var(--ease);
+}
+@keyframes gl-in {
+  from {
+    opacity: 0;
+  }
+}
+.gl-vbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  transition: opacity 0.3s;
+  flex-wrap: wrap;
+  z-index: 2;
+}
+.gl-vtitle {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-left: 4px;
+  line-height: 1.25;
+}
+.gl-vtitle b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 340px;
+}
+.gl-vtitle span {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.gl-zoom-label {
+  min-width: 58px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-2);
+  font: 12px var(--font);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.gl-zoom-label:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.gl-vmain {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.gl-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+.gl-stage.image {
+  cursor: default;
+}
+.gl-stage.image.zoomed {
+  cursor: grab;
+}
+.gl-stage.image.zoomed:active {
+  cursor: grabbing;
+}
+.gl-img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-width: none;
+  transform-origin: center;
+  transition: filter 0.1s;
+  image-rendering: auto;
+  box-shadow: 0 20px 60px -20px rgba(0, 0, 0, 0.8);
+}
+.gl-fade {
+  animation: gl-in 0.35s var(--ease);
+}
+.gl-video {
+  position: absolute;
+  inset: 12px;
+  width: calc(100% - 24px);
+  height: calc(100% - 24px);
+  object-fit: contain;
+  background: #000;
+  border-radius: var(--r-sm);
+}
+.gl-model,
+.gl-model-host {
+  position: absolute;
+  inset: 0;
+}
+.gl-model-host canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.gl-model-tools {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(var(--blur));
+}
+.gl-center-msg {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  text-align: center;
+  color: var(--text-3);
+}
+.gl-center-msg.err {
+  color: var(--danger);
+}
+.gl-nav {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 64px;
+  margin-top: -32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  color: var(--text);
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s, background 0.15s;
+  backdrop-filter: blur(8px);
+}
+.gl-nav:hover,
+.gl-nav:focus-visible {
+  opacity: 1;
+  background: var(--surface-3);
+}
+.gl-nav.prev {
+  left: 10px;
+}
+.gl-nav.next {
+  right: 10px;
+}
+.gl-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: var(--grad);
+  transform-origin: left;
+  animation: gl-progress linear forwards;
+}
+@keyframes gl-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.gl-viewer.playing .gl-stage {
+  background: #000;
+}
+.gl-viewer.chrome-hidden .gl-vbar {
+  opacity: 0;
+}
+.gl-viewer.chrome-hidden {
+  cursor: none;
+}
+
+/* side panel */
+.gl-panel {
+  width: 280px;
+  flex: none;
+  overflow-y: auto;
+  padding: 14px;
+  border-left: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}
+.gl-panel h3 {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.gl-hint {
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.45;
+  margin: 0 0 10px;
+}
+.gl-edit {
+  display: grid;
+  gap: 12px;
+}
+.gl-edit-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.gl-edit-grid .ui-btn {
+  justify-content: center;
+}
+.gl-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.gl-presets button {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text-2);
+  border-radius: 99px;
+  padding: 4px 10px;
+  font: 12px var(--font);
+  cursor: pointer;
+}
+.gl-presets button:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+.gl-edit-actions {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+.gl-edit-actions .ui-btn {
+  justify-content: center;
+}
+.gl-info-name {
+  font-weight: 650;
+  word-break: break-word;
+}
+.gl-info-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 10px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 12px var(--font);
+  cursor: pointer;
+  word-break: break-all;
+  text-align: left;
+}
+.gl-info dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.gl-info dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.gl-info dt {
+  color: var(--text-3);
+}
+.gl-info dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.gl-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+/* drop overlay */
+.gl-drop {
+  position: absolute;
+  inset: 8px;
+  z-index: 10;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  border: 2px dashed var(--accent);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--bg-1) 80%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--text);
+  pointer-events: none;
+}
+.gl-drop span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+@container (max-width: 640px) {
+  .gl-panel {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 3;
+    width: min(280px, 85%);
+    background: var(--surface-solid);
+  }
+  .gl-vbar .ui-seg button {
+    padding: 0 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gl-tile,
+  .gl-fade,
+  .gl-viewer {
+    transition: none;
+    animation: none;
+  }
+}

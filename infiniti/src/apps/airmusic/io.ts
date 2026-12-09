@@ -7,10 +7,12 @@ import { saveFile } from '../../core/platform';
 import { basename, joinPath, validateName, vfs } from '../../core/storage/vfs';
 import { extOf } from '../../core/util';
 import { midiToProject, readMidi, writeMidi } from '../../audio/midi';
-import { normalizeProject, projectLength, type MusicProject } from '../../audio/project';
+import { AUDIO_EXT } from '../../audio/presets';
+import { newTrack, normalizeProject, projectLength, type MusicProject } from '../../audio/project';
 import { normalizeBuffer, renderProject } from '../../audio/render';
 import { audioBufferToWav } from '../../audio/wav';
-import { resetStudio, studio } from './state';
+import { openInstrumentFile, openPresetFile } from './instrumentIo';
+import { commit, resetStudio, selectTrack, studio } from './state';
 
 export const MUSIC_DIR = '/Projekte/Musik';
 
@@ -58,6 +60,23 @@ export async function confirmDiscard(): Promise<boolean> {
   return r === 'discard';
 }
 
+/** Instruments and presets are added to the open song; they never replace it. */
+export function addsToSong(path: string): boolean {
+  const ext = extOf(path);
+  return ext === '.iinst' || ext === '.ipreset' || AUDIO_EXT.includes(ext);
+}
+
+/** An audio file becomes a playable sample track (no notes yet). */
+function addSampleTrack(path: string) {
+  const p = studio.get().project;
+  const name = basename(path);
+  const t = newTrack('piano', p.tracks.length, { engine: 'sample', path, root: 60, name });
+  t.name = name.replace(/\.[^.]+$/, '').slice(0, 60);
+  commit((pr) => ({ ...pr, tracks: [...pr.tracks, t] }));
+  selectTrack(t.id);
+  notify({ title: 'Sample-Spur angelegt', body: `${name}: auf der Klaviatur spielen oder im Arrangement Noten setzen`, tone: 'success', appId: 'airmusic', duration: 3500 });
+}
+
 export async function openPath(path: string): Promise<boolean> {
   const ext = extOf(path);
   try {
@@ -66,6 +85,13 @@ export async function openPath(path: string): Promise<boolean> {
       resetStudio(p, path);
       return true;
     }
+    if (AUDIO_EXT.includes(ext)) {
+      if (!vfs.exists(path)) throw new Error(`Datei nicht gefunden: ${path}`);
+      addSampleTrack(path);
+      return true;
+    }
+    if (ext === '.iinst') return await openInstrumentFile(path);
+    if (ext === '.ipreset') return await openPresetFile(path);
     if (ext === '.mid' || ext === '.midi') {
       const data = readMidi(new Uint8Array(await vfs.readBuffer(path)));
       const p = midiToProject(data, basename(path).replace(/\.midi?$/i, ''));

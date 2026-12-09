@@ -5,7 +5,8 @@ import { normalizeFx, type FxParams } from '../../audio/fx';
 import type { Track } from '../../audio/project';
 import { midiToName } from '../../audio/theory';
 import { normalizeSynth, synthPreset, SYNTH_PRESETS, type SynthParams, type Wave } from '../../audio/voices/synth';
-import { IconButton, Knob, Segmented, Select } from '../../ui';
+import { Button, IconButton, Knob, Segmented, Select } from '../../ui';
+import { savePresetFile } from './instrumentIo';
 import { Keyboard } from './Keyboard';
 import { PIANO_KEYS, useComputerKeys, useKeyLabels } from './keys';
 import { useOctaveCount } from './PianoStage';
@@ -76,7 +77,18 @@ export function SynthStage({ track, focused, minimized }: { track: Track; focuse
   return (
     <div className="mus-stage-inner">
       <div className="mus-controls">
-        <Select<string> label="Preset" value={SYNTH_PRESETS.some((p) => p.id === presetId) ? presetId : SYNTH_PRESETS[0].id} onChange={loadPreset} options={SYNTH_PRESETS.map((p) => ({ value: p.id, label: p.label }))} />
+        <Select<string>
+          label="Preset"
+          value={presetId}
+          onChange={loadPreset}
+          options={[...(SYNTH_PRESETS.some((p) => p.id === presetId) ? [] : [{ value: presetId, label: `${track.name} (eigener Klang)` }]), ...SYNTH_PRESETS.map((p) => ({ value: p.id, label: p.label }))]}
+        />
+        <div className="mus-ctl">
+          <span className="ui-label">Eigener Klang</span>
+          <Button icon="save" onClick={() => void savePresetFile(params, track.fx, track.name)} title="Klang und Effekte als .ipreset in /Projekte/Musik/Presets speichern">
+            Als Preset speichern
+          </Button>
+        </div>
         <div className="mus-ctl">
           <span className="ui-label">Oktave</span>
           <div className="ui-row">

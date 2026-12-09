@@ -8,7 +8,7 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { vfs, type VNode } from '../../core/storage/vfs';
 import { extOf } from '../../core/util';
 
-export const MODEL_EXTS = ['.glb', '.gltf', '.obj', '.stl', '.ply'];
+export { MODEL_EXTS } from './logic';
 
 function defaultMaterial(vertexColors = false) {
   return new THREE.MeshStandardMaterial({ color: vertexColors ? 0xffffff : 0x8fb4ff, metalness: 0.25, roughness: 0.42, vertexColors, side: THREE.DoubleSide });

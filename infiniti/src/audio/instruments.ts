@@ -1,6 +1,7 @@
 // Instrument patches: serialisable descriptions of a sound, stored in projects,
 // presets and custom instruments. createInstrument() turns a patch into a
 // playable instrument for any context (live or offline).
+import { CustomInstrument, isDrumKit, normalizeInstrument, templateInstrument, type CustomInstrumentDef } from './custom';
 import { GuitarInstrument, type GuitarType } from './voices/guitar';
 import { DrumInstrument } from './voices/drums';
 import { KeysInstrument, KEYS_PRESETS, type KeysPreset } from './voices/piano';
@@ -14,9 +15,10 @@ export type InstrumentPatch =
   | { engine: 'guitar'; type: GuitarType; tuning: string; capo: number }
   | { engine: 'drums' }
   | { engine: 'synth'; preset: string; params: SynthParams }
-  | { engine: 'sample'; path: string; root: number; name: string };
+  | { engine: 'sample'; path: string; root: number; name: string }
+  | { engine: 'custom'; def: CustomInstrumentDef; path: string | null };
 
-export type InstrumentKind = 'piano' | 'guitar' | 'drums' | 'synth';
+export type InstrumentKind = 'piano' | 'guitar' | 'drums' | 'synth' | 'custom';
 
 export function defaultPatch(kind: InstrumentKind): InstrumentPatch {
   switch (kind) {
@@ -26,6 +28,8 @@ export function defaultPatch(kind: InstrumentKind): InstrumentPatch {
       return { engine: 'drums' };
     case 'synth':
       return { engine: 'synth', preset: SYNTH_PRESETS[0].id, params: synthPreset(SYNTH_PRESETS[0].id).params };
+    case 'custom':
+      return { engine: 'custom', def: templateInstrument('drumPads'), path: null };
     default:
       return { engine: 'keys', preset: 'grand' };
   }
@@ -35,6 +39,7 @@ export function kindOfPatch(p: InstrumentPatch): InstrumentKind {
   if (p.engine === 'guitar') return 'guitar';
   if (p.engine === 'drums') return 'drums';
   if (p.engine === 'synth') return 'synth';
+  if (p.engine === 'custom') return 'custom';
   return 'piano';
 }
 
@@ -54,6 +59,8 @@ export function createInstrument(ctx: BaseAudioContext, dest: AudioNode, patch: 
       return new SynthInstrument(ctx, dest, patch.params);
     case 'sample':
       return new SampleInstrument(ctx, dest, patch.path, patch.root);
+    case 'custom':
+      return new CustomInstrument(ctx, dest, patch.def);
     default:
       return new KeysInstrument(ctx, dest, patch.preset);
   }
@@ -71,6 +78,8 @@ export function patchLabel(p: InstrumentPatch): string {
       return SYNTH_PRESETS.find((s) => s.id === p.preset)?.label ?? 'Synthesizer';
     case 'sample':
       return `Sample: ${p.name}`;
+    case 'custom':
+      return p.def.name;
   }
 }
 
@@ -85,6 +94,8 @@ export function gmProgram(p: InstrumentPatch): { program: number; drums: boolean
       return { program: p.preset.toLowerCase().includes('bass') ? 38 : p.preset === 'warmPad' ? 89 : 81, drums: false };
     case 'keys':
       return { program: { grand: 0, honky: 3, epiano: 4, harpsi: 6, organ: 16 }[p.preset] ?? 0, drums: false };
+    case 'custom':
+      return { program: isDrumKit(p.def) ? 0 : p.def.layout === 'strings' ? 46 : 8, drums: isDrumKit(p.def) };
     default:
       return { program: 0, drums: false };
   }
@@ -125,6 +136,12 @@ export function normalizePatch(x: unknown): InstrumentPatch {
       const preset = typeof o.preset === 'string' ? o.preset : SYNTH_PRESETS[0].id;
       return { engine: 'synth', preset, params: normalizeSynth((o.params as Partial<SynthParams>) ?? synthPreset(preset).params) };
     }
+    case 'custom':
+      try {
+        return { engine: 'custom', def: normalizeInstrument(o.def), path: typeof o.path === 'string' && o.path.startsWith('/') ? o.path : null };
+      } catch {
+        return { engine: 'keys', preset: 'grand' };
+      }
     case 'sample':
       if (typeof o.path === 'string')
         return { engine: 'sample', path: o.path, root: Math.max(0, Math.min(127, Math.round(Number(o.root) || 60))), name: typeof o.name === 'string' ? o.name : o.path.split('/').pop() ?? 'Sample' };
