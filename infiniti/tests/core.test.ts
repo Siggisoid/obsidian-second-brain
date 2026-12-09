@@ -19,6 +19,13 @@ describe('zip', () => {
     expect(new TextDecoder().decode(files.get('a.txt'))).toBe('Hallo Welt');
     expect(new TextDecoder().decode(files.get('Ordner/Übung.md'))).toBe('# Größe');
   });
+  it('rejects an entry whose checksum does not match', async () => {
+    const blob = createZip([{ name: 'a.txt', data: new TextEncoder().encode('Hallo Welt') }]);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    // Stored entry: data starts after the 30-byte local header and the name.
+    bytes[30 + 'a.txt'.length] ^= 0xff;
+    await expect(readZip(new Blob([bytes]))).rejects.toThrow('Prüfsumme');
+  });
 });
 
 describe('vfs paths', () => {

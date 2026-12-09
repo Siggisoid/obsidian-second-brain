@@ -104,6 +104,7 @@ export async function readZip(blob: Blob): Promise<Map<string, Uint8Array>> {
   for (let i = 0; i < count; i++) {
     if (view.getUint32(p, true) !== 0x02014b50) throw new Error('Beschädigtes ZIP-Verzeichnis');
     const method = view.getUint16(p + 10, true);
+    const crc = view.getUint32(p + 16, true);
     const csize = view.getUint32(p + 20, true);
     const nlen = view.getUint16(p + 28, true);
     const xlen = view.getUint16(p + 30, true);
@@ -113,11 +114,17 @@ export async function readZip(blob: Blob): Promise<Map<string, Uint8Array>> {
     const lnlen = view.getUint16(lofs + 26, true);
     const lxlen = view.getUint16(lofs + 28, true);
     const start = lofs + 30 + lnlen + lxlen;
+    if (view.getUint32(lofs, true) !== 0x04034b50 || start + csize > buf.length) throw new Error('Beschädigtes ZIP-Archiv');
     const raw = buf.subarray(start, start + csize);
     if (!name.endsWith('/')) {
-      if (method === 0) out.set(name, raw.slice());
-      else if (method === 8) out.set(name, await inflateRaw(raw));
+      let data: Uint8Array;
+      if (method === 0) data = raw.slice();
+      else if (method === 8) data = await inflateRaw(raw);
       else throw new Error(`ZIP-Methode ${method} nicht unterstützt`);
+      // Every entry carries a CRC-32: a damaged backup is rejected as a whole
+      // instead of restoring silently corrupted files.
+      if (crc32(data) !== crc) throw new Error(`Prüfsumme stimmt nicht: ${name}`);
+      out.set(name, data);
     }
     p += 46 + nlen + xlen + clen;
   }
