@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { OrbCanvas } from '../../assistant/OrbCanvas';
 import { RichText } from '../../assistant/RichText';
 import { cancelAssistant, cancelTimer, clearChat, ask, formatDuration, timerStore } from '../../assistant/engine';
-import { keyStore, providerInfo, resolveProvider } from '../../assistant/providers';
+import { keyStore, resolveProvider, resolvedInfo } from '../../assistant/providers';
 import { assistantStore, ORB_LABEL, type ChatMessage } from '../../assistant/state';
 import { getAction } from '../../core/actions';
 import { confirmDialog } from '../../core/dialogs';
@@ -36,7 +36,10 @@ function useProviderLabel(): string {
   const [label, setLabel] = useState('...');
   useEffect(() => {
     let alive = true;
-    void resolveProvider().then((r) => alive && setLabel(r.id ? providerInfo(r.id).label : 'Nur Offline-Befehle'));
+    void resolveProvider().then(async (r) => {
+      const l = r.id ? (await resolvedInfo(r.id)).label : 'Nur Offline-Befehle';
+      if (alive) setLabel(l);
+    });
     return () => {
       alive = false;
     };

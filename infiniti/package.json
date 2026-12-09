@@ -14,7 +14,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "node e2e/run.mjs",
-    "serve": "node scripts/serve.mjs"
+    "serve": "node scripts/serve.mjs",
+    "website": "node website/build.mjs",
+    "proxy": "node server/ai-proxy.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
@@ -35,5 +37,8 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

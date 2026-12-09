@@ -8,11 +8,11 @@ import { importFiles, pickFiles } from '../../core/files';
 import { registerStopper } from '../../core/killswitch';
 import { notify } from '../../core/notifications';
 import { saveFile } from '../../core/platform';
-import { basename, dirname, joinPath, TRASH_PATH, useVfsVersion, vfs, type VNode } from '../../core/storage/vfs';
+import { dirname, TRASH_PATH, useVfsVersion, vfs, type VNode } from '../../core/storage/vfs';
 import { extOf, formatBytes, formatDateTime } from '../../core/util';
 import { AUDIO_EXT, INSTRUMENT_DIR, PRESET_DIR } from '../../audio/presets';
-import { openApp, openFile, setWindowTitle, useWindow } from '../../shell/wm';
-import { Button, Empty, Icon, IconButton, Segmented, Select } from '../../ui';
+import { openApp, setWindowTitle, useWindow } from '../../shell/wm';
+import { Button, Empty, Icon, IconButton, Select } from '../../ui';
 import type { AppProps } from '../types';
 import './styles.css';
 
@@ -465,4 +465,3 @@ function JsonSummary({ node, path }: { node: VNode; path: string }) {
   );
 }
 
-export { basename, joinPath, openFile };

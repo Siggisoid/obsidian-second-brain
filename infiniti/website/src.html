@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INFINITI</title>
+<meta name="claude:search" content="Product website for INFINITI, a futuristic desktop environment that runs in the browser: windows, dock, an AI assistant shown as a glowing pixel orb, hand and voice control, a 3D studio and an air music studio. Visitors read about the features, look at screenshots, see privacy and AI provider details and follow install guides. Dark night design with blue and violet glow and glass panels. Similar to a software landing page or an operating system product page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a calm, precise product page for a sci-fi computer environment
+   IDEA the INFINITI desktop itself at night: glass panels floating over a deep blue field
+   PICTURE the real desktop screenshot in a glowing frame, the live pixel orb floating at its corner
+   COLOUR night #05060d ground, blue #4f8cff leads, violet #8b5cf6 supports, mint #34d399 marks local and free
+   TYPE Sora 600 for display, Inter for text
+   LAYOUT laptop: title and actions across the top, screenshot full width beneath; phone: title, screenshot, actions */
+:root{color-scheme:dark;--bg:#05060d;--bg2:#0a0e20;--glass:rgba(22,28,58,.62);--line:rgba(150,170,255,.16);--ink:#eef1ff;--ink2:#aab2da;--ink3:#7d86b3;--blue:#4f8cff;--violet:#8b5cf6;--mint:#34d399;--amber:#fbbf24;--r:18px}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:76px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,'Segoe UI',system-ui,sans-serif;overflow-x:clip}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(1100px 600px at 78% -8%,rgba(79,140,255,.22),transparent 62%),radial-gradient(900px 560px at 6% 18%,rgba(139,92,246,.18),transparent 60%),var(--bg)}
+a{color:#9fc0ff}
+img{max-width:100%;display:block}
+h1,h2,h3{font-family:Sora,Inter,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+h2{font-size:clamp(28px,3.4vw,40px)}
+h3{font-size:19px;line-height:1.25}
+p{margin:0}
+.band{padding-block:clamp(40px,6vw,88px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.lede{color:var(--ink2);font-size:17px;max-width:62ch;margin-top:12px}
+nav{position:sticky;top:0;z-index:5;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);background:rgba(5,6,13,.72);border-bottom:1px solid var(--line)}
+nav .in{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;padding:12px max(5vw,16px)}
+.brand{display:flex;align-items:center;gap:10px;font:700 17px Sora,sans-serif;letter-spacing:.18em;color:var(--ink);text-decoration:none;margin-right:auto}
+.brand canvas{width:30px;height:30px;image-rendering:pixelated;filter:drop-shadow(0 0 6px var(--blue))}
+nav a.l{color:var(--ink2);text-decoration:none;font-weight:500;font-size:15px;padding:8px 2px}
+nav a.l:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:12px;font:600 15px Inter,sans-serif;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--glass);cursor:pointer}
+.btn.p{background:linear-gradient(135deg,var(--blue),var(--violet));border-color:transparent;box-shadow:0 8px 30px -8px rgba(79,140,255,.7)}
+.btn:hover{filter:brightness(1.12)}
+.btn:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid #9fc0ff;outline-offset:2px}
+.hero{padding-top:clamp(36px,5vw,72px)}
+.top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px 48px;align-items:end}
+.top h1{font-size:clamp(40px,6vw,72px)}
+.top h1 span{display:block;font-size:.48em;font-weight:600;color:var(--ink2);letter-spacing:-.01em;margin-top:14px;line-height:1.2}
+.acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end}
+.ver{width:100%;text-align:right;color:var(--ink3);font-size:14px}
+.stage{position:relative;margin-top:clamp(28px,4vw,48px)}
+.frame{border-radius:20px;padding:10px;background:linear-gradient(160deg,rgba(79,140,255,.5),rgba(139,92,246,.35) 50%,rgba(79,140,255,.15));box-shadow:0 40px 120px -30px rgba(79,140,255,.55),0 0 0 1px rgba(160,180,255,.18)}
+.frame img{border-radius:12px;width:100%;aspect-ratio:16/10;object-fit:cover;background:var(--bg2)}
+.float{position:absolute;right:clamp(-10px,-1vw,0px);bottom:-34px;display:flex;align-items:center;gap:12px;padding:10px 16px 10px 10px;border-radius:16px;background:rgba(12,16,36,.86);border:1px solid var(--line);backdrop-filter:blur(12px)}
+.float canvas{width:72px;height:72px;image-rendering:pixelated;filter:drop-shadow(0 0 14px var(--blue))}
+.float b{display:block;font:600 15px Sora,sans-serif}
+.float small{color:var(--ink2);font-size:13.5px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:64px}
+.fact{padding:16px 18px;border-radius:14px;background:var(--glass);border:1px solid var(--line)}
+.fact b{display:block;font:600 22px Sora,sans-serif}
+.fact span{color:var(--ink2);font-size:14.5px}
+.orbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;margin-top:28px}
+.orb{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px 12px;border-radius:14px;background:var(--glass);border:1px solid var(--line);font-size:14px;color:var(--ink2);text-align:center}
+.orb canvas{width:64px;height:64px;image-rendering:pixelated}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+.split.r{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.shot{border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px -30px rgba(0,0,0,.8);background:var(--bg2)}
+.shot img{width:100%;aspect-ratio:16/10;object-fit:cover}
+ul.ck{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:9px}
+ul.ck li{position:relative;padding-left:28px;color:var(--ink2)}
+ul.ck li b{color:var(--ink);font-weight:600}
+ul.ck li::before{content:"";position:absolute;left:4px;top:.55em;width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,var(--blue),var(--violet));box-shadow:0 0 10px rgba(79,140,255,.8)}
+.apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:28px}
+.app{padding:18px;border-radius:16px;background:var(--glass);border:1px solid var(--line);display:flex;gap:14px}
+.ic{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#fff}
+.ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app p{color:var(--ink2);font-size:14.5px;margin-top:4px}
+.gal{position:relative;display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 14px;margin-top:24px;scrollbar-width:thin}
+.gal figure{flex:0 0 min(86%,820px);margin:0;scroll-snap-align:center}
+.gal figcaption{color:var(--ink2);font-size:14.5px;margin-top:10px}
+.galbar{display:flex;gap:8px;justify-content:flex-end;margin-top:-6px}
+.galbar button{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--ink);font-size:20px;cursor:pointer}
+.scroll{overflow-x:auto;margin-top:24px;border:1px solid var(--line);border-radius:14px;background:var(--glass)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink3);font-weight:600;font-size:13.5px}
+tr:last-child td{border-bottom:0}
+.tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap}
+.tag.g{background:rgba(52,211,153,.16);color:#7ef0c1}
+.tag.b{background:rgba(79,140,255,.16);color:#a9c7ff}
+.tag.a{background:rgba(251,191,36,.14);color:#fcd57a}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:28px}
+.card{padding:20px;border-radius:16px;background:var(--glass);border:1px solid var(--line)}
+.card p{color:var(--ink2);margin-top:8px;font-size:15px}
+.steps{counter-reset:s;display:grid;gap:14px;margin-top:28px}
+.step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;padding:18px;border-radius:16px;background:var(--glass);border:1px solid var(--line)}
+.step::before{counter-increment:s;content:counter(s);width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font:700 18px Sora,sans-serif;background:linear-gradient(135deg,var(--blue),var(--violet))}
+.step p{color:var(--ink2);margin-top:6px;font-size:15px}
+.code{position:relative;margin-top:10px}
+pre{margin:0;padding:14px 16px;padding-right:86px;border-radius:12px;background:#03040b;border:1px solid var(--line);font:14px/1.6 ui-monospace,'SF Mono',Consolas,monospace;color:#d7defc;overflow-x:auto}
+.cp{position:absolute;top:8px;right:8px;min-height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--glass);color:var(--ink);font:600 13px Inter,sans-serif;cursor:pointer}
+.note{margin-top:14px;color:var(--ink3);font-size:14px}
+.limits{columns:2 300px;column-gap:28px;margin-top:22px}
+.limits p{break-inside:avoid;margin-bottom:14px;color:var(--ink2)}
+.limits b{color:var(--ink)}
+.cta{text-align:center;border-top:1px solid var(--line);background:radial-gradient(700px 300px at 50% 0,rgba(79,140,255,.18),transparent 70%)}
+.cta .acts{justify-content:center;margin-top:22px}
+footer{border-top:1px solid var(--line);color:var(--ink3);font-size:14px}
+footer .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px}
+footer b{color:var(--ink2);display:block;margin-bottom:6px}
+@media(max-width:860px){.top,.split,.split.r{grid-template-columns:minmax(0,1fr)}.acts,.ver{justify-content:flex-start;text-align:left}.split.r .shot{order:-1}.grid3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){nav a.l{display:none}.float{position:static;margin-top:14px}.facts{margin-top:28px}th,td{padding:9px 8px;font-size:13.5px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav><div class="in">
+  <a class="brand" href="#top"><canvas id="navorb" width="32" height="32" aria-hidden="true"></canvas>INFINITI</a>
+  <a class="l" href="#funktionen">Funktionen</a>
+  <a class="l" href="#apps">Apps</a>
+  <a class="l" href="#datenschutz">Datenschutz</a>
+  <a class="l" href="#installation">Installation</a>
+  <a class="btn p" data-app href="#installation">Öffnen</a>
+</div></nav>
+
+<header class="band hero" id="top"><div class="in">
+  <div class="top">
+    <h1>INFINITI<span>Eine Computer-Umgebung aus Licht: Fenster, KI-Assistent, Hände und Stimme, 3D und Musik. Im Browser, ohne Installation.</span></h1>
+    <div class="acts">
+      <a class="btn p" data-app href="#installation">INFINITI starten</a>
+      <a class="btn" href="#installation">Als App installieren</a>
+      <p class="ver">Version <span id="ver">0.9.0</span> vom <span id="date">9. Dezember 2026</span>, Open Source (MIT)</p>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="frame"><img src="shots/desktop.webp" alt="Der INFINITI-Schreibtisch mit Menüleiste, Dock, Widgets und geöffneten Fenstern" width="1600" height="1000"></div>
+    <div class="float"><canvas id="heroorb" width="32" height="32" aria-hidden="true"></canvas><div><b>Hallo, ich bin INFINITI.</b><small id="orbline">Sag "INFINITI" oder klatsch zweimal.</small></div></div>
+  </div>
+  <div class="facts">
+    <div class="fact"><b>14 Apps</b><span>vom 3D Studio bis zur Musikbibliothek</span></div>
+    <div class="fact"><b>Offline</b><span>läuft nach dem ersten Laden ohne Internet</span></div>
+    <div class="fact"><b>Lokal</b><span>Dateien, Kamera und Notizen bleiben auf deinem Gerät</span></div>
+    <div class="fact"><b>Not-Aus</b><span>dreimal Esc stoppt Kamera, Mikrofon, KI und Ton</span></div>
+  </div>
+</div></header>
+
+<section class="band" id="funktionen"><div class="in">
+  <h2>Ein Assistent mit Gesicht</h2>
+  <p class="lede">Der blaue Pixel-Orb zeigt immer, was gerade passiert. Er öffnet Apps, ordnet Fenster, schreibt Notizen, stellt Timer, rechnet, recherchiert mit Quellen und steuert 3D Studio und Music Studio. Einfache Befehle versteht er ganz ohne Internet.</p>
+  <div class="orbs" id="orbs"></div>
+</div></section>
+
+<section class="band"><div class="in split">
+  <div>
+    <h2>Hände, Stimme, Maus. Alles gleichzeitig.</h2>
+    <p class="lede">Handtracking mit MediaPipe läuft vollständig auf deinem Gerät. Zeigefinger bewegt den Cursor, Pinch klickt, die offene Hand scrollt. Eine Kalibrierung passt Arbeitsbereich und Pinch an deine Hand an.</p>
+    <ul class="ck">
+      <li><b>Wake Word "INFINITI"</b> und <b>Doppelklatschen</b> wecken den Assistenten.</li>
+      <li><b>Sprachbefehle</b> wie "Öffne das 3D Studio" oder "Timer 5 Minuten".</li>
+      <li><b>Mikrofon und Kamera</b> nur nach Zustimmung, immer sichtbar in der Menüleiste.</li>
+      <li><b>Maus, Tastatur und Touch</b> funktionieren immer weiter.</li>
+    </ul>
+  </div>
+  <div class="shot"><img src="shots/handcontrol.webp" alt="App Handsteuerung mit Kalibrierung und Gestenübersicht" loading="lazy" width="1600" height="1000"></div>
+</div></section>
+
+<section class="band"><div class="in split r">
+  <div class="shot"><img src="shots/studio3d.webp" alt="3D Studio mit Szene, Objektliste und Eigenschaften" loading="lazy" width="1600" height="1000"></div>
+  <div>
+    <h2>3D Studio</h2>
+    <p class="lede">Modellieren, Bearbeiten, Sculpten, Materialien, Licht, Kamera, Animation, Physik und Rendern. Inspiriert von professionellen 3D-Programmen, aber bewusst einfacher und kein Ersatz für Blender.</p>
+    <ul class="ck">
+      <li><b>Import und Export</b> von OBJ, STL, PLY, glTF und GLB.</li>
+      <li><b>Modifikatoren und Knoten</b> für Geometrie und Materialien.</li>
+      <li><b>Rendern</b> der Szene als Bild in den Ordner Bilder.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band"><div class="in split">
+  <div>
+    <h2>AIR Music Studio</h2>
+    <p class="lede">Klavier, Gitarre, Schlagzeug und Synthesizer spielst du mit Tastatur, Maus, Touch oder in der Luft. Alle Klänge werden live erzeugt.</p>
+    <ul class="ck">
+      <li><b>Mehrspur-Aufnahme</b> mit Metronom, Vorzähler und Schleife.</li>
+      <li><b>Eigene Instrumente</b> im Instrument-Editor, Presets in der Musikbibliothek.</li>
+      <li><b>Export</b> als WAV und MIDI, Import von MIDI.</li>
+    </ul>
+  </div>
+  <div class="shot"><img src="shots/airmusic.webp" alt="AIR Music Studio mit Klaviatur und Spuren" loading="lazy" width="1600" height="1000"></div>
+</div></section>
+
+<section class="band" id="apps"><div class="in">
+  <h2>Alle Apps</h2>
+  <p class="lede">Jede App speichert automatisch, öffnet Dateien aus "Dateien" und lässt sich vom Assistenten steuern.</p>
+  <div class="apps" id="applist"></div>
+</div></section>
+
+<section class="band" id="bilder"><div class="in">
+  <h2>So sieht INFINITI aus</h2>
+  <div class="gal" id="gal" tabindex="0" aria-label="Screenshots"></div>
+  <div class="galbar"><button type="button" id="prev" aria-label="Vorheriges Bild">&larr;</button><button type="button" id="next" aria-label="Nächstes Bild">&rarr;</button></div>
+</div></section>
+
+<section class="band" id="datenschutz"><div class="in">
+  <h2>Deine Daten bleiben bei dir</h2>
+  <p class="lede">INFINITI speichert alles lokal im Browser. Nichts wird hochgeladen, solange du es nicht ausdrücklich auslöst.</p>
+  <div class="grid3">
+    <div class="card"><h3>Berechtigungen</h3><p>Kamera, Mikrofon, KI und Recherche erst nach Zustimmung. Aktive Sensoren leuchten in der Menüleiste, Widerruf jederzeit.</p></div>
+    <div class="card"><h3>Not-Aus und Protokoll</h3><p>Dreimal Esc stoppt alles sofort. Das Aktionsprotokoll zeigt, wer was ausgelöst hat: du, deine Stimme, die KI oder deine Hand.</p></div>
+    <div class="card"><h3>Schutz vor Prompt Injection</h3><p>Inhalte aus Dateien und Recherche sind für die KI nur Daten. Verändernde Aktionen danach müssen bestätigt werden.</p></div>
+    <div class="card"><h3>Sichere Dateien</h3><p>Importierte Dateien werden nie ausgeführt. Programme und Skripte werden abgelehnt, Dateitypen geprüft.</p></div>
+    <div class="card"><h3>Backups</h3><p>Automatische lokale Sicherungen, Download als ZIP und Wiederherstellung mit Prüfsummen.</p></div>
+    <div class="card"><h3>Keine Kostenfallen</h3><p>Kein Schlüssel im Browser, Kostenhinweis vor externen KI-Anfragen, Tageslimit immer aktiv. Cloud-Sync gibt es nicht.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="ki"><div class="in">
+  <h2>KI nach deiner Wahl</h2>
+  <p class="lede">Ohne KI-Dienst laufen alle eingebauten Befehle. Für freie Fragen wählst du einen Anbieter. Gratis-Kontingente sind klein und ändern sich; unbegrenzt kostenlos ist nur ein lokales Modell.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Anbieter</th><th>Kosten</th><th>Daten</th><th>Einrichtung</th></tr></thead>
+    <tbody>
+      <tr><td>Ollama oder LM Studio</td><td><span class="tag g">kostenlos</span></td><td>bleiben auf dem Gerät</td><td>Preset "Ollama" in den Einstellungen</td></tr>
+      <tr><td>Browser-KI (Chrome)</td><td><span class="tag g">kostenlos</span></td><td>bleiben auf dem Gerät</td><td>einmaliger Modell-Download</td></tr>
+      <tr><td>Claude</td><td><span class="tag b">Claude-Konto</span></td><td>gehen an Claude</td><td>automatisch in der Claude-App</td></tr>
+      <tr><td>Groq, Gemini, OpenRouter, Mistral</td><td><span class="tag a">kleines Gratis-Kontingent</span></td><td>gehen an den Anbieter</td><td>lokaler Proxy, Schlüssel bleibt im Terminal</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Stand der Recherche: Dezember 2026. Aktuelle Limits stehen im Konto beim jeweiligen Anbieter.</p>
+</div></section>
+
+<section class="band" id="installation"><div class="in">
+  <h2>Installation</h2>
+  <p class="lede">INFINITI braucht einen aktuellen Browser: Chrome, Edge, Safari oder Firefox. Handtracking und Sprache funktionieren am besten in Chrome und Edge.</p>
+  <div class="steps">
+    <div class="step"><div><h3>Öffnen</h3><p>Starte INFINITI über den Knopf oben. Beim ersten Start führt dich eine kurze Einrichtung durch Namen, Design und Berechtigungen.</p></div></div>
+    <div class="step"><div><h3>Als App installieren</h3><p>In Chrome oder Edge auf das Installieren-Symbol in der Adressleiste klicken, in Safari "Zum Dock" oder "Zum Home-Bildschirm". INFINITI startet dann im eigenen Fenster und funktioniert offline.</p></div></div>
+    <div class="step"><div><h3>Selbst hosten</h3><p>Mit Node.js 22 oder neuer aus dem Quellcode bauen und lokal starten:</p>
+      <div class="code"><pre>git clone https://github.com/Siggisoid/obsidian-second-brain.git
+cd obsidian-second-brain/infiniti
+npm install
+npm run build
+npm run serve</pre><button type="button" class="cp">Kopieren</button></div>
+      <p>Danach <b>http://localhost:4173</b> öffnen. Der Server ist nur auf diesem Rechner erreichbar.</p></div></div>
+    <div class="step"><div><h3>Lokale KI (optional)</h3><p>Ollama installieren, ein Modell laden und INFINITI den Zugriff erlauben. In INFINITI dann Einstellungen, KI-Assistent, Preset "Ollama".</p>
+      <div class="code"><pre>OLLAMA_ORIGINS=http://localhost:4173 ollama serve</pre><button type="button" class="cp">Kopieren</button></div></div></div>
+    <div class="step"><div><h3>Online-KI über den Proxy (optional)</h3><p>Der Proxy hält den API-Schlüssel aus dem Browser fern, begrenzt Anfragen pro Tag und protokolliert keine Inhalte.</p>
+      <div class="code"><pre>export GROQ_API_KEY="dein-schlüssel"
+node server/ai-proxy.mjs --provider groq --model &lt;modell-id&gt;</pre><button type="button" class="cp">Kopieren</button></div></div></div>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th>Bereich</th><th>Mindestens</th><th>Empfohlen</th></tr></thead>
+    <tbody>
+      <tr><td>Browser</td><td>aktuelle Version mit WebGL 2</td><td>Chrome oder Edge</td></tr>
+      <tr><td>Arbeitsspeicher</td><td>4 GB</td><td>8 GB oder mehr</td></tr>
+      <tr><td>Handsteuerung</td><td>Webcam, gutes Licht</td><td>720p-Kamera, 4 Kerne</td></tr>
+      <tr><td>Speicher</td><td>200 MB frei im Browser</td><td>1 GB für Musik und 3D</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="grenzen"><div class="in">
+  <h2>Ehrlich gesagt</h2>
+  <div class="limits">
+    <p><b>Kein echtes Betriebssystem.</b> INFINITI läuft im Browser und kann keine nativen Programme starten oder Systemeinstellungen ändern. Der Weg zurück ist immer ein Tab-Wechsel.</p>
+    <p><b>Keine nativen Installer.</b> Statt .exe oder .dmg gibt es die installierbare Web-App. Signierte Installer würden kostenpflichtige Zertifikate erfordern.</p>
+    <p><b>Kein Cloud-Sync.</b> Daten liegen im Browser. Sichere sie mit dem Backup-Download, bevor du Websitedaten löschst.</p>
+    <p><b>Sprache in Chrome ist online.</b> Die Spracherkennung des Browsers sendet Audio an den Dienst des Browserherstellers. Firefox hat keine Spracherkennung.</p>
+    <p><b>3D Studio ist nicht Blender.</b> Es deckt die Grundlagen gut ab, erreicht aber nicht den Umfang professioneller Software.</p>
+    <p><b>Gratis-KI ist begrenzt.</b> Kostenlose Kontingente der Anbieter reichen für gelegentliche Fragen, nicht für Dauernutzung.</p>
+  </div>
+</div></section>
+
+<section class="band cta"><div class="in">
+  <h2>Bereit für INFINITI?</h2>
+  <p class="lede" style="margin-inline:auto">Ein Klick, und dein Schreibtisch aus Licht ist da.</p>
+  <div class="acts"><a class="btn p" data-app href="#installation">INFINITI starten</a><a class="btn" href="https://github.com/Siggisoid/obsidian-second-brain/tree/claude/zealous-allen-jjaq4p/infiniti">Quellcode</a></div>
+</div></section>
+
+<footer class="band"><div class="in">
+  <div><b>INFINITI</b>Version <span class="v2">0.9.0</span>, MIT-Lizenz. Eine Web-Anwendung, kein Betriebssystem.</div>
+  <div><b>Datenschutz</b>Diese Seite setzt keine Cookies und lädt nur Schriften von Google Fonts. INFINITI selbst speichert alles lokal.</div>
+  <div><b>Kontakt</b>Fragen und Fehlermeldungen über die Issues im <a href="https://github.com/Siggisoid/obsidian-second-brain">GitHub-Repository</a>.</div>
+</div></footer>
+
+<script>
+{
+/*ORB*/
+const APP_URL = '/*APP_URL*/';
+if (APP_URL.startsWith('https://')) for (const a of document.querySelectorAll('[data-app]')) a.href = APP_URL;
+
+const STATES = [['idle', 'Wartet'], ['listening', 'Hört zu'], ['thinking', 'Denkt nach'], ['speaking', 'Spricht'], ['working', 'Arbeitet'], ['researching', 'Recherchiert'], ['success', 'Erfolg'], ['warning', 'Warnung'], ['error', 'Fehler'], ['sleep', 'Schläft']];
+const GLOW = { success: '#34d399', warning: '#fbbf24', error: '#ff5c7a', thinking: '#9b6bff', researching: '#9b6bff' };
+document.getElementById('orbs').innerHTML = STATES.map(([s, l]) => `<div class="orb"><canvas width="32" height="32" data-s="${s}" style="filter:drop-shadow(0 0 10px ${GLOW[s] || '#4f8cff'})"></canvas>${l}</div>`).join('');
+
+const LINES = ['Sag "INFINITI" oder klatsch zweimal.', 'Öffne das 3D Studio.', 'Timer 10 Minuten für Tee.', 'Spiel einen C-Dur-Akkord.', 'Ordne alle Fenster an.'];
+const HERO = ['idle', 'listening', 'thinking', 'speaking', 'success'];
+const canv = [...document.querySelectorAll('canvas')].map((c) => ({ c, g: c.getContext('2d') }));
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let t0 = performance.now();
+let visible = true;
+document.addEventListener('visibilitychange', () => (visible = !document.hidden));
+function frame(now) {
+  const t = (now - t0) / 1000;
+  const phase = Math.floor(t / 3) % HERO.length;
+  for (const { c, g } of canv) {
+    if (!g) continue;
+    const s = c.dataset.s || (c.id === 'heroorb' ? HERO[phase] : 'idle');
+    drawOrb(g, s, reduce ? 0.5 : t);
+  }
+  const line = document.getElementById('orbline');
+  const want = LINES[phase % LINES.length];
+  if (line.textContent !== want) line.textContent = want;
+  if (!reduce && visible) requestAnimationFrame(frame);
+  else if (!reduce) setTimeout(() => requestAnimationFrame(frame), 500);
+}
+requestAnimationFrame(frame);
+
+const APPS = [
+  ['Assistent', 'Fragen, Befehle, Recherche mit Quellen, Timer und Notizen.', '#6366f1', '#8b5cf6', '<circle cx="12" cy="12" r="7"/><path d="M9.5 11v1.5M14.5 11v1.5"/>'],
+  ['3D Studio', 'Modellieren, Sculpten, Materialien, Animation, Physik, Rendern.', '#3b82f6', '#06b6d4', '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>'],
+  ['AIR Music Studio', 'Instrumente, Mehrspur-Aufnahme, Instrument-Editor, WAV und MIDI.', '#ec4899', '#8b5cf6', '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'],
+  ['AIR Draw', 'In die Luft zeichnen, in 2D und im 3D-Raum.', '#22d3ee', '#6366f1', '<path d="M14.5 4.5 20 10l-7.5 7.5-5.5-5.5zM7 12l-2.5 2.5A3 3 0 0 0 4 18c0 1.4-.6 2-1.5 2.5C6 21 9 20 9.5 17.5"/>'],
+  ['AIR DJ', 'Zwei Decks, Crossfader, EQ, Loops und Effekte, mit Händen gemixt.', '#f43f5e', '#f59e0b', '<circle cx="8" cy="12" r="5"/><circle cx="8" cy="12" r="1"/><path d="M16 5v14M20 8v8"/>'],
+  ['AIR 3D', 'Objekte mit den Händen greifen, drehen und skalieren.', '#06b6d4', '#3b82f6', '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="M8 13l2.5 2.5L16 10"/>'],
+  ['AIR Control', 'Eigene Bedienfelder, die INFINITI-Aktionen auslösen.', '#8b5cf6', '#ec4899', '<path d="M5 4v6M5 14v6M12 4v3M12 11v9M19 4v9M19 17v3M3 12h4M10 9h4M17 15h4"/>'],
+  ['Notizen', 'Markdown, Skizzen, Suche und Verknüpfungen.', '#f59e0b', '#f97316', '<path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/>'],
+  ['Dateien', 'Ordner, Vorschau, Tags, Suche, Papierkorb, Import und Export.', '#3b82f6', '#2563eb', '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'],
+  ['Galerie', 'Bilder, Videos und 3D-Modelle mit Diashow und Bearbeitung.', '#10b981', '#06b6d4', '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-8 8"/>'],
+  ['Projekte', 'Projekte mit Kanban, Aufgaben, Dateien und Fortschritt.', '#a855f7', '#6366f1', '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="7" rx="1"/>'],
+  ['Musikbibliothek', 'Sounds, Aufnahmen, eigene Instrumente und Presets.', '#f59e0b', '#ef4444', '<rect x="4" y="4" width="3.5" height="16" rx="1"/><rect x="10" y="4" width="3.5" height="16" rx="1"/><path d="m14.5 5.2 3.4-.9 3.1 15.4-3.4.9z"/>'],
+  ['Handsteuerung', 'Kalibrierung, Gesten und Zielübungen für die Kamera.', '#38bdf8', '#6366f1', '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5v-6a1.5 1.5 0 0 1 3 0v6M14 10.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.5 14a1.5 1.5 0 0 1 2.5-1.6L8 15"/>'],
+  ['Einstellungen', 'Design, Sensoren, KI, Speicher, Datenschutz und Leistung.', '#64748b', '#475569', '<circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'],
+];
+document.getElementById('applist').innerHTML = APPS.map(([n, d, a, b, g]) => `<div class="app"><div class="ic" style="background:linear-gradient(135deg,${a},${b})"><svg viewBox="0 0 24 24" aria-hidden="true">${g}</svg></div><div><h3>${n}</h3><p>${d}</p></div></div>`).join('');
+
+const SHOTS = [
+  ['desktop', 'Schreibtisch mit Widgets, Dock und Assistent'],
+  ['assistant', 'Assistent: Befehle, Timer, Rechnen und KI-Antworten'],
+  ['studio3d', '3D Studio'],
+  ['airmusic', 'AIR Music Studio'],
+  ['airdraw', 'AIR Draw im 3D-Raum'],
+  ['airdj', 'AIR DJ mit zwei Decks'],
+  ['files', 'Dateien'],
+  ['notes', 'Notizen'],
+  ['gallery', 'Galerie'],
+  ['projects', 'Projekte'],
+  ['settings', 'Einstellungen: Datenschutz und Sicherheit'],
+  ['launcher', 'App-Starter mit Suche'],
+];
+const gal = document.getElementById('gal');
+gal.innerHTML = SHOTS.map(([f, c]) => `<figure><div class="shot"><img src="shots/${f}.webp" alt="${c}" loading="lazy" width="1600" height="1000"></div><figcaption>${c}</figcaption></figure>`).join('');
+const go = (d) => {
+  const items = [...gal.children];
+  const mid = gal.scrollLeft + gal.clientWidth / 2;
+  let cur = 0;
+  let best = Infinity;
+  items.forEach((el, i) => {
+    const dist = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid);
+    if (dist < best) (best = dist), (cur = i);
+  });
+  const el = items[Math.max(0, Math.min(items.length - 1, cur + d))];
+  gal.scrollTo({ left: el.offsetLeft - (gal.clientWidth - el.offsetWidth) / 2, behavior: reduce ? 'auto' : 'smooth' });
+};
+document.getElementById('prev').addEventListener('click', () => go(-1));
+document.getElementById('next').addEventListener('click', () => go(1));
+gal.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowLeft') (e.preventDefault(), go(-1));
+  if (e.key === 'ArrowRight') (e.preventDefault(), go(1));
+});
+
+for (const b of document.querySelectorAll('.cp')) {
+  b.addEventListener('click', async () => {
+    const text = b.previousElementSibling.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      b.textContent = 'Kopiert';
+    } catch {
+      const r = document.createRange();
+      r.selectNodeContents(b.previousElementSibling);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      b.textContent = 'Markiert';
+    }
+    setTimeout(() => (b.textContent = 'Kopieren'), 1600);
+  });
+}
+}
+</script>
+</body>
+</html>

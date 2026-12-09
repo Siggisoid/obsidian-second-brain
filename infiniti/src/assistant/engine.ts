@@ -20,7 +20,7 @@ import { voiceStore } from '../input/voice/state';
 import { closeAll, closeWindow, minimizeAll, openApp, openFile, tileWindows, wmStore } from '../shell/wm';
 import { GUARD_RULES, Taint, wrapUntrusted } from './guard';
 import { formatNumber, parseIntent, researchQuery, type AppInfo, type Intent } from './intents';
-import { AIError, chat, providerInfo, resolveProvider, toolName, type ChatTurn, type ProviderId, type ToolSpec } from './providers';
+import { AIError, chat, resolveProvider, resolvedInfo, toolName, type ChatTurn, type ProviderId, type ToolSpec } from './providers';
 import { leadSentences, ResearchError, researchWeb, type ResearchSource } from './research';
 import { assistantStore, setOrbState, type ChatMessage, type OrbState } from './state';
 
@@ -424,7 +424,7 @@ function aiErrorReply(e: unknown): Reply {
 }
 
 async function askAI(id: ProviderId, replyId: string, signal: AbortSignal, source: Source): Promise<Reply> {
-  const info = providerInfo(id);
+  const info = await resolvedInfo(id);
   const ctx: TurnCtx = { taint: new Taint(), actions: [], sources: [], signal, replyId };
   const tools = info.tools ? buildTools(ctx) : [];
   const research = tools.some((t) => t.name === 'web_research');
@@ -461,7 +461,7 @@ async function doResearch(query: string, replyId: string, signal: AbortSignal, s
   const r = await researchWeb(query, { signal, source });
   if (provider) {
     setOrbState('thinking');
-    const info = providerInfo(provider);
+    const info = await resolvedInfo(provider);
     const material = r.sources.map((s) => wrapUntrusted(`wikipedia:${s.title} (${s.url})`, s.text, 2200)).join('\n\n');
     const text = await chat(
       provider,

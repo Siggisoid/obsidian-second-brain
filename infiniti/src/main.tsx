@@ -7,7 +7,9 @@ import { applyToDocument } from './core/settings';
 import { vfs } from './core/storage/vfs';
 import { registerServiceWorker } from './core/sw';
 import { Shell } from './shell/Shell';
-import { openApp, wmStore } from './shell/wm';
+import { allApps } from './apps/registry';
+import { openLauncher } from './shell/shellState';
+import { closeWindow, openApp, wmStore } from './shell/wm';
 
 applyToDocument();
 createRoot(document.getElementById('root')!).render(
@@ -19,5 +21,5 @@ registerServiceWorker();
 
 // Development handle for automated UI checks (not present in production builds).
 if (import.meta.env.DEV) {
-  (window as unknown as { __infiniti: unknown }).__infiniti = { openApp, wmStore, vfs, runAction };
+  (window as unknown as { __infiniti: unknown }).__infiniti = { openApp, closeWindow, openLauncher, apps: allApps, wmStore, vfs, runAction };
 }

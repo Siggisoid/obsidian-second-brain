@@ -415,9 +415,44 @@ export async function resolveProvider(): Promise<{ id: ProviderId } | { id: null
   return { id: null, reason: 'Kein KI-Dienst eingerichtet.' };
 }
 
+// A loopback endpoint can still be the INFINITI AI proxy (server/ai-proxy.mjs),
+// which forwards requests to an online provider. It says so on /health.
+const proxyCache = new Map<string, Promise<{ provider: string; local: boolean } | null>>();
+
+/** If the endpoint is the INFINITI AI proxy: the provider behind it. */
+export function proxyUpstream(endpoint: string): Promise<{ provider: string; local: boolean } | null> {
+  let p = proxyCache.get(endpoint);
+  if (!p) {
+    p = (async () => {
+      try {
+        const r = await fetch(new URL('/health', new URL(endpoint).origin), { signal: AbortSignal.timeout(1500), cache: 'no-store' });
+        if (!r.ok) return null;
+        const j = await r.json();
+        if (!j || j.name !== 'INFINITI AI-Proxy' || typeof j.provider !== 'string') return null;
+        return { provider: j.provider.slice(0, 60), local: j.local === true };
+      } catch {
+        return null;
+      }
+    })();
+    proxyCache.set(endpoint, p);
+    // Not reachable right now: try again on a later request.
+    void p.then((v) => v === null && setTimeout(() => proxyCache.delete(endpoint), 10_000));
+  }
+  return p;
+}
+
+/** Provider info with the real destination of a local proxy resolved. */
+export async function resolvedInfo(id: ProviderId): Promise<ProviderInfo> {
+  const info = providerInfo(id);
+  if (id !== 'openai' || !info.local) return info;
+  const up = await proxyUpstream(getSettings().ai.endpoint);
+  if (!up) return info;
+  return { ...info, local: up.local, label: `INFINITI-Proxy, weiter an ${up.provider}` };
+}
+
 /** Consent, cost and limit checks, then the request. */
 export async function chat(id: ProviderId, req: ChatRequest, source: 'user' | 'voice' = 'user'): Promise<string> {
-  const info = providerInfo(id);
+  const info = await resolvedInfo(id);
   const s = getSettings().ai;
   if (!info.local) {
     if (usageToday() >= s.dailyLimit) {
@@ -426,7 +461,7 @@ export async function chat(id: ProviderId, req: ChatRequest, source: 'user' | 'v
     if (id === 'openai' && !s.costConsent) {
       const ok = await confirmDialog({
         title: 'Externer KI-Endpunkt',
-        message: `Anfragen gehen an ${safeHost(s.endpoint)}. Je nach Anbieter und Tarif können dort Kosten entstehen.`,
+        message: `Anfragen gehen an ${info.label.startsWith('INFINITI-Proxy') ? info.label.replace('INFINITI-Proxy, weiter an ', '') : safeHost(s.endpoint)}. Je nach Anbieter und Tarif können dort Kosten entstehen.`,
         details: [
           'INFINITI selbst kauft nichts und schließt keine Abos ab.',
           `Tageslimit: ${s.dailyLimit} Anfragen (änderbar in Einstellungen > KI).`,
