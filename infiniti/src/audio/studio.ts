@@ -8,6 +8,7 @@ import { createInstrument } from './instruments';
 import { audibleTracks, nid, type MusicProject, type NoteEv, type Track } from './project';
 import { SynthInstrument } from './voices/synth';
 import type { Instrument, VoiceHandle } from './voices/types';
+import { resumeAudio } from '../core/activation';
 
 interface Slot {
   channel: Channel;
@@ -156,7 +157,7 @@ export class StudioEngine {
   play(trackId: string, midi: number, velocity: number): () => void {
     const inst = this.instrument(trackId);
     if (!inst) return () => undefined;
-    if (this.ctx.state !== 'running') void this.ctx.resume();
+    if (this.ctx.state !== 'running') void resumeAudio(this.ctx);
     const h = inst.noteOn(midi, velocity);
     const end = this.capture(trackId, midi, velocity);
     this.emitPlayed(trackId, midi, velocity, true);
@@ -225,7 +226,7 @@ export class StudioEngine {
   }
 
   async start(opts: { record?: boolean; trackId?: string; countIn?: boolean } = {}) {
-    if (this.ctx.state !== 'running') await this.ctx.resume();
+    if (!(await resumeAudio(this.ctx))) return;
     if (this.state.playing) this.stop();
     const countBeats = opts.record && opts.countIn ? this.project.beatsPerBar : 0;
     const startBeat = this.cursor - countBeats;

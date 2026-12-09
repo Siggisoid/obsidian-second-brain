@@ -39,6 +39,14 @@ export interface Settings {
     showPreview: boolean;
     calibration: Calibration;
     maxHands: 1 | 2;
+    /** Start hand control on load when the camera is allowed permanently. */
+    autoStart: boolean;
+    /** On-screen keyboard: opens by itself on text fields while hands are active. */
+    keyboard: 'auto' | 'off';
+    /** Snap a pinch to the nearest control and highlight what would be clicked. */
+    assist: boolean;
+    /** Held gestures: victory opens search, thumbs up toggles the keyboard. */
+    shortcuts: boolean;
   };
   voice: {
     wakeWord: boolean;
@@ -87,6 +95,10 @@ export const DEFAULT_SETTINGS: Settings = {
     showPreview: true,
     calibration: { x0: 0.12, y0: 0.12, x1: 0.88, y1: 0.82, pinch: 0.32 },
     maxHands: 2,
+    autoStart: false,
+    keyboard: 'auto',
+    assist: true,
+    shortcuts: true,
   },
   voice: { wakeWord: false, clap: false, clapSensitivity: 0.6, micId: '', language: 'de-DE', speak: true },
   audio: { master: 0.85, latency: 'interactive' },

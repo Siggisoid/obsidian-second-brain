@@ -158,6 +158,37 @@ if (only !== 'dev') {
       check('Claude-Host: ohne Service Worker und ohne Fehler', !state.sw && a.errors.length === 0, a.errors.slice(0, 3).join(' | '));
       await a.ctx.close();
     }
+    {
+      // Hands only from the start: with the camera allowed permanently and
+      // auto start switched on, hand control comes up without any click.
+      const a = await newPage(browser);
+      await a.page.addInitScript(() => {
+        localStorage.setItem('infiniti.settings.v1', JSON.stringify({ onboardingDone: true, user: { name: 'Alex' }, hand: { autoStart: true } }));
+        localStorage.setItem('infiniti.permissions.v1', JSON.stringify({ camera: 'granted' }));
+      });
+      await a.page.goto('http://127.0.0.1:4179/');
+      const up = await a.page
+        .waitForSelector('.hand-layer', { state: 'attached', timeout: 30000 })
+        .then(() => true)
+        .catch(() => false);
+      const toast = await a.page.evaluate(() => document.body.innerText.includes('Handsteuerung aktiv'));
+      check('Handsteuerung startet automatisch (Kamera dauerhaft erlaubt)', up && toast, `${up} ${toast}`);
+      check('Automatischer Start ohne Fehler', a.errors.length === 0, a.errors.slice(0, 3).join(' | '));
+      await a.ctx.close();
+    }
+    {
+      // Without a permanent camera grant nothing starts by itself.
+      const a = await newPage(browser);
+      await a.page.addInitScript(() => {
+        localStorage.setItem('infiniti.settings.v1', JSON.stringify({ onboardingDone: true, user: { name: 'Alex' }, hand: { autoStart: true } }));
+      });
+      await a.page.goto('http://127.0.0.1:4179/');
+      await a.page.waitForSelector('.menubar', { timeout: 15000 }).catch(() => {});
+      await sleep(5000);
+      const cam = await a.page.evaluate(() => ({ layer: !!document.querySelector('.hand-layer'), dialog: !!document.querySelector('.dialog-wrap') }));
+      check('Kein Kamerastart ohne dauerhafte Erlaubnis', !cam.layer && !cam.dialog, JSON.stringify(cam));
+      await a.ctx.close();
+    }
     srv.p.kill();
   }
 }
@@ -188,6 +219,153 @@ if (only !== 'prod') {
     await sleep(300);
   }
   await ctx.close();
+
+  // Hands only: drive INFINITI with simulated hand frames (the same HandFrame
+  // objects the MediaPipe tracker produces) and no mouse or keyboard input.
+  if (!shotsOnly) {
+    const { page: hp, errors: herr, ctx: hctx } = await newPage(browser);
+    await hp.goto('http://127.0.0.1:5199/');
+    await hp.waitForFunction(() => !!window.__infiniti, null, { timeout: 30000 });
+    await sleep(2500);
+    await hp.evaluate(() => {
+      for (const w of window.__infiniti.wmStore.get().windows) window.__infiniti.closeWindow(w.id, true);
+      window.__hand = (x, y, o = {}) => {
+        const pt = { x: 0.5, y: 0.5, z: 0 };
+        const h = {
+          id: 'R',
+          handedness: 'Right',
+          landmarks: Array.from({ length: 21 }, () => ({ ...pt })),
+          screen: { x, y },
+          norm: { x: x / innerWidth, y: y / innerHeight },
+          pinch: { active: !!o.pinch, strength: o.pinch ? 1 : 0, x, y, startedAt: 0 },
+          pinch2: !!o.pinch2,
+          gesture: o.gesture ?? (o.pinch ? 'pinch' : 'point'),
+          fingers: { thumb: false, index: true, middle: false, ring: false, pinky: false },
+          velocity: { x: 0, y: 0 },
+          palm: { x, y },
+          size: 0.2,
+          tips: Array.from({ length: 5 }, () => ({ x, y })),
+          angle: 0,
+        };
+        window.__infiniti.injectHandFrame({ t: performance.now(), hands: [h], two: null });
+      };
+    });
+    const hand = (x, y, o = {}) => hp.evaluate(([x, y, o]) => window.__hand(x, y, o), [x, y, o]);
+    const holdFor = async (ms, x, y, o) => {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        await hand(x, y, o);
+        await sleep(33);
+      }
+    };
+    const centerOf = (sel, text) =>
+      hp.evaluate(
+        ([sel, text]) => {
+          const el = [...document.querySelectorAll(sel)].find((e) => !text || e.textContent?.trim() === text);
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return [r.x + r.width / 2, r.y + r.height / 2, r.x, r.width];
+        },
+        [sel, text],
+      );
+    const pinchAt = async (x, y) => {
+      await holdFor(80, x, y);
+      await holdFor(70, x, y, { pinch: true });
+      await holdFor(70, x, y);
+    };
+    const pinchOn = async (sel, text) => {
+      const c = await centerOf(sel, text);
+      if (!c) return false;
+      await pinchAt(c[0], c[1]);
+      return true;
+    };
+    const hs = (fn) => hp.evaluate(fn);
+
+    await holdFor(300, 700, 450);
+    await holdFor(1150, 700, 450, { gesture: 'victory' });
+    await holdFor(150, 700, 450);
+    const opened = await hs(() => ({ panel: window.__infiniti.shellStore.get().panel, kb: !!document.querySelector('.hkb') }));
+    check('Hand: Victory halten öffnet die Suche und die Tastatur', opened.panel === 'launcher' && opened.kb, JSON.stringify(opened));
+
+    for (const ch of 'notizen') await pinchOn(`.hkb-key[aria-label="${ch}"]`);
+    const typed = await hs(() => document.querySelector('.launcher input')?.value);
+    check('Hand: Tippen auf der Bildschirmtastatur', typed === 'notizen', String(typed));
+
+    await pinchOn('.hkb-key.k-enter');
+    await sleep(900);
+    const notes = await hs(() => window.__infiniti.wmStore.get().windows.some((w) => w.appId === 'notes'));
+    check('Hand: Eingabe-Taste startet die gefundene App', notes);
+    await holdFor(600, 700, 450);
+    const kbAfter = await hs(() => ({ kb: window.__infiniti.keyboardStore.get(), active: document.activeElement?.tagName }));
+    check('Hand: Tastatur schließt mit ihrem Feld oder bleibt bei neuem Textfeld', !kbAfter.kb.open || /INPUT|TEXTAREA/.test(kbAfter.active ?? ''), JSON.stringify(kbAfter));
+
+    // Right click: thumb on the middle finger over a dock item.
+    const dockItem = await centerOf('.dock-item[data-app="notes"]');
+    if (dockItem) {
+      await holdFor(100, dockItem[0], dockItem[1]);
+      await holdFor(80, dockItem[0], dockItem[1], { pinch2: true, gesture: 'open' });
+      await holdFor(100, dockItem[0], dockItem[1]);
+    }
+    const ctxMenu = await hs(() => !!document.querySelector('.ctx-menu'));
+    check('Hand: Daumen an Mittelfinger öffnet das Kontextmenü', !!dockItem && ctxMenu);
+    await hp.keyboard.press('Escape');
+    await sleep(200);
+
+    // Native select list through the hand picker.
+    await hs(() => {
+      for (const w of window.__infiniti.wmStore.get().windows) window.__infiniti.closeWindow(w.id, true);
+      window.__infiniti.openApp('settings', { tab: 'voice' });
+    });
+    await sleep(1200);
+    await pinchOn('.win select.ui-select');
+    await sleep(200);
+    const picker = await hs(() => !!document.querySelector('.hpick'));
+    await pinchOn('.hpick-opt', 'Englisch (USA)');
+    await sleep(200);
+    const lang = await hs(() => window.__infiniti.settingsStore.get().voice.language);
+    check('Hand: Auswahlliste über die Hand-Auswahl', picker && lang === 'en-US', `${picker} ${lang}`);
+
+    // Native slider: pinch sets the value, dragging changes it.
+    await hs(() => window.__infiniti.openApp('settings', { tab: 'audio' }));
+    await sleep(1000);
+    const sl = await centerOf('.win input[type="range"]');
+    let vol = [];
+    if (sl) {
+      const [, y, x0, w] = sl;
+      await holdFor(80, x0 + w * 0.25, y);
+      await holdFor(80, x0 + w * 0.25, y, { pinch: true });
+      vol.push(await hs(() => window.__infiniti.settingsStore.get().audio.master));
+      for (let i = 1; i <= 10; i++) await holdFor(35, x0 + w * (0.25 + i * 0.05), y, { pinch: true });
+      await holdFor(80, x0 + w * 0.75, y);
+      vol.push(await hs(() => window.__infiniti.settingsStore.get().audio.master));
+    }
+    check('Hand: Schieberegler setzen und ziehen', vol.length === 2 && Math.abs(vol[0] - 0.25) < 0.04 && Math.abs(vol[1] - 0.75) < 0.04, vol.join(' -> '));
+
+    // Double pinch opens a desktop icon.
+    await hs(() => {
+      for (const w of window.__infiniti.wmStore.get().windows) window.__infiniti.closeWindow(w.id, true);
+    });
+    await sleep(500);
+    const icon = await centerOf('.desk-icon');
+    if (icon) {
+      await pinchAt(icon[0], icon[1]);
+      await pinchAt(icon[0], icon[1]);
+    }
+    await sleep(900);
+    const dbl = await hs(() => window.__infiniti.wmStore.get().windows.length);
+    check('Hand: zweimal pinchen ist ein Doppelklick', !!icon && dbl > 0, `${dbl} Fenster`);
+
+    // Thumbs up toggles the keyboard; the gesture test tab suppresses it.
+    await holdFor(1100, 700, 300, { gesture: 'thumbsUp' });
+    await holdFor(150, 700, 300);
+    const kbOn = await hs(() => window.__infiniti.keyboardStore.get().open);
+    await pinchOn('.hkb-key.k-close');
+    const kbOff = await hs(() => window.__infiniti.keyboardStore.get().open);
+    check('Hand: Daumen hoch halten blendet die Tastatur ein, Schließen-Taste aus', kbOn && !kbOff);
+
+    check('Hand: keine Fehler im Nur-Hand-Durchlauf', herr.length === 0, herr.slice(0, 3).join(' | '));
+    await hctx.close();
+  }
 
   // Website screenshots: one composed scene per shot, with a little real
   // interaction where an empty app would say little.
@@ -272,6 +450,61 @@ if (only !== 'prod') {
     ['projects', ["openApp('projects')"], 2200],
     ['settings', ["openApp('settings', { tab: 'privacy' })"], 2000],
     ['handcontrol', ["openApp('handcontrol')"], 2200],
+    [
+      'handsonly',
+      ["openApp('notes')"],
+      1500,
+      async (page) => {
+        // Simulated hand: hold victory (search opens with the keyboard), type, hover a key.
+        await page.evaluate(async () => {
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const st = window.__infiniti.settingsStore;
+          st.set({ hand: { ...st.get().hand, showPreview: false } });
+          const frame = (x, y, o = {}) =>
+            window.__infiniti.injectHandFrame({
+              t: performance.now(),
+              two: null,
+              hands: [
+                {
+                  id: 'R',
+                  handedness: 'Right',
+                  landmarks: Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5, z: 0 })),
+                  screen: { x, y },
+                  norm: { x: x / innerWidth, y: y / innerHeight },
+                  pinch: { active: !!o.pinch, strength: o.pinch ? 1 : 0.25, x, y, startedAt: 0 },
+                  pinch2: false,
+                  gesture: o.gesture ?? (o.pinch ? 'pinch' : 'point'),
+                  fingers: { thumb: false, index: true, middle: false, ring: false, pinky: false },
+                  velocity: { x: 0, y: 0 },
+                  palm: { x, y },
+                  size: 0.2,
+                  tips: [],
+                  angle: 0,
+                },
+              ],
+            });
+          const hold = async (ms, x, y, o) => {
+            const end = performance.now() + ms;
+            while (performance.now() < end) {
+              frame(x, y, o);
+              await sleep(33);
+            }
+          };
+          await hold(200, 800, 500);
+          await hold(1100, 800, 500, { gesture: 'victory' });
+          await hold(150, 800, 500);
+          for (const ch of '3d stu') {
+            const sel = ch === ' ' ? '.hkb-key.k-space' : `.hkb-key[aria-label="${ch}"]`;
+            const r = document.querySelector(sel).getBoundingClientRect();
+            await hold(60, r.x + r.width / 2, r.y + r.height / 2);
+            await hold(60, r.x + r.width / 2, r.y + r.height / 2, { pinch: true });
+            await hold(60, r.x + r.width / 2, r.y + r.height / 2);
+          }
+          const d = document.querySelector('.hkb-key[aria-label="d"]').getBoundingClientRect();
+          await hold(200, d.x + d.width / 2 + 4, d.y + d.height / 2 + 6);
+        });
+      },
+    ],
     ['launcher', ['openLauncher()'], 1200],
   ];
   const pick = process.argv.find((a) => a.startsWith('--shots='))?.slice(8).split(',');

@@ -14,10 +14,12 @@ und was fehlt. Sie wird bei jeder Änderung mitgepflegt.
 | fertig | Umgesetzt und im Browser von Hand geprüft, aber ohne eigenen automatischen Test. |
 | getestet | Umgesetzt und durch automatische Tests abgedeckt (`npm test` oder `npm run e2e`). |
 
-Automatische Tests heute: 90 Unit-Tests in 8 Dateien (Vitest) und 27 Browser-Prüfungen
+Automatische Tests heute: 110 Unit-Tests in 9 Dateien (Vitest) und 40 Browser-Prüfungen
 (Playwright, `e2e/run.mjs`) gegen den Produktions-Build mit strenger CSP, auch in einer
 simulierten Claude-Umgebung. Die
-Browser-Prüfungen öffnen alle 14 Apps und brechen bei jedem Konsolenfehler ab.
+Browser-Prüfungen öffnen alle 14 Apps und brechen bei jedem Konsolenfehler ab. Ein
+eigener Durchlauf bedient INFINITI nur mit simulierten Handdaten (ohne Maus und
+Tastatur).
 Für eine App heißt "getestet" deshalb mindestens: startet fehlerfrei. Welche
 Funktionen darüber hinaus Unit-Tests haben, steht in der Spalte Nachweis.
 
@@ -66,7 +68,15 @@ Funktionen darüber hinaus Unit-Tests haben, steht in der Spalte Nachweis.
 |---|---|---|
 | Kalibrierung der Handsteuerung | getestet | `tests/calib.test.ts` |
 | Doppelklatschen erkennen | getestet | `tests/calib.test.ts` (double clap detector) |
-| Handtracking mit MediaPipe (Zeiger, Pinch, Faust zum Scrollen) | fertig | Braucht eine echte Kamera, daher kein automatischer Test |
+| Handtracking mit MediaPipe (Zeiger, Pinch, Faust zum Scrollen) | fertig | Erkennung braucht eine echte Hand vor der Kamera; Start mit Testkamera in `e2e/run.mjs` |
+| Bedienung nur mit der Hand: Durchlauf Suche, Tippen, App starten, Kontextmenü, Auswahlliste, Regler, Doppelklick | getestet | `e2e/run.mjs` (Nur-Hand-Durchlauf mit simulierten Handdaten) |
+| Bildschirmtastatur (QWERTZ mit Umlauten und ß, Umschalten und Feststellen, Zeichen, Löschen mit Wiederholung, Eingabe, Pfeile, Esc), öffnet sich bei Textfeldern | getestet | `tests/hands.test.ts`, `e2e/run.mjs` |
+| Haltegesten: Victory halten = Suche, Daumen hoch halten = Tastatur, mit Fortschrittsring | getestet | `tests/hands.test.ts` (held gestures), `e2e/run.mjs` |
+| Rechtsklick (Daumen an Mittelfinger) und Doppelklick (zweimal Pinch) | getestet | `e2e/run.mjs` |
+| Zielhilfe: Pinch knapp neben einem Knopf trifft ihn, Hervorhebung des Ziels | getestet | `tests/hands.test.ts` (target assist) |
+| Schieberegler, Auswahllisten, Farb- und Datumsfelder per Hand | getestet | Regler und Auswahlliste in `e2e/run.mjs`; Farb- und Datumsauswahl nur als Logik in `tests/hands.test.ts` |
+| Handsteuerung beim Start automatisch einschalten (nur auf Wunsch und bei dauerhafter Kameraerlaubnis) | getestet | `e2e/run.mjs` (mit und ohne Erlaubnis) |
+| Hinweis statt stillem Fehler, wenn der Browser einen echten Klick verlangt (Ton, Vollbild, Dateidialog) | fertig | |
 | Wake Word "INFINITI" und Sprachbefehle | fertig | Hängt von der Spracherkennung des Browsers ab |
 | Sprachausgabe | fertig | |
 

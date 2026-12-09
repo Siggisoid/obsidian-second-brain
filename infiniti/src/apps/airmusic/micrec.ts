@@ -13,6 +13,7 @@ import { joinPath, vfs } from '../../core/storage/vfs';
 import { newTrack } from '../../audio/project';
 import { audioBufferToWav } from '../../audio/wav';
 import { commit, getEngine, selectTrack, studio } from './state';
+import { resumeAudio } from '../../core/activation';
 
 export const REC_DIR = '/Musik/Aufnahmen';
 const MAX_SECONDS = 15 * 60;
@@ -78,7 +79,7 @@ export async function startMicRecording(): Promise<boolean> {
   }
   setSensorActive('microphone', true);
   const ctx = getAudioContext();
-  if (ctx.state !== 'running') await ctx.resume();
+  if (ctx.state !== 'running') await resumeAudio(ctx);
   const src = ctx.createMediaStreamSource(stream);
   const analyser = ctx.createAnalyser();
   analyser.fftSize = 1024;

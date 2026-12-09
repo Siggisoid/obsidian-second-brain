@@ -5,7 +5,7 @@ import { confirmDialog } from '../../core/dialogs';
 import { formatBytes, formatDateTime } from '../../core/util';
 import { subscribeHands } from '../../input/hands/service';
 import { setFullscreen, useWindow } from '../../shell/wm';
-import { Button, Icon, IconButton, openContextMenu, Segmented, Slider, type MenuItem } from '../../ui';
+import { Button, Icon, IconButton, openContextMenu, Segmented, Slider, type MenuItem, capturePointer } from '../../ui';
 import { useBlobUrl } from '../files/hooks';
 import {
   cssFilter,
@@ -240,7 +240,7 @@ export function Viewer({
   };
   const onPointerDown = (e: React.PointerEvent) => {
     if (item?.media !== 'image' || e.button !== 0) return;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    capturePointer(e.currentTarget, e);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const pts = [...pointers.current.values()];
     if (pts.length === 1) gesture.current = { sx: e.clientX, sy: e.clientY, t: performance.now(), view };

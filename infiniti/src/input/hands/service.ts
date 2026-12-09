@@ -12,7 +12,7 @@ import { canUseMediaDevices, isArtifact } from '../../core/platform';
 import { getSettings, settingsStore } from '../../core/settings';
 import { createStore, useStore } from '../../core/store';
 import { OneEuro2D } from './filters';
-import { calibrate, classify, fingerStates, handSize, LM, nextPinch, pinchRatio, pinchStrength } from './gestures';
+import { calibrate, classify, fingerStates, handSize, LM, middlePinchRatio, nextPinch, pinchRatio, pinchStrength } from './gestures';
 import type { GestureName, HandFrame, HandState, HandStatus, Landmark } from './types';
 
 export const handStatus = createStore<HandStatus>({
@@ -38,6 +38,7 @@ let running = false;
 interface Track {
   filter: OneEuro2D;
   pinch: boolean;
+  pinch2: boolean;
   pinchStart: number;
   gesture: GestureName;
   pending: GestureName;
@@ -53,6 +54,7 @@ function track(id: 'L' | 'R'): Track {
     t = {
       filter: new OneEuro2D(),
       pinch: false,
+      pinch2: false,
       pinchStart: 0,
       gesture: 'none',
       pending: 'none',
@@ -63,6 +65,17 @@ function track(id: 'L' | 'R'): Track {
     tracks.set(id, t);
   }
   return t;
+}
+
+/**
+ * Test hook (development builds only, see main.tsx): publish a synthetic frame
+ * as if it came from the camera, so browser tests can drive hand control.
+ */
+export function injectHandFrame(frame: HandFrame) {
+  if (!import.meta.env.DEV) return;
+  if (handStatus.get().state !== 'running') handStatus.set({ state: 'running', source: 'video', error: undefined });
+  lastFrame = frame;
+  for (const fn of subs) fn(frame);
 }
 
 /** Subscribe to every processed frame (about 15 to 30 per second). */
@@ -306,6 +319,9 @@ function processResult(all: Landmark[][], handed: { categoryName: string }[][], 
     const wasPinch = tr.pinch;
     tr.pinch = nextPinch(tr.pinch, ratio, s.calibration.pinch);
     if (tr.pinch && !wasPinch) tr.pinchStart = t;
+    // Secondary click: thumb on the middle finger while the index stays free.
+    // Slightly stricter than the primary pinch so it never fires by accident.
+    tr.pinch2 = !tr.pinch && nextPinch(tr.pinch2, middlePinchRatio(lm, aspect), s.calibration.pinch * 0.9);
     const strength = pinchStrength(ratio, s.calibration.pinch);
     const tip = lm[LM.INDEX_TIP];
     const th = lm[LM.THUMB_TIP];
@@ -343,6 +359,7 @@ function processResult(all: Landmark[][], handed: { categoryName: string }[][], 
       screen: f,
       norm: { x: f.x / W, y: f.y / H },
       pinch: { active: tr.pinch, strength, x: f.x, y: f.y, startedAt: tr.pinchStart },
+      pinch2: tr.pinch2,
       gesture: tr.gesture,
       fingers,
       velocity: { ...tr.vel },

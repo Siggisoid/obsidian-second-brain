@@ -7,6 +7,7 @@ import { DRUM_PIECES, type DrumInstrument, type DrumPiece } from '../../audio/vo
 import { IconButton } from '../../ui';
 import { DRUM_KEYS, useComputerKeys, useKeyLabels } from './keys';
 import { commit, getEngine, useActiveNotes, useStudio } from './state';
+import { resumeAudio } from '../../core/activation';
 
 export interface DrumApi {
   hit(piece: DrumPiece, velocity: number): void;
@@ -19,7 +20,7 @@ export function useDrumHit(track: Track) {
     const e = getEngine();
     const d = e?.instrument(track.id) as DrumInstrument | null;
     if (!e || !d || d.kind !== 'drums') return;
-    if (e.ctx.state !== 'running') void e.ctx.resume();
+    if (e.ctx.state !== 'running') void resumeAudio(e.ctx);
     d.hit(piece, velocity);
     const midi = DRUM_PIECES.find((p) => p.id === piece)!.midi;
     const end = e.capture(track.id, midi, velocity);

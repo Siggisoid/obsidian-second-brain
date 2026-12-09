@@ -6,10 +6,12 @@ import { useStore } from '../core/store';
 import { formatDateTime } from '../core/util';
 import { handStatus } from '../input/hands/service';
 import { toggleHands, toggleVoice } from '../input/controller';
+import { keyboardStore, toggleKeyboard } from '../input/hands/keyboard';
 import { voiceStore } from '../input/voice/state';
 import { Segmented, Slider, Swatches } from '../ui';
 import { Icon } from '../ui/icons';
 import { closePanels } from './shellState';
+import { fullscreenRefused } from '../core/activation';
 import { openApp } from './wm';
 
 function Tile({ icon, title, sub, on, onClick, wide }: { icon: string; title: string; sub: string; on?: boolean; onClick: () => void; wide?: boolean }) {
@@ -32,6 +34,7 @@ export function ControlCenter() {
   const hands = useStore(handStatus, (h) => h.state);
   const voice = useStore(voiceStore, (v) => v.mode);
   const dnd = useStore(notifyStore, (n) => n.dnd);
+  const kbOpen = useStore(keyboardStore, (k) => k.open);
   const [full, setFull] = useState(!!document.fullscreenElement);
 
   return (
@@ -40,6 +43,7 @@ export function ControlCenter() {
       <div className="panel-pop" role="dialog" aria-label="Kontrollzentrum">
         <div className="cc-grid">
           <Tile icon="hand" title="Handsteuerung" sub={hands === 'running' ? 'Kamera aktiv' : hands === 'loading' ? 'Startet' : 'Aus'} on={hands === 'running'} onClick={() => void toggleHands()} />
+          <Tile icon="keyboard" title="Tastatur" sub={kbOpen ? 'Eingeblendet' : 'Bildschirm'} on={kbOpen} onClick={() => toggleKeyboard()} />
           <Tile icon="mic" title="Sprache" sub={voice === 'off' ? 'Aus' : voice === 'wake' ? 'Wake Word' : 'Hört zu'} on={voice !== 'off'} onClick={() => void toggleVoice()} />
           <Tile
             icon={theme === 'dark' ? 'moon' : 'sun'}
@@ -59,7 +63,7 @@ export function ControlCenter() {
                 if (document.fullscreenElement) await document.exitFullscreen();
                 else await document.documentElement.requestFullscreen();
               } catch {
-                /* refused by host */
+                fullscreenRefused();
               }
               setFull(!!document.fullscreenElement);
             }}

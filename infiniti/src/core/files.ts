@@ -5,6 +5,7 @@ import { logAction } from './actionlog';
 import { notify } from './notifications';
 import { joinPath, vfs, type VNode } from './storage/vfs';
 import { extOf } from './util';
+import { filePickerRefused, realInputNow } from './activation';
 
 export const MAX_IMPORT_BYTES = 512 * 1024 * 1024;
 
@@ -55,6 +56,12 @@ export async function checkFileSafety(file: File): Promise<SafetyVerdict> {
 
 /** Open the system file picker. */
 export function pickFiles(opts: { accept?: string; multiple?: boolean } = {}): Promise<File[]> {
+  // The browser opens the dialog only right after a real input; a hand pinch
+  // is synthetic, and the dialog would silently never appear.
+  if (!realInputNow()) {
+    filePickerRefused();
+    return Promise.resolve([]);
+  }
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';

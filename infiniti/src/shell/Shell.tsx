@@ -6,11 +6,13 @@ import { installKillSwitchHotkey } from '../core/killswitch';
 import { notify } from '../core/notifications';
 import { claudeCap, isArtifact, platformStore } from '../core/platform';
 import { getSettings, updateSettings, useSettings } from '../core/settings';
+import { safeStorage } from '../core/util';
 import { runAutoBackup } from '../core/storage/backup';
 import { vfs, vfsVersion } from '../core/storage/vfs';
 import { useStore } from '../core/store';
 import { HandCursor } from '../input/hands/HandCursor';
-import { stopHands } from '../input/hands/service';
+import { toggleKeyboard } from '../input/hands/keyboard';
+import { handStatus, startHands, stopHands } from '../input/hands/service';
 import { stopVoiceNow, toggleHands, toggleVoice } from '../input/controller';
 import { startClapDetection, startWakeWord } from '../input/voice/engine';
 import { permStore } from '../core/permissions';
@@ -27,10 +29,42 @@ import { MenuBar } from './MenuBar';
 import { ContextMenu, Dialogs, Toasts } from './Overlays';
 import { closePanels, openLauncher, shellStore } from './shellState';
 import { registerSystemActions } from './systemActions';
+import { HandKeyboard } from './HandKeyboard';
+import { HandPicker } from './HandPicker';
 import { DesktopIcons, Widgets } from './Widgets';
 import { Wallpaper } from './Wallpaper';
 import { Window } from './Window';
 import { closeWindow, cycleWindows, minimizeAll, minimizeWindow, openApp, restoreSession, tileWindows, toggleMaximize, wmStore } from './wm';
+
+/** Held hand gestures (see src/input/hands/holds.ts). */
+function runHandShortcut(action: string) {
+  if (action === 'launcher') {
+    if (shellStore.get().panel === 'launcher') closePanels();
+    else openLauncher('');
+  } else if (action === 'keyboard') toggleKeyboard();
+}
+
+const AUTO_ASKED = 'infiniti.hands.autoAsked';
+
+/**
+ * The first time hand control runs with the camera allowed permanently,
+ * offer to start it with INFINITI so it can be used without mouse or keyboard
+ * from then on. Asked once; the switch is in Settings > Kamera und Hände.
+ */
+function offerHandAutoStart() {
+  return handStatus.subscribe((h) => {
+    if (h.state !== 'running' || h.source !== 'camera') return;
+    if (getSettings().hand.autoStart || permStore.get().remembered.camera !== 'granted' || safeStorage.get(AUTO_ASKED)) return;
+    safeStorage.set(AUTO_ASKED, '1');
+    notify({
+      title: 'Nur mit der Hand bedienen?',
+      body: 'Handsteuerung bei jedem Start automatisch einschalten. Die Kamera-Anzeige in der Menüleiste leuchtet dann.',
+      tone: 'info',
+      duration: 14000,
+      action: { label: 'Automatisch starten', run: () => updateSettings('hand', { autoStart: true }) },
+    });
+  });
+}
 
 function useShortcuts() {
   useEffect(() => {
@@ -169,6 +203,7 @@ export function Shell() {
     initAssistant();
     const offKill = installKillSwitchHotkey();
     const offKillBus = bus.on(EV.killSwitch, () => shellStore.set({ killFlash: Date.now() }));
+    const offHandsOffer = offerHandAutoStart();
     (async () => {
       await vfs.ready();
       await runFirstRunHooks();
@@ -180,6 +215,15 @@ export function Shell() {
       setTimeout(() => void analyzeHardware(), 2500);
       // Wake word and double clap resume only if the user enabled them and allowed
       // the microphone permanently; the menu bar shows the open microphone.
+      // Hand control starts by itself only if the user switched that on and
+      // allowed the camera permanently; the menu bar shows the active camera.
+      if (!isArtifact() && getSettings().hand.autoStart && permStore.get().remembered.camera === 'granted') {
+        setTimeout(() => {
+          void startHands('camera').then((ok) => {
+            if (ok) notify({ title: 'Handsteuerung aktiv', body: 'Die Kamera ist an. Victory-Geste halten öffnet die Suche, Daumen hoch halten die Tastatur. Ausschalten in der Menüleiste.', tone: 'info' });
+          });
+        }, 1200);
+      }
       const v = getSettings().voice;
       if (!isArtifact() && permStore.get().remembered.microphone === 'granted' && (v.wakeWord || v.clap)) {
         setTimeout(() => {
@@ -196,6 +240,7 @@ export function Shell() {
     return () => {
       offKill();
       offKillBus();
+      offHandsOffer();
       clearInterval(backupTimer);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOnline);
@@ -231,7 +276,9 @@ export function Shell() {
       <ContextMenu />
       {booted && !onboardingDone && <Welcome onDone={() => openApp('assistant')} />}
       <Dialogs />
-      <HandCursor />
+      <HandKeyboard />
+      <HandPicker />
+      <HandCursor onHold={runHandShortcut} />
       {killFlash > 0 && (
         <div key={killFlash} className="kill-flash">
           <div style={{ position: 'absolute', top: 60, left: '50%', transform: 'translateX(-50%)', background: 'var(--danger)', color: '#fff', padding: '8px 16px', borderRadius: 12, fontWeight: 700, display: 'flex', gap: 8, alignItems: 'center' }}>

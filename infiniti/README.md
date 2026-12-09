@@ -43,7 +43,7 @@ installieren.
 |---|---|
 | Shell | Schreibtisch, Fenster (verschieben, Größe, minimieren, maximieren, andocken, anordnen), Dock, Menüleiste, App-Starter mit Suche (Strg+K), Kontrollzentrum, Widgets, Hintergründe, dunkles und helles Design, eigene Farben |
 | Assistent | Pixel-Orb mit Zuständen, Offline-Befehle, KI-Anbieter nach Wahl, Recherche mit Quellen, Timer, Notizen, Steuerung von Apps und Fenstern |
-| Eingabe | Handtracking (MediaPipe, lokal) mit Kalibrierung, Wake Word "INFINITI", Doppelklatschen, Sprachbefehle, Maus, Tastatur, Touch |
+| Eingabe | Handtracking (MediaPipe, lokal) mit Kalibrierung, Bedienung nur mit der Hand (Bildschirmtastatur, Rechts- und Doppelklick, Haltegesten, Zielhilfe, automatischer Start), Wake Word "INFINITI", Doppelklatschen, Sprachbefehle, Maus, Tastatur, Touch |
 | Kreativ | 3D Studio, AIR Music Studio, AIR Draw (2D und 3D), AIR DJ, AIR 3D, AIR Control |
 | Alltag | Notizen, Dateien, Galerie, Projekte, Musikbibliothek, Handsteuerung, Einstellungen |
 | System | lokales Dateisystem, Autosave, Backups, Berechtigungen, Aktionsprotokoll, Not-Aus (dreimal Esc), Hardware-Analyse und Leistungsstufen, Offline-Betrieb |
@@ -72,6 +72,23 @@ installieren.
 | Alt+W / Alt+M / Alt+Enter | Fenster schließen / minimieren / maximieren |
 | Alt+, | Einstellungen |
 | dreimal Esc | Not-Aus |
+
+## Handgesten
+
+| Geste | Aktion |
+|---|---|
+| Zeigefinger bewegen | Zeiger |
+| Daumen an Zeigefinger (Pinch) | Klicken, gehalten ziehen; zweimal schnell = Doppelklick |
+| Daumen an Mittelfinger | Rechtsklick (Kontextmenü) |
+| Faust und auf oder ab bewegen | Scrollen |
+| Victory-Zeichen kurz halten | Suche öffnen oder schließen |
+| Daumen hoch kurz halten | Bildschirmtastatur ein oder aus (öffnet sich auch beim Antippen eines Textfelds) |
+| Beide Hände offen, 2 Sekunden | Handsteuerung pausieren oder fortsetzen |
+| Esc auf der Bildschirmtastatur, dreimal | Not-Aus |
+
+Einmal einrichten braucht Maus, Touch oder Tastatur (Kamera-Abfrage des Browsers). Danach
+startet INFINITI auf Wunsch direkt mit Handsteuerung. Was der Browser trotzdem nur mit
+echter Eingabe erlaubt, steht in [docs/LIMITS.md](docs/LIMITS.md).
 
 ## Dokumentation
 

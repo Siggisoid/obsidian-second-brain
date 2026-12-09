@@ -12,7 +12,7 @@ import { basename, dirname, joinPath, useVfsVersion, vfs } from '../../core/stor
 import { useStore } from '../../core/store';
 import { clamp } from '../../core/util';
 import { setCloseGuard, setWindowTitle, useIsFocused } from '../../shell/wm';
-import { Button, Fader, Icon, IconButton, Knob, Toggle } from '../../ui';
+import { Button, Fader, Icon, IconButton, Knob, Toggle, capturePointer } from '../../ui';
 import type { AppProps } from '../types';
 import { HandBar, stampName, useHands, useMinimized, useStageCursor } from '../airdraw/airkit';
 import { fmtTime } from './analysis';
@@ -21,6 +21,7 @@ import { DECKS, DjEngine, HOT_CUES, MAX_REC_SECONDS, type DeckId, type DeckState
 import { AUDIO_ACCEPT, demosMissing, demosWanted, ensureDemoLoops, isAudioName, listLibrary, loadTrack, MUSIC_DIR, saveMeta } from './library';
 import { CUE_COLORS, DECK_COLOR, drawOverview, drawZoom, fitCanvas, renderOverview } from './wave';
 import './airdj.css';
+import { resumeAudio } from '../../core/activation';
 
 type DeckRefs = {
   zoom: HTMLCanvasElement | null;
@@ -175,7 +176,7 @@ function DjUI({ eng, winId, args, argsRev }: AppProps & { eng: DjEngine }) {
       else notify({ title: 'Aufnahme zu kurz', body: 'Es wurde nichts gespeichert.', tone: 'info', appId: 'airdj' });
       return;
     }
-    await eng.ctx.resume().catch(() => undefined);
+    if (!(await resumeAudio(eng.ctx))) return;
     eng.startRecording();
     notify({ title: 'Mix-Aufnahme läuft', body: `Aufgenommen wird nur der Mix von AIR DJ (höchstens ${MAX_REC_SECONDS / 60} Minuten).`, tone: 'info', appId: 'airdj', duration: 2500 });
   };
@@ -371,7 +372,7 @@ function DjUI({ eng, winId, args, argsRev }: AppProps & { eng: DjEngine }) {
   // ---- render -----------------------------------------------------------
 
   return (
-    <div className="app-root adj-root" onPointerDownCapture={() => void eng.ctx.resume().catch(() => undefined)}>
+    <div className="app-root adj-root" onPointerDownCapture={() => void resumeAudio(eng.ctx)}>
       <div className="adj-top">
         <Button size="sm" icon="list" active={libOpen} onClick={() => setLibOpen((v) => !v)}>
           Bibliothek
@@ -454,7 +455,7 @@ function DeckPanel({
   const folder = t ? dirname(t.path) : '';
   const nudge = (dir: -1 | 0 | 1) => ({
     onPointerDown: (e: React.PointerEvent) => {
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      capturePointer(e.currentTarget, e);
       eng.nudge(id, dir);
     },
     onPointerUp: () => eng.nudge(id, 0),
@@ -507,7 +508,7 @@ function DeckPanel({
           aria-label={`Wellenform Deck ${id}, ziehen zum Spulen, Mausrad zum Zoomen`}
           onPointerDown={(e) => {
             if (!t) return;
-            e.currentTarget.setPointerCapture(e.pointerId);
+            capturePointer(e.currentTarget, e);
             scrub.current = { x: e.clientX, pos: eng.position(id), last: 0 };
           }}
           onPointerMove={(e) => {
@@ -537,7 +538,7 @@ function DeckPanel({
           className="adj-over"
           aria-label={`Übersicht Deck ${id}, klicken zum Springen`}
           onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
+            capturePointer(e.currentTarget, e);
             seekFromOverview(e);
           }}
           onPointerMove={(e) => e.buttons & 1 && seekFromOverview(e)}
@@ -714,7 +715,7 @@ function Mixer({ eng, s, meterRefs, masterMeter }: { eng: DjEngine; s: MixState;
           aria-valuemax={100}
           aria-valuenow={Math.round(s.xfade * 100)}
           onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
+            capturePointer(e.currentTarget, e);
             setFromPointer(e.clientX);
           }}
           onPointerMove={(e) => e.buttons & 1 && setFromPointer(e.clientX)}

@@ -31,6 +31,8 @@ export interface HandState {
   norm: { x: number; y: number };
   /** Pinch between thumb and index: strength 0..1, active with hysteresis, point in px. */
   pinch: { active: boolean; strength: number; x: number; y: number; startedAt: number };
+  /** Thumb touching the middle finger (index stays free): the secondary click. */
+  pinch2: boolean;
   gesture: GestureName;
   fingers: FingerState;
   /** Pointer velocity in px/s. */

@@ -377,6 +377,9 @@ const P: Record<string, ReactNode> = {
       <path d="M10 7h3a2 2 0 0 1 2 2v5" />
     </>
   ),
+  backspace: <path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1zM12 9.5l5 5M17 9.5l-5 5" />,
+  enter: <path d="M20 5v7a3 3 0 0 1-3 3H5M9 11l-4 4 4 4" />,
+  shift: <path d="M12 3.5 3.5 12.5H8v7.5h8v-7.5h4.5z" />,
   keyboard: (
     <>
       <rect x="2.5" y="6" width="19" height="12" rx="2" />

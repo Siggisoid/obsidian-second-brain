@@ -1100,6 +1100,7 @@
   opacity: 0;
   transition: opacity 0.2s;
   --p: 0;
+  --hold: 0;
   --c: #6fa6ff;
 }
 .hand-cur[data-hand='L'] {
@@ -1134,6 +1135,41 @@
 .hand-cur[data-gesture='fist'] .ring {
   border-style: dashed;
 }
+/* Charging ring of a held gesture (victory = search, thumbs up = keyboard). */
+.hand-cur .hold {
+  position: absolute;
+  left: -27px;
+  top: -27px;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: conic-gradient(var(--c) calc(var(--hold) * 360deg), transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 23px, #000 24px);
+  mask: radial-gradient(circle, transparent 23px, #000 24px);
+  opacity: calc(var(--hold) * 4);
+}
+.hand-cur[data-hold]:not([data-hold=''])::after {
+  content: attr(data-hold);
+  position: absolute;
+  left: 0;
+  top: 34px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #fff;
+  background: color-mix(in srgb, var(--c) 75%, #000);
+  box-shadow: 0 0 12px var(--c);
+}
+/* What a pinch would click (target assist). */
+.hand-hover {
+  outline: 2px solid color-mix(in srgb, var(--accent) 85%, #fff) !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent);
+  transition: outline-color 0.1s;
+}
 .hand-preview {
   position: fixed;
   left: 12px;
@@ -1149,6 +1185,10 @@
   font-size: 11px;
   color: var(--text-2);
   pointer-events: none;
+}
+.hand-preview span {
+  max-width: 192px;
+  line-height: 1.35;
 }
 .hand-preview canvas {
   border-radius: 10px;
@@ -1195,4 +1235,245 @@
 .shell.compact .orb-float {
   bottom: 84px;
   right: 8px;
+}
+
+/* ------------------------------------------------------------ hand keyboard */
+.hkb {
+  position: fixed;
+  left: 50%;
+  z-index: 9920;
+  width: min(940px, calc(100vw - 16px));
+  transform: translateX(-50%);
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface-solid) 88%, transparent);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow), 0 0 50px -18px color-mix(in srgb, var(--accent) 55%, transparent);
+  user-select: none;
+  touch-action: none;
+  animation: hkb-in 0.18s var(--ease);
+}
+.hkb.bottom {
+  bottom: 10px;
+}
+.hkb.top {
+  top: 44px;
+}
+@keyframes hkb-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(12px);
+  }
+}
+.hkb-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.hkb-target {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hkb-mini {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.hkb-row {
+  display: flex;
+  gap: 6px;
+}
+.hkb-key {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+  font: 600 18px/1 var(--font);
+  cursor: pointer;
+  transition: background 0.08s, transform 0.08s;
+}
+.hkb-key:hover {
+  background: color-mix(in srgb, var(--text) 13%, transparent);
+}
+.hkb-key:active {
+  transform: scale(0.96);
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.hkb-key.k-shift,
+.hkb-key.k-back,
+.hkb-key.k-layer,
+.hkb-key.k-esc,
+.hkb-key.k-left,
+.hkb-key.k-right,
+.hkb-key.k-close {
+  font-size: 14px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.hkb-key.k-space {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.hkb-key.k-enter {
+  background: color-mix(in srgb, var(--accent) 70%, transparent);
+  color: #fff;
+  border-color: transparent;
+}
+.hkb-key.k-shift.on {
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.hkb-key.k-shift.lock {
+  background: var(--accent);
+  color: #fff;
+}
+.shell.compact .hkb-key {
+  height: 44px;
+  font-size: 16px;
+  border-radius: 10px;
+}
+.shell.compact .hkb.bottom {
+  bottom: 6px;
+}
+
+/* ------------------------------------------------------------ hand picker */
+.hpick {
+  position: fixed;
+  z-index: 9930;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-solid) 92%, transparent);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+  animation: hkb-pick 0.14s var(--ease);
+}
+@keyframes hkb-pick {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.hpick-list {
+  display: grid;
+  gap: 2px;
+}
+.hpick-group {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+.hpick-opt {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: 500 14px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.hpick-opt:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.hpick-opt.on {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.hpick-opt:disabled {
+  opacity: 0.4;
+}
+.hpick-colors {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+}
+.hpick-color {
+  aspect-ratio: 1;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  cursor: pointer;
+}
+.hpick-color.on {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.hpick-date {
+  display: grid;
+  gap: 8px;
+}
+.hpick-date-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.hpick-nav {
+  width: 44px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.hpick-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.hpick-wd {
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.hpick-day {
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+  font: 500 14px var(--font);
+  cursor: pointer;
+}
+.hpick-day.today {
+  border-color: var(--accent);
+}
+.hpick-day.on {
+  background: var(--accent);
+  color: #fff;
+}
+.hpick-date-foot {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
 }

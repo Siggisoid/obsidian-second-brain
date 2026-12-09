@@ -10,6 +10,7 @@ import { Button, Select, Slider } from '../../ui';
 import { crossedStrings, speedToVelocity } from './air';
 import { CHORD_KEYS, STRING_KEYS, useComputerKeys, useKeyLabels } from './keys';
 import { getEngine, updateTrack } from './state';
+import { resumeAudio } from '../../core/activation';
 
 export const GUITAR_CHORDS = ['C', 'G', 'Am', 'F', 'D', 'Em', 'E', 'A', 'Dm'];
 
@@ -67,7 +68,8 @@ export function GuitarStage({ track, focused, onApi }: { track: Track; focused: 
     (dir: 'down' | 'up', v: number) => {
       const g = inst();
       if (!g) return;
-      void getEngine()?.ctx.resume();
+      const ctx = getEngine()?.ctx;
+      if (ctx) void resumeAudio(ctx);
       const order = frets.map((_, i) => i);
       if (dir === 'up') order.reverse();
       g.strum(frets, dir, v, spread / 1000);

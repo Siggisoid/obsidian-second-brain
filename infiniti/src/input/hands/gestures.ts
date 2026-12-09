@@ -69,6 +69,12 @@ export function classify(f: FingerState, pinching: boolean, lm: Landmark[]): Ges
   return 'none';
 }
 
+/** Thumb-middle distance relative to hand size, for the secondary (right) click. */
+export function middlePinchRatio(lm: Landmark[], aspect?: number): number {
+  const s = handSize(lm, aspect);
+  return s > 0 ? dist(lm[LM.THUMB_TIP], lm[LM.MIDDLE_TIP], aspect) / s : 1;
+}
+
 /** Hysteresis for pinch: engage below threshold, release above threshold * 1.35. */
 export function nextPinch(wasActive: boolean, ratio: number, threshold: number): boolean {
   return wasActive ? ratio < threshold * 1.35 : ratio < threshold;

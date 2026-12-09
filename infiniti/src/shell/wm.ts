@@ -7,6 +7,7 @@ import { platformStore } from '../core/platform';
 import { basename } from '../core/storage/vfs';
 import { createStore, useStore } from '../core/store';
 import { clamp, parseJSON, safeStorage, uid } from '../core/util';
+import { fullscreenRefused } from '../core/activation';
 
 export interface WinState {
   id: string;
@@ -167,7 +168,8 @@ export async function setFullscreen(id: string, on: boolean) {
     if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen?.();
     if (!on && document.fullscreenElement) await document.exitFullscreen?.();
   } catch {
-    /* fullscreen refused: the window still fills the INFINITI desktop */
+    // Refused (no real input before it): the window still fills the INFINITI desktop.
+    if (on) fullscreenRefused();
   }
 }
 

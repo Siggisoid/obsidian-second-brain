@@ -44,6 +44,32 @@ listet, was bewusst nicht geht, was eingeschränkt ist und was noch geplant ist.
 - Genauigkeit hängt von Kamera und Licht ab. Die Kalibrierung (App "Handsteuerung")
   verbessert Arbeitsbereich und Pinch-Erkennung deutlich.
 
+### Nur mit der Hand bedienen
+
+INFINITI lässt sich vollständig mit der Hand bedienen: Pinch klickt und zieht, zweimal
+Pinch ist ein Doppelklick, Daumen an Mittelfinger ein Rechtsklick, Faust scrollt,
+Victory halten öffnet die Suche, Daumen hoch halten die Bildschirmtastatur. Regler,
+Auswahllisten, Farb- und Datumsfelder haben eigene große Auswahlen. Grenzen, die vom
+Browser kommen und sich nicht umgehen lassen:
+
+- **Einmal einrichten braucht Maus, Touch oder Tastatur.** Die Kamera-Abfrage des
+  Browsers ist ein Fenster des Browsers selbst, und solange die Kamera aus ist, gibt es
+  noch keine Handsteuerung. Einmal im Browser erlauben, in INFINITI "Immer erlauben"
+  wählen und "Beim Start automatisch einschalten" annehmen (oder in Einstellungen >
+  Kamera und Hände einschalten). Ab dann startet INFINITI ohne Maus und Tastatur.
+- **Manche Aktionen verlangt der Browser von einer echten Eingabe.** Handgesten sind für
+  den Browser künstliche Ereignisse. Betroffen sind: Ton starten, solange auf der Seite
+  noch nie echt geklickt wurde (bei installierter App entfällt das), Vollbild (Alternative
+  F11 oder installierte App) und das Dateifenster des Systems (Alternative: Dateien, die
+  schon in INFINITI liegen). INFINITI zeigt in diesen Fällen einen Hinweis, statt still
+  zu scheitern.
+- **Fenster und Dialoge des Betriebssystems oder Browsers** (Druckdialog, Download-Leiste,
+  Erlaubnis-Abfragen) liegen außerhalb der Seite und sind per Hand nicht erreichbar.
+- Ziehen per Drag-and-drop in der Objektliste des 3D Studios geht nicht per Hand; das
+  Elternobjekt lässt sich stattdessen in den Eigenschaften wählen.
+- Tippen auf der Bildschirmtastatur ist langsamer als mit einer echten Tastatur. Für
+  längere Texte ist die Spracheingabe schneller.
+
 ## Sprache
 
 - Spracherkennung nutzt die Web Speech API. Sie gibt es in Chrome, Edge und Safari, nicht

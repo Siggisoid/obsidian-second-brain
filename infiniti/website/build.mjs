@@ -42,7 +42,7 @@ writeFileSync(join(out, 'index.html'), html);
 
 // 3. Screenshots.
 // Every screenshot the page uses (hero, feature sections and the gallery).
-const names = ['desktop', 'handcontrol', 'studio3d', 'airmusic', 'assistant', 'airdraw', 'airdj', 'files', 'notes', 'gallery', 'projects', 'settings', 'launcher'];
+const names = ['desktop', 'handsonly', 'handcontrol', 'studio3d', 'airmusic', 'assistant', 'airdraw', 'airdj', 'files', 'notes', 'gallery', 'projects', 'settings', 'launcher'];
 let converted = 0;
 const missing = [];
 for (const n of names) {

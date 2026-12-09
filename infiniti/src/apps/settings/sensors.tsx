@@ -95,6 +95,25 @@ export function HandsSection() {
         <Row label="Kamera-Vorschau anzeigen" hint="Kleines Vorschaubild mit erkannten Punkten unten rechts.">
           <Toggle checked={hand.showPreview} onChange={(v) => updateSettings('hand', { showPreview: v })} />
         </Row>
+        <Row
+          label="Beim Start automatisch einschalten"
+          hint={
+            host === 'artifact'
+              ? ARTIFACT_HANDS_NOTE
+              : 'Für die Bedienung nur mit der Hand. Wirkt nur, wenn du die Kamera mit "Immer erlauben" freigegeben hast; die Kamera-Anzeige in der Menüleiste leuchtet dann.'
+          }
+        >
+          <Toggle checked={hand.autoStart} disabled={host === 'artifact'} onChange={(v) => updateSettings('hand', { autoStart: v })} />
+        </Row>
+        <Row label="Bildschirmtastatur automatisch" hint="Öffnet sich, sobald du mit der Hand ein Textfeld antippst.">
+          <Toggle checked={hand.keyboard === 'auto'} onChange={(v) => updateSettings('hand', { keyboard: v ? 'auto' : 'off' })} />
+        </Row>
+        <Row label="Zielhilfe" hint="Ein Pinch knapp neben einem Knopf trifft den Knopf; was ein Pinch auslösen würde, wird hervorgehoben.">
+          <Toggle checked={hand.assist} onChange={(v) => updateSettings('hand', { assist: v })} />
+        </Row>
+        <Row label="Gesten-Kurzbefehle" hint="Victory-Zeichen halten öffnet die Suche, Daumen hoch halten die Bildschirmtastatur.">
+          <Toggle checked={hand.shortcuts} onChange={(v) => updateSettings('hand', { shortcuts: v })} />
+        </Row>
         <Row label="Kalibrierung zurücksetzen">
           <Button onClick={() => updateSettings('hand', { calibration: { ...DEFAULT_SETTINGS.hand.calibration } })}>Zurücksetzen</Button>
         </Row>
@@ -108,7 +127,22 @@ export function HandsSection() {
             <b>Daumen und Zeigefinger zusammen (Pinch):</b> Klicken, gehalten ziehen
           </li>
           <li>
+            <b>Zweimal schnell pinchen:</b> Doppelklick
+          </li>
+          <li>
+            <b>Daumen an den Mittelfinger:</b> Rechtsklick (Kontextmenü)
+          </li>
+          <li>
             <b>Faust und bewegen:</b> Scrollen
+          </li>
+          <li>
+            <b>Victory-Zeichen kurz halten:</b> Suche öffnen oder schließen
+          </li>
+          <li>
+            <b>Daumen hoch kurz halten:</b> Bildschirmtastatur ein- oder ausblenden
+          </li>
+          <li>
+            <b>Auswahllisten, Farb- und Datumsfelder:</b> öffnen per Pinch eine große Auswahl
           </li>
           <li>
             <b>Beide Hände offen, 2 Sekunden:</b> Steuerung pausieren oder fortsetzen

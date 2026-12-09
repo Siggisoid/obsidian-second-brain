@@ -30,8 +30,8 @@ const GESTURES: { id: GestureName; label: string; use: string }[] = [
   { id: 'pinch', label: 'Pinch', use: 'Klicken und Ziehen' },
   { id: 'fist', label: 'Faust', use: 'Scrollen' },
   { id: 'open', label: 'Offene Hand', use: 'Schweben, mit beiden Händen 2 s: Pause' },
-  { id: 'victory', label: 'Victory', use: 'In Apps frei belegbar' },
-  { id: 'thumbsUp', label: 'Daumen hoch', use: 'In Apps frei belegbar' },
+  { id: 'victory', label: 'Victory', use: 'Kurz halten: Suche öffnen' },
+  { id: 'thumbsUp', label: 'Daumen hoch', use: 'Kurz halten: Bildschirmtastatur' },
 ];
 
 const STATE_TEXT: Record<string, string> = { off: 'Aus', loading: 'Startet ...', running: 'Läuft', error: 'Fehler', unavailable: 'Nicht verfügbar' };
@@ -113,6 +113,7 @@ function HandReadout({ h }: { h: HandState }) {
         <Icon name="hand" size={16} />
         <b>{h.handedness === 'Left' ? 'Linke Hand' : 'Rechte Hand'}</b>
         <span className="ui-badge accent">{GESTURES.find((g) => g.id === h.gesture)?.label ?? 'Keine Geste'}</span>
+        {h.pinch2 && <span className="ui-badge warn">Rechtsklick</span>}
       </div>
       <div className="hc-bar">
         <span>Pinch</span>
@@ -200,10 +201,16 @@ function LiveTab({ paused }: { paused: boolean }) {
                   <b>Zeigefinger</b> bewegt den Zeiger.
                 </li>
                 <li>
-                  <b>Daumen an Zeigefinger</b> (Pinch) klickt, gehalten zieht er Fenster und Regler.
+                  <b>Daumen an Zeigefinger</b> (Pinch) klickt, gehalten zieht er Fenster und Regler. Zweimal schnell: Doppelklick.
+                </li>
+                <li>
+                  <b>Daumen an Mittelfinger</b> öffnet das Kontextmenü (Rechtsklick).
                 </li>
                 <li>
                   <b>Faust</b> und auf oder ab bewegen scrollt.
+                </li>
+                <li>
+                  <b>Victory halten</b> öffnet die Suche, <b>Daumen hoch halten</b> die Bildschirmtastatur. Ein Textfeld antippen öffnet sie ebenfalls.
                 </li>
                 <li>
                   <b>Kalibrierung</b> passt Arbeitsbereich und Pinch an deine Hand an.
@@ -437,7 +444,8 @@ export default function HandControlApp({ winId }: AppProps) {
   const [tab, setTab] = useState<'live' | 'calib' | 'test'>('live');
   const minimized = !!useWindow(winId)?.minimized;
   return (
-    <div className="app-root hc-root">
+    // Trying out gestures must not fire the held-gesture shortcuts.
+    <div className="app-root hc-root" data-hand-holds={tab === 'live' ? undefined : 'off'}>
       <div className="hc-top">
         <Tabs
           value={tab}
