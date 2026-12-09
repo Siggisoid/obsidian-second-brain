@@ -259,3 +259,17 @@
     width: auto;
   }
 }
+
+.hc-howto ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.hc-howto b {
+  color: var(--text);
+  font-weight: 600;
+}

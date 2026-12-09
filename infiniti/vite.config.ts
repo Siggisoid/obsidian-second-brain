@@ -1,12 +1,26 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import pkg from './package.json' with { type: 'json' };
+
+// Lists every emitted file in precache.json so the service worker can make
+// the whole app available offline right after installation.
+function precacheList(): Plugin {
+  return {
+    name: 'infiniti-precache',
+    apply: 'build',
+    generateBundle(_opts, bundle) {
+      const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+      const extra = ['mediapipe/vision_wasm_internal.js', 'mediapipe/vision_wasm_internal.wasm', 'models/hand_landmarker.task', 'icons/icon-192.png', 'icons/icon-512.png'];
+      this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify([...files, ...extra]) });
+    },
+  };
+}
 
 // Relative base so the build runs from any folder: a static host, a local
 // server, or as a multi-file artifact.
 export default defineConfig({
   base: './',
-  plugins: [react()],
+  plugins: [react(), precacheList()],
   define: {
     __INFINITI_VERSION__: JSON.stringify(pkg.version),
     __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)),

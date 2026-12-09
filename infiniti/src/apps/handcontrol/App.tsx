@@ -188,7 +188,29 @@ function LiveTab({ paused }: { paused: boolean }) {
       </div>
       <div className="hc-side">
         {frame.hands.length === 0 ? (
-          <div className="hc-hint">{st.state === 'running' ? 'Halte eine Hand mit der Handfläche zur Kamera.' : 'Noch keine Hände erkannt.'}</div>
+          <>
+            <div className="hc-hint">{st.state === 'running' ? 'Halte eine Hand mit der Handfläche zur Kamera.' : 'Noch keine Hände erkannt.'}</div>
+            <div className="hc-hand hc-howto">
+              <div className="hc-hand-head">
+                <Icon name="info" size={16} />
+                <b>So steuerst du INFINITI</b>
+              </div>
+              <ul>
+                <li>
+                  <b>Zeigefinger</b> bewegt den Zeiger.
+                </li>
+                <li>
+                  <b>Daumen an Zeigefinger</b> (Pinch) klickt, gehalten zieht er Fenster und Regler.
+                </li>
+                <li>
+                  <b>Faust</b> und auf oder ab bewegen scrollt.
+                </li>
+                <li>
+                  <b>Kalibrierung</b> passt Arbeitsbereich und Pinch an deine Hand an.
+                </li>
+              </ul>
+            </div>
+          </>
         ) : (
           frame.hands.map((h) => <HandReadout key={h.id} h={h} />)
         )}

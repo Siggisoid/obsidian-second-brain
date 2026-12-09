@@ -3,7 +3,21 @@ const VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
 const CACHE = 'infiniti-' + VERSION;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icons/icon.svg'])));
+  e.waitUntil(
+    (async () => {
+      const c = await caches.open(CACHE);
+      await c.addAll(['./', './index.html', './manifest.webmanifest', './icons/icon.svg']);
+      // Every file of the build (all apps, fonts, hand tracking runtime), so
+      // apps that were never opened online still start offline. A file that
+      // fails to load is skipped; it is cached later on first use.
+      try {
+        const list = await (await fetch('./precache.json', { cache: 'no-store' })).json();
+        if (Array.isArray(list)) await Promise.allSettled(list.map((f) => c.add('./' + f)));
+      } catch {
+        /* dev build or missing list: runtime caching still applies */
+      }
+    })(),
+  );
 });
 
 self.addEventListener('activate', (e) => {

@@ -48,7 +48,7 @@ function SystemWidget() {
   const active = useStore(permStore, (s) => s.active);
   const { online, host } = usePlatform();
   const quota = report?.storage.quota ?? null;
-  const tierLabel = { low: 'Sparsam', medium: 'Mittel', high: 'Hoch' }[tier];
+  const tierLabel = { low: 'Sparsam', medium: 'Ausgewogen', high: 'Hoch' }[tier];
   return (
     <div className="widget">
       <h4>System</h4>
