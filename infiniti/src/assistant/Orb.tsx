@@ -17,7 +17,7 @@ export function Orb() {
       className="orb-float"
       onClick={() => openApp('assistant')}
       title={`INFINITI Assistent: ${ORB_LABEL[state]}`}
-      aria-label={`Assistent oeffnen (${ORB_LABEL[state]})`}
+      aria-label={`Assistent öffnen (${ORB_LABEL[state]})`}
       data-state={state}
       style={{ opacity: assistantOpen && state === 'idle' ? 0.55 : 1 }}
     >

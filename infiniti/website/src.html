@@ -47,7 +47,7 @@ nav a.l:hover{color:var(--ink)}
 .ver{width:100%;text-align:right;color:var(--ink3);font-size:14px}
 .stage{position:relative;margin-top:clamp(28px,4vw,48px)}
 .frame{border-radius:20px;padding:10px;background:linear-gradient(160deg,rgba(79,140,255,.5),rgba(139,92,246,.35) 50%,rgba(79,140,255,.15));box-shadow:0 40px 120px -30px rgba(79,140,255,.55),0 0 0 1px rgba(160,180,255,.18)}
-.frame img{border-radius:12px;width:100%;aspect-ratio:16/10;object-fit:cover;background:var(--bg2)}
+.frame img{display:block;border-radius:12px;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;background:var(--bg2)}
 .float{position:absolute;right:clamp(-10px,-1vw,0px);bottom:-34px;display:flex;align-items:center;gap:12px;padding:10px 16px 10px 10px;border-radius:16px;background:rgba(12,16,36,.86);border:1px solid var(--line);backdrop-filter:blur(12px)}
 .float canvas{width:72px;height:72px;image-rendering:pixelated;filter:drop-shadow(0 0 14px var(--blue))}
 .float b{display:block;font:600 15px Sora,sans-serif}
@@ -62,7 +62,7 @@ nav a.l:hover{color:var(--ink)}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
 .split.r{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
 .shot{border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px -30px rgba(0,0,0,.8);background:var(--bg2)}
-.shot img{width:100%;aspect-ratio:16/10;object-fit:cover}
+.shot img{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover}
 ul.ck{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:9px}
 ul.ck li{position:relative;padding-left:28px;color:var(--ink2)}
 ul.ck li b{color:var(--ink);font-weight:600}
@@ -135,7 +135,7 @@ footer b{color:var(--ink2);display:block;margin-bottom:6px}
   </div>
   <div class="facts">
     <div class="fact"><b>14 Apps</b><span>vom 3D Studio bis zur Musikbibliothek</span></div>
-    <div class="fact"><b>Offline</b><span>läuft nach dem ersten Laden ohne Internet</span></div>
+    <div class="fact"><b>Offline</b><span>selbst gehostet läuft es nach dem ersten Laden ohne Internet</span></div>
     <div class="fact"><b>Lokal</b><span>Dateien, Kamera und Notizen bleiben auf deinem Gerät</span></div>
     <div class="fact"><b>Not-Aus</b><span>dreimal Esc stoppt Kamera, Mikrofon, KI und Ton</span></div>
   </div>
@@ -150,7 +150,7 @@ footer b{color:var(--ink2);display:block;margin-bottom:6px}
 <section class="band"><div class="in split">
   <div>
     <h2>Hände, Stimme, Maus. Alles gleichzeitig.</h2>
-    <p class="lede">Handtracking mit MediaPipe läuft vollständig auf deinem Gerät. Der Zeigefinger bewegt den Zeiger, Daumen und Zeigefinger zusammen klicken (halten zieht), eine Faust mit Auf- und Abbewegung scrollt. Eine Kalibrierung passt Arbeitsbereich und Pinch an deine Hand an.</p>
+    <p class="lede">Handtracking mit MediaPipe läuft in der selbst gehosteten Version vollständig auf deinem Gerät. Der Zeigefinger bewegt den Zeiger, Daumen und Zeigefinger zusammen klicken (halten zieht), eine Faust mit Auf- und Abbewegung scrollt. Eine Kalibrierung passt Arbeitsbereich und Pinch an deine Hand an.</p>
     <ul class="ck">
       <li><b>Wake Word "INFINITI"</b> und <b>Doppelklatschen</b> wecken den Assistenten.</li>
       <li><b>Sprachbefehle</b> wie "Öffne das 3D Studio" oder "Timer 5 Minuten".</li>
@@ -232,7 +232,7 @@ footer b{color:var(--ink2);display:block;margin-bottom:6px}
   <p class="lede">INFINITI braucht einen aktuellen Browser: Chrome, Edge, Safari oder Firefox. Handtracking und Sprache funktionieren am besten in Chrome und Edge.</p>
   <div class="steps">
     <div class="step"><div><h3>Öffnen</h3><p>Starte INFINITI über den Knopf oben. Beim ersten Start führt dich eine kurze Einrichtung durch Namen, Design und Berechtigungen.</p></div></div>
-    <div class="step"><div><h3>Als App installieren</h3><p>In Chrome oder Edge auf das Installieren-Symbol in der Adressleiste klicken, in Safari "Zum Dock" oder "Zum Home-Bildschirm". INFINITI startet dann im eigenen Fenster und funktioniert offline.</p></div></div>
+    <div class="step"><div><h3>Als App installieren</h3><p>In der Claude-Desktop-App lässt sich INFINITI als eigene App mit eigenem Fenster installieren. Selbst gehostet (Schritt 3) bieten Chrome und Edge das Installieren-Symbol in der Adressleiste, Safari "Zum Dock" oder "Zum Home-Bildschirm". Diese Version läuft dann auch offline.</p></div></div>
     <div class="step"><div><h3>Selbst hosten</h3><p>Mit Node.js 22 oder neuer aus dem Quellcode bauen und lokal starten:</p>
       <div class="code"><pre>git clone https://github.com/Siggisoid/obsidian-second-brain.git
 cd obsidian-second-brain/infiniti
@@ -266,6 +266,7 @@ node server/ai-proxy.mjs --provider groq --model &lt;modell-id&gt;</pre><button 
     <p><b>Sprache in Chrome ist online.</b> Die Spracherkennung des Browsers sendet Audio an den Dienst des Browserherstellers. Firefox hat keine Spracherkennung.</p>
     <p><b>3D Studio ist nicht Blender.</b> Es deckt die Grundlagen gut ab, erreicht aber nicht den Umfang professioneller Software.</p>
     <p><b>Gratis-KI ist begrenzt.</b> Kostenlose Kontingente der Anbieter reichen für gelegentliche Fragen, nicht für Dauernutzung.</p>
+    <p><b>In Claude eingeschränkt.</b> Der Knopf "INFINITI starten" öffnet die Version in Claude. Dort sind Kamera und Internet gesperrt: keine Handsteuerung und keine Recherche, Sprache nur über das Diktat von Claude. Den vollen Umfang hat die selbst gehostete Version.</p>
   </div>
 </div></section>
 
@@ -347,7 +348,7 @@ const SHOTS = [
   ['launcher', 'App-Starter mit Suche'],
 ];
 const gal = document.getElementById('gal');
-gal.innerHTML = SHOTS.map(([f, c]) => `<figure><div class="shot"><img src="shots/${f}.webp" alt="${c}" loading="lazy" width="1600" height="1000"></div><figcaption>${c}</figcaption></figure>`).join('');
+gal.innerHTML = SHOTS.map(([f, c]) => `<figure><div class="shot"><img src="shots/${f}.webp" alt="${c}" width="1600" height="1000"></div><figcaption>${c}</figcaption></figure>`).join('');
 const go = (d) => {
   const items = [...gal.children];
   const mid = gal.scrollLeft + gal.clientWidth / 2;
