@@ -34,11 +34,21 @@ def stop_tree(process: subprocess.Popen) -> None:
         os.killpg(process.pid, signal.SIGKILL)
 
 
+def console_encoding() -> str | None:
+    """What cmd.exe writes: the code page of the console, not the Windows default."""
+    if os.name != "nt":
+        return None
+    import ctypes
+
+    page = ctypes.windll.kernel32.GetConsoleOutputCP()
+    return f"cp{page}" if page else "oem"
+
+
 def pc_run(command: str) -> str:
     process = subprocess.Popen(
         command, shell=True, cwd=Path.home(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=os.name != "nt",
-        encoding="oem" if os.name == "nt" else None,  # what cmd.exe writes
+        encoding=console_encoding(),
     )
     try:
         output, _ = process.communicate(timeout=RUN_TIMEOUT)
