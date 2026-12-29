@@ -276,7 +276,9 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
     model ||= (await api("/v1/info", { signal: mine.signal })).model;
     // Notes only for questions: next to an order they make a small model do odd things.
     const content = shown === text && /\?|^(?:wer|was|wann|wo|wie|welche|warum|wieso|erzähl|weißt|kennst|habe? ich)(?!\p{L})/iu.test(text) ? await recall(text)
-      : inWorld() && isToBuild(text) ? `${text}\n[Use world_build with parts. Do not draw it.]` : text;
+      : !inWorld() ? text
+      : isToBuild(text) ? `${text}\n[Use world_build with parts. Do not draw it.]`
+      : /^(?:bitte )?(?:male?|zeichne) /i.test(text) ? `${text}\n[Use world_draw with strokes.]` : text;
     const messages = [...history, { role: "user", content }];
     const data = await api("/v1/chat/completions", {
       method: "POST", headers: { "Content-Type": "application/json" },

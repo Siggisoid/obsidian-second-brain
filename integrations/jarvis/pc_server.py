@@ -193,7 +193,8 @@ def world_change(action: str, name: str = "", value: str = "") -> str:
 
 @mcp.tool()
 def world_draw(motif: str = "", strokes: list[Stroke] | None = None) -> str:
-    """Draw a picture for the user. Finished motifs: herz, stern, smiley, sonne, blume, haus.
+    """Draw a picture for the user. Finished motifs: herz, stern, smiley, sonne,
+    mond, blume, baum, regenbogen, haus, auto, fisch, katze.
     Everything else needs strokes: lines through points in a field of 100 x 100, y goes down."""
     return in_world("draw", text=motif, strokes=[dict(s) for s in strokes or []])
 
