@@ -1,0 +1,137 @@
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
+"""Jarvis away from the computer: Telegram messages, and what phone.py needs.
+
+The accounts live in ~/.openjarvis/connect.json. The window sees them without the
+secrets (public). Only the one Telegram chat that sent the pairing code is answered.
+"""
+
+import json
+import re
+import secrets
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+TELEGRAM = "https://api.telegram.org"
+PHONE_FIELDS = ("number", "server", "user", "password", "mine", "pin")
+
+YES = re.compile(r"(?:(?:ja|jap|jep|yes|ok|okay|klar|bitte|gerne) ?)+(?:mach das|mach es|mach|erlauben|erlaubt|erlaube es)?|erlauben|erlaubt|mach das|mach es")
+NO = re.compile(r"(?:nein|nee|nö|no|ablehnen|abbrechen|stopp?|lass das)(?: .*)?")
+
+
+def verdict(text: str) -> bool | None:
+    """Yes or no to an open question, None when it is neither."""
+    said = re.sub(r"[^\w ]", "", text.casefold()).strip()
+    return True if YES.fullmatch(said) else False if NO.fullmatch(said) else None
+
+
+class Accounts:
+    def __init__(self, path: Path):
+        self.path = path
+        self.lock = threading.Lock()
+
+    def load(self) -> dict:
+        try:
+            return json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def save(self, name: str, account: dict | None):
+        with self.lock:
+            data = {**self.load(), name: account}
+            draft = self.path.with_suffix(".tmp")
+            draft.touch(mode=0o600)
+            draft.write_text(json.dumps({k: v for k, v in data.items() if v}), encoding="utf-8")
+            draft.replace(self.path)
+
+    def public(self) -> dict:
+        data = self.load()
+        telegram, phone = data.get("telegram"), data.get("phone")
+        return {
+            "telegram": telegram and {
+                "name": telegram["name"], "code": telegram["code"], "linked": "chat" in telegram},
+            "phone": phone and {"number": phone["number"], "mine": phone["mine"]},
+        }
+
+
+def phone_account(data: dict) -> dict:
+    account = {key: str(data[key]).strip() for key in PHONE_FIELDS}
+    if not all(account.values()):
+        raise ValueError("Bitte fülle alle Felder aus.")
+    if not re.fullmatch(r"\d{6,12}", account["pin"]):
+        raise ValueError("Die PIN braucht 6 bis 12 Ziffern.")
+    if not re.fullmatch(r"\+?[\d /()-]{6,20}", account["mine"]):
+        raise ValueError("Deine eigene Nummer stimmt nicht.")
+    if not re.fullmatch(r"[\w.-]+(?::\d+)?", account["server"]) or re.search(r"[\s<>@;]", account["user"]):
+        raise ValueError("Server oder Benutzername stimmen nicht.")
+    return account
+
+
+def telegram_call(token: str, method: str, **data):
+    request = urllib.request.Request(
+        f"{TELEGRAM}/bot{token}/{method}", json.dumps(data).encode(), {"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=40) as res:
+        return json.load(res)["result"]
+
+
+def telegram_account(token: str) -> dict:
+    if not re.fullmatch(r"\d+:[\w-]{30,}", token):
+        raise ValueError("Das ist kein Telegram-Schlüssel. Er sieht aus wie 123456:ABC...")
+    try:
+        name = telegram_call(token, "getMe")["username"]
+    except (OSError, ValueError, KeyError) as exc:
+        raise ValueError("Telegram nimmt diesen Schlüssel nicht an.") from exc
+    return {"token": token, "name": name, "code": f"{secrets.randbelow(10**8):08d}"}
+
+
+class Telegram:
+    """Asks Telegram for new messages; nothing has to reach this computer from outside."""
+
+    def __init__(self, accounts: Accounts, answer, transcribe):
+        self.accounts, self.answer, self.transcribe = accounts, answer, transcribe
+
+    def send(self, text: str):
+        account = self.accounts.load().get("telegram") or {}
+        if "chat" in account:
+            telegram_call(account["token"], "sendMessage", chat_id=account["chat"], text=text[:4000])
+
+    def handle(self, account: dict, message: dict):
+        chat, text = message["chat"]["id"], message.get("text", "")
+        if "chat" not in account:
+            # A link opens the chat with "/start CODE". Private chats only: in a group anyone could write.
+            if message["chat"].get("type") == "private" and secrets.compare_digest(
+                    text.removeprefix("/start").strip().encode(), account["code"].encode()):
+                self.accounts.save("telegram", {**account, "chat": chat})
+                self.send("Verbunden. Schreib mir oder schick mir eine Sprachnachricht.")
+            return
+        if chat != account["chat"]:
+            return
+        telegram_call(account["token"], "sendChatAction", chat_id=chat, action="typing")
+        if voice := message.get("voice"):
+            file = telegram_call(account["token"], "getFile", file_id=voice["file_id"])
+            with urllib.request.urlopen(f"{TELEGRAM}/file/bot{account['token']}/{file['file_path']}", timeout=40) as res:
+                text = self.transcribe(res.read(), "voice.ogg")
+        self.send(self.answer("telegram", text) if text else "Das habe ich nicht verstanden.")
+
+    def run(self):
+        offset = 0
+        while True:
+            account = self.accounts.load().get("telegram")
+            if not account:
+                offset = 0
+                time.sleep(2)
+                continue
+            try:
+                for update in telegram_call(account["token"], "getUpdates", offset=offset, timeout=25,
+                                            allowed_updates=["message"]):
+                    offset = update["update_id"] + 1
+                    if "message" in update:
+                        self.handle(self.accounts.load().get("telegram") or account, update["message"])
+            except (OSError, ValueError, KeyError) as exc:  # offline, or the key was withdrawn
+                print(f"Telegram: {type(exc).__name__}")  # not the text: it can hold the key
+                time.sleep(10)

@@ -128,8 +128,9 @@ def pc_write_file(path: str, content: str) -> str:
 
 
 @mcp.tool()
-def jarvis_remind(text: str, in_minutes: float = 0, at: str = "") -> str:
+def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = False) -> str:
     """Remind the user later: Jarvis only says `text` aloud, he does nothing else then.
+    call=true also rings the user's phone ("ruf mich in 10 Minuten an").
     To shut the computer down later use pc_run. Give either in_minutes,
     or `at` as local time like 2026-01-31T14:30."""
     try:
@@ -140,10 +141,23 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "") -> str:
     if due < datetime.now().astimezone() - timedelta(minutes=1):
         return "Not saved: that time is in the past."
     try:
-        call_face("/remind", {"text": text, "due": due.timestamp()})
+        call_face("/remind", {"text": text, "due": due.timestamp(), "call": call})
     except OSError:
         return NO_WINDOW
     return f"Reminder saved for {due:%Y-%m-%d %H:%M}."
+
+
+@mcp.tool()
+def jarvis_call(message: str) -> str:
+    """Call the user on their phone right now and tell them `message`. Only the user's own
+    number can be called, never anybody else."""
+    try:
+        call_face("/call", {"text": message})
+    except urllib.error.HTTPError:
+        return "Not possible: no phone number is set up yet. The user does that under Verbinden in the Jarvis window."
+    except OSError:
+        return NO_WINDOW
+    return "The user's phone rings in a moment."
 
 
 if __name__ == "__main__":

@@ -33,6 +33,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #note #close { position: absolute; top: 14px; right: 14px; padding: 4px 11px; }
 #camera { position: fixed; top: 16px; left: 16px; width: 160px; border-radius: 12px; border: 1px solid var(--line);
   transform: scaleX(-1); }
+#number { position: fixed; top: 24px; left: 24px; color: var(--gold); text-decoration: none; }
+#camera:not([hidden]) ~ #number { top: 152px; }
+#links { width: min(680px, 100% - 32px); max-height: calc(100dvh - 48px); overflow-y: auto; border-color: var(--line); }
+#links .x { position: absolute; top: 16px; right: 16px; padding: 4px 11px; }
+#links div { display: block; }
+#links section { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 24px; }
+#links h3 { font-size: 18px; margin: 0 0 8px; }
+#links p { margin: 0 0 12px; } #links ol { margin: 0 0 16px; padding-left: 22px; } #links li { margin-bottom: 6px; }
+#links label { display: grid; gap: 4px; margin-bottom: 12px; color: var(--dim); font-size: 15px; }
+#links form > button { color: #1c130a; background: var(--gold); border: 0; border-radius: 8px; padding: 10px 18px; }
+#links .big { font-size: 30px; line-height: 1.2; color: var(--gold); font-variant-numeric: tabular-nums; }
+#links .problem:empty { display: none; } #links .problem { color: #ff9d85; } #links a { color: var(--gold); overflow-wrap: anywhere; }
+#links code { background: #0b0b0c; border-radius: 6px; padding: 2px 6px; font-size: 14px; }
 #top [aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 dialog { width: min(560px, 100% - 32px); background: #141416; color: var(--text); border: 1px solid var(--gold);
   border-radius: 12px; padding: 24px; }
@@ -69,6 +82,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
   <button id="ear" class="quiet" type="button" aria-pressed="false">Zuhören</button>
   <button id="overlay" class="quiet" type="button" aria-pressed="false" hidden>Overlay</button>
   <button id="hand" class="quiet" type="button" aria-pressed="false" hidden>Hand</button>
+  <button id="connect" class="quiet" type="button">Verbinden</button>
   <button id="tasks" class="quiet" type="button">Aufgaben</button>
   <button id="memory" class="quiet" type="button">Gedächtnis</button>
 </div>
@@ -77,6 +91,42 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
   <button id="close" class="quiet" type="button" aria-label="Notiz schließen">&times;</button>
   <h2 id="title" tabindex="-1"></h2><p class="path"></p><div id="text"></div>
 </aside>
+<a id="number" hidden></a>
+<dialog id="links" aria-labelledby="linksTitle">
+  <button class="quiet x" type="button" aria-label="Schließen">&times;</button>
+  <h2 id="linksTitle">Jarvis unterwegs</h2>
+  <p>Ruf Jarvis an, schreib ihm oder öffne ihn auf Handy und iPad. Er steuert dann diesen PC. Der PC muss dafür an sein und Jarvis laufen.</p>
+
+  <section aria-labelledby="t1"><h3 id="t1">Telefonnummer</h3>
+    <div class="on" hidden><p class="big"></p><p class="state" role="status"></p>
+      <ol><li>Speichere die Nummer als Kontakt "Jarvis".</li><li>Ruf von deinem eigenen Handy an. Andere Nummern weist er ab.</li>
+        <li>Tippe deine PIN auf dem Ziffernfeld ein und sprich einfach los.</li><li>"Ruf mich in zehn Minuten an" geht auch: Dann klingelt dein Handy.</li></ol>
+      <button class="quiet off" type="button">Nummer entfernen</button></div>
+    <form class="setup"><p>Jarvis braucht eine Nummer mit SIP-Zugang. Den Vertrag schließt du selbst ab, dafür musst du volljährig sein.</p>
+      <ol><li><b>Du hast eine FRITZ!Box mit Festnetz?</b> Öffne fritz.box, dann Telefonie, Telefoniegeräte, Neues Gerät einrichten, Telefon, LAN/WLAN (IP-Telefon). Vergib Benutzername und Kennwort und wähle die Nummer. Der Server heißt fritz.box.</li>
+        <li><b>Sonst:</b> Bestelle eine Nummer bei einem Anbieter mit SIP-Zugang, zum Beispiel easybell. Server, Benutzername und Passwort stehen dort im Kundenkonto.</li>
+        <li>Trag alles hier ein. Die PIN denkst du dir aus, 6 bis 12 Ziffern.</li></ol>
+      <label>Nummer von Jarvis<input name="number" type="tel" required></label>
+      <label>Server<input name="server" placeholder="fritz.box" required></label>
+      <label>Benutzername<input name="user" autocomplete="off" required></label>
+      <label>Passwort<input name="password" type="password" autocomplete="new-password" required></label>
+      <label>Deine Handynummer<input name="mine" type="tel" required></label>
+      <label>PIN<input name="pin" type="password" inputmode="numeric" autocomplete="new-password" required></label>
+      <p class="problem" role="alert"></p><button>Nummer verbinden</button></form></section>
+
+  <section aria-labelledby="t2"><h3 id="t2">Schreiben und Sprachnachrichten</h3>
+    <div class="on" hidden><p class="state" role="status"></p><p class="link"></p><button class="quiet off" type="button">Telegram trennen</button></div>
+    <form class="setup"><p>Das läuft über Telegram, kostenlos. Deine Nachrichten gehen dabei über die Server von Telegram.</p>
+      <ol><li>Installiere Telegram auf deinem Handy und schreib dort an <b>@BotFather</b>.</li><li>Schick ihm <b>/newbot</b> und gib deinem Jarvis einen Namen.</li>
+        <li>Er schickt dir einen langen Schlüssel. Füge ihn hier ein.</li></ol>
+      <label>Schlüssel<input name="token" type="password" autocomplete="off" required></label>
+      <p class="problem" role="alert"></p><button>Telegram verbinden</button></form></section>
+
+  <section aria-labelledby="t3"><h3 id="t3">Handy und iPad</h3>
+    <ol><li>Installiere <b>Tailscale</b> auf dem Gerät und melde dich mit demselben Konto an wie auf dem PC.</li>
+      <li>Einmalig am PC: Öffne die Eingabeaufforderung und gib <code>tailscale serve --bg 5173</code> ein.</li>
+      <li>Öffne auf dem Gerät <a id="window"></a> und wähle im Teilen-Menü "Zum Home-Bildschirm".</li></ol></section>
+</dialog>
 <dialog id="approve" aria-labelledby="what">
   <h2 id="what"></h2><pre id="detail"></pre>
   <div><button id="no" class="quiet" type="button" autofocus>Ablehnen</button><button id="yes" type="button">Erlauben</button></div>
@@ -529,6 +579,56 @@ function render(text) {
   });
 }
 loadMemory();
+
+// The own number, Telegram, and other devices.
+let linksTimer = 0;
+async function showLinks() {
+  const { phone, telegram, window: address } = await (await fetch("/connect")).json();
+  const [call, write] = document.querySelectorAll("#links section");
+  for (const [section, account] of [[call, phone], [write, telegram]]) {
+    section.querySelector(".on").hidden = !account;
+    section.querySelector(".setup").hidden = Boolean(account);
+  }
+  $("#number").hidden = !phone;
+  if (phone) {
+    $("#number").textContent = `Jarvis anrufen: ${phone.number}`;
+    $("#number").href = `tel:${phone.number.replace(/[^+\d]/g, "")}`;
+    call.querySelector(".big").textContent = phone.number;
+    call.querySelector(".state").textContent = phone.state;
+  }
+  if (telegram) {
+    const url = `https://t.me/${telegram.name}${telegram.linked ? "" : `?start=${telegram.code}`}`;
+    write.querySelector(".state").textContent = telegram.linked ? "Verbunden. Schreib oder sprich mit Jarvis in diesem Chat:"
+      : `Fast fertig: Öffne auf deinem Handy @${telegram.name} in Telegram und schick ihm den Code ${telegram.code}.`;
+    write.querySelector(".link").replaceChildren(Object.assign(document.createElement("a"), { href: url, target: "_blank", rel: "noreferrer", textContent: `t.me/${telegram.name}` }));
+  }
+  $("#window").textContent = address || "die Adresse, die dann hier steht";
+  if (address) $("#window").href = address;
+}
+$("#connect").onclick = () => {
+  showLinks().catch(() => {});
+  $("#links").showModal();
+  linksTimer = setInterval(() => showLinks().catch(() => {}), 2000);
+};
+$("#links").onclose = () => clearInterval(linksTimer);
+$("#links .x").onclick = () => $("#links").close();
+["phone", "telegram"].forEach((name, i) => {
+  const section = document.querySelectorAll("#links section")[i], form = section.querySelector("form");
+  const send = async (account) => {
+    const res = await fetch("/connect", { method: "POST", body: JSON.stringify({ [name]: account }) });
+    if (!res.ok) throw new Error("Das geht nur direkt am PC.");
+    return (await res.json()).problem || "";
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const problem = await send(Object.fromEntries(new FormData(form))).catch((err) => err.message);
+    form.querySelector(".problem").textContent = problem;
+    if (!problem) form.reset();
+    showLinks().catch(() => {});
+  };
+  section.querySelector(".off").onclick = () => send(null).catch(() => {}).then(showLinks);
+});
+showLinks().catch(() => {});
 
 // Approvals and reminders. Whatever needs Jarvis' voice waits until he is free.
 const jobs = [];

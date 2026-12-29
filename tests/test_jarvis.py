@@ -20,6 +20,7 @@ sys.path.insert(0, str(REPO_ROOT / "integrations" / "jarvis"))
 import pc_actions  # noqa: E402
 import pc_hand  # noqa: E402
 import pc_windows  # noqa: E402
+import remote  # noqa: E402
 import setup_jarvis  # noqa: E402
 import start  # noqa: E402
 from app_match import best_app  # noqa: E402
@@ -321,3 +322,71 @@ def test_command_from_the_window_runs_or_says_why_not(face, monkeypatch):
     assert "kein Programm" in face("/command", {"text": "Öffne Quatschsoft"}, Origin=OWN)[1]["answer"]
     assert face("/command", {"text": "Wie geht es dir?"}, Origin=OWN)[1] == {"answer": None}
     assert face("/command", {"text": "Geh auf YouTube"})[0] == 403 and len(done) == 1
+
+
+PHONE = {"number": "030 1234567", "server": "sip.example.org", "user": "jarvis", "password": "geheim",
+         "mine": "+49 170 1234567", "pin": "482913"}
+
+
+@pytest.fixture
+def accounts(tmp_path, monkeypatch):
+    store = remote.Accounts(tmp_path / "connect.json")
+    monkeypatch.setattr(start, "accounts", store)
+    monkeypatch.setattr(start, "calls", [])
+    return store
+
+
+def test_accounts_never_show_their_secrets(face, accounts):
+    assert face("/call", {"text": "hi"})[0] == 409  # no number yet
+    assert face("/connect", {"phone": PHONE})[0] == 403  # only from the window on this computer
+    assert "PIN" in face("/connect", {"phone": {**PHONE, "pin": "12"}}, Origin=OWN)[1]["problem"]
+    assert face("/connect", {"phone": PHONE}, Origin=OWN)[1] == {"ok": True}
+    shown = json.dumps(face("/connect")[1])
+    assert "030 1234567" in shown and "geheim" not in shown and "482913" not in shown
+    assert face("/call", {"text": "hi"})[0] == 200
+    assert face("/phone", {"state": "Verbunden"})[1] == {"call": "hi"}
+    assert face("/phone", {"state": "Verbunden"})[1] == {"call": None}
+    assert face("/connect")[1]["phone"]["state"] == "Verbunden"
+    face("/connect", {"phone": None}, Origin=OWN)
+    assert accounts.load() == {}
+
+
+def test_telegram_answers_only_the_paired_chat(accounts, monkeypatch):
+    sent = []
+    monkeypatch.setattr(remote, "telegram_call", lambda token, method, **data: sent.append((method, data)))
+    accounts.save("telegram", {"token": "t", "name": "bot", "code": "12345678"})
+    bot = remote.Telegram(accounts, lambda channel, text: f"echo {text}", None)
+
+    def write(chat, text, kind="private"):
+        sent.clear()
+        bot.handle(accounts.load()["telegram"], {"chat": {"id": chat, "type": kind}, "text": text})
+        return [data["text"] for method, data in sent if method == "sendMessage"]
+
+    assert write(666, "/start 00000000") == [] and write(666, "Fahr runter") == []
+    assert write(-5, "/start 12345678", "group") == []
+    assert len(write(7, "/start 12345678")) == 1 and accounts.load()["telegram"]["chat"] == 7
+    assert write(7, "hallo") == ["echo hallo"]
+    assert write(666, "/start 12345678") == [] and write(666, "hallo") == []
+    assert start.accounts.public()["telegram"] == {"name": "bot", "code": "12345678", "linked": True}
+
+
+def test_a_channel_decides_only_what_it_was_asked(face, monkeypatch):
+    ran = []
+    monkeypatch.setattr(start, "run_action", lambda **action: ran.append(action["tool"]) or "fertig")
+    monkeypatch.setattr(start, "obey", lambda text: None)
+
+    def chat(channel, text):
+        if text == "Lösch das":
+            start.waiting["k"] = {"tool": "pc_run", "args": {"command": "del x"}}
+        return f"Antwort auf {text[:12]}"
+
+    monkeypatch.setattr(start, "chat", chat)
+    monkeypatch.setattr(start, "asked", {})
+    start.waiting["window"] = {"tool": "pc_run", "args": {"command": "other"}}
+    assert start.converse("phone", "Ja").startswith("Antwort") and ran == []
+    question = start.converse("phone", "Lösch das")
+    assert "del x" in question and question.endswith("Ja oder nein?")
+    assert start.converse("telegram", "Ja").startswith("Antwort") and ran == []
+    assert start.converse("phone", "Ja, bitte.").startswith("Antwort auf [Result") and ran == ["pc_run"]
+    start.converse("phone", "Lösch das")
+    assert start.converse("phone", "Nein!") == "Gut, ich lasse es." and list(start.waiting) == ["window"]

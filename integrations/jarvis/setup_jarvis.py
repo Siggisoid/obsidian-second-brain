@@ -59,7 +59,7 @@ VAULT_TOOLS = [
 ]
 PC_TOOLS = [
     "pc_run", "pc_open", "pc_list_files", "pc_read_file", "pc_write_file", "pc_media",
-    "pc_window", "pc_look", "pc_click", "pc_type", "pc_keys", "jarvis_remind",
+    "pc_window", "pc_look", "pc_click", "pc_type", "pc_keys", "jarvis_remind", "jarvis_call",
 ]
 # The tools of Home Assistant's own MCP server.
 HAND_DOWNLOADS = [
