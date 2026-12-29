@@ -159,6 +159,7 @@ language = "de"
 | `commands.py`, `app_match.py` | Everyday commands and program names without the language model |
 | `voice.py` | The voice |
 | `phone.py` | The phone line |
+| `honest.py` | Catches answers that claim an action although no tool ran, and asks once more |
 | `remote.py` | Accounts, Telegram, and what counts as yes or no |
 | `world/` | The workshop: `build.py` makes it, `world.patch` changes INFINITI, `jobs.js` is what Jarvis can do there, `models.js` and `motifs.js` are his plans |
 | `pc_actions.py` | Decides what is harmless and runs actions |

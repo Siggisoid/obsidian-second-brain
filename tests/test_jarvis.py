@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -17,6 +18,7 @@ pytest.importorskip("tomllib")
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "jarvis"))
 
+import honest  # noqa: E402
 import pc_actions  # noqa: E402
 import pc_hand  # noqa: E402
 import pc_windows  # noqa: E402
@@ -416,3 +418,36 @@ def test_the_workshop_gets_each_job_once_and_answers(face, tmp_path):
     assert face("/world/done", done, Origin=OWN)[0] == 200
     asking.join(5)
     assert answers == ["Fertig"]
+
+
+def test_a_claim_without_a_tool_call_is_not_passed_on(tmp_path):
+    database = tmp_path / "traces.db"
+    with sqlite3.connect(database) as db:
+        db.execute("CREATE TABLE traces (trace_id TEXT, query TEXT)")
+        db.execute("CREATE TABLE trace_steps (trace_id TEXT, step_type TEXT)")
+
+    def ask(text, *turns):
+        turns, asked = list(turns), []
+
+        def complete(body):
+            query = json.loads(body)["messages"][-1]["content"]
+            answer, tool = turns.pop(0)
+            asked.append(query)
+            with sqlite3.connect(database) as db:
+                key = str(db.execute("INSERT INTO traces VALUES (NULL, ?)", (query,)).lastrowid)
+                db.execute("UPDATE traces SET trace_id = ? WHERE trace_id IS NULL", (key,))
+                db.execute("INSERT INTO trace_steps VALUES (?, ?)", (key, "tool_call" if tool else "generate"))
+            return json.dumps({"choices": [{"message": {"content": answer}}]}).encode()
+
+        body = json.dumps({"messages": [{"role": "user", "content": text}]}).encode()
+        answer = json.loads(honest.checked(complete, body, database))["choices"][0]["message"]["content"]
+        return answer, len(asked)
+
+    lie = "Ich habe die Lautstärke bereits auf 100 % gestellt."
+    assert ask("Mach lauter", (lie, True)) == (lie, 1)
+    assert ask("Mach lauter", (lie, False), ("Ist lauter.", True)) == ("Ist lauter.", 2)
+    assert ask("Mach lauter", (lie, False), ("Ich öffne es für dich.", False)) == (honest.NOTHING_DONE, 2)
+    for text, answer in [("Hallo", "Hallo! Wie kann ich helfen?"), ("Mach das", "Das habe ich nicht gemacht."),
+                         ("Was hast du gemacht?", lie), ("[Result of pc_run, approved by me.]", lie),
+                         ("Mach das", "Ich habe das nicht gemacht.")]:
+        assert ask(text, (answer, False)) == (answer, 1)

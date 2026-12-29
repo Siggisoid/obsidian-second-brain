@@ -41,6 +41,7 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
+import honest
 import pc_hand
 import remote
 from pc_actions import (
@@ -165,9 +166,10 @@ def transcribe(sound: bytes, name: str = "a.wav") -> str:
 
 def chat(channel: str, text: str) -> str:
     talk = talks.setdefault(channel, [])
-    data = local_api("chat/completions", json.dumps({
-        "model": local_api("info")["model"], "max_tokens": 1024,
-        "messages": [*talk, {"role": "user", "content": text}]}).encode())
+    body = json.dumps({"model": local_api("info")["model"], "max_tokens": 1024,
+                       "messages": [*talk, {"role": "user", "content": text}]}).encode()
+    data = json.loads(honest.checked(
+        lambda given: json.dumps(local_api("chat/completions", given)).encode(), body, openjarvis_home() / "traces.db"))
     answer = data["choices"][0]["message"]["content"] or ""
     answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.S).strip() or "Dazu fällt mir nichts ein."
     talk += [{"role": "user", "content": text}, {"role": "assistant", "content": answer}]
@@ -408,14 +410,17 @@ class Face(http.server.SimpleHTTPRequestHandler):
 
     def pass_on(self, body: bytes | None, port: int | None = None):
         """Hand a request to OpenJarvis or the voice, and the answer back."""
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{port or API_PORT}{self.path}", body,
-            {"Content-Type": self.headers.get("Content-Type", "application/json")},
-        )
         direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+        def send(given: bytes | None) -> bytes:
+            kind = self.headers.get("Content-Type", "application/json")
+            url = f"http://127.0.0.1:{port or API_PORT}{self.path}"
+            with direct.open(urllib.request.Request(url, given, {"Content-Type": kind})) as res:
+                return res.read()
+
         try:
-            with direct.open(request) as res:
-                status, answer = res.status, res.read()
+            is_chat = self.path == "/v1/chat/completions" and body is not None
+            status, answer = 200, honest.checked(send, body, openjarvis_home() / "traces.db") if is_chat else send(body)
         except urllib.error.HTTPError as exc:
             status, answer = exc.code, exc.read()
         except OSError:
