@@ -49,7 +49,7 @@ def test_setup_lists_every_tool_the_servers_offer():
     # An unlisted tool is silently dropped by OpenJarvis.
     def offered(path):
         lines = path.read_text(encoding="utf-8").splitlines()
-        names = [ln[4:].split("(")[0] for ln in lines if ln.startswith(("def obsidian_", "def pc_", "def jarvis_"))]
+        names = [ln[4:].split("(")[0] for ln in lines if ln.startswith(("def obsidian_", "def pc_", "def jarvis_", "def world_"))]
         return sorted(names)
 
     assert offered(setup_jarvis.VAULT_SERVER) == sorted(setup_jarvis.VAULT_TOOLS)
@@ -390,3 +390,27 @@ def test_a_channel_decides_only_what_it_was_asked(face, monkeypatch):
     assert start.converse("phone", "Ja, bitte.").startswith("Antwort auf [Result") and ran == ["pc_run"]
     start.converse("phone", "Lösch das")
     assert start.converse("phone", "Nein!") == "Gut, ich lasse es." and list(start.waiting) == ["window"]
+
+
+def test_the_workshop_gets_each_job_once_and_answers(face, tmp_path):
+    job = {"action": "build", "args": {"name": "haus"}}
+    assert "not installed" in face("/world", job)[1]["result"]
+    page = start.openjarvis_home() / "world" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text("{}", encoding="utf-8")
+    assert face("/world/") == (200, {})
+    assert face("/world/../connect.json")[0] == 404
+    assert face("/world", job, Origin="https://evil.example")[0] == 403
+
+    answers = []
+    asking = threading.Thread(target=lambda: answers.append(face("/world", job)[1]["result"]))
+    asking.start()
+    while not (given := face("/world/next")[1]["job"]):
+        pass
+    assert given["args"] == {"name": "haus"} and face("/events")[1]["world"]
+    assert face("/world/next")[1]["job"] is None
+    done = {"id": given["id"], "result": "Fertig"}
+    assert face("/world/done", done)[0] == 403  # only from our own window
+    assert face("/world/done", done, Origin=OWN)[0] == 200
+    asking.join(5)
+    assert answers == ["Fertig"]

@@ -1,0 +1,353 @@
+diff --git a/src/apps/draw.js b/src/apps/draw.js
+index 6b96639..46738f9 100644
+--- a/src/apps/draw.js
++++ b/src/apps/draw.js
+@@ -358,6 +358,28 @@ export function build(win, ctx) {
+       };
+     },
+     clear: () => clearAll(),
++    /** Jarvis paints: strokes in a field of 100 x 100, one after the other. */
++    async draw(list) {
++      const side = Math.min(innerWidth, innerHeight) * 0.62, x0 = (innerWidth - side) / 2, y0 = (innerHeight - side) / 2 - 30;
++      for (const s of list) {
++        const all = s.points.flatMap(([x, y]) => [+(x0 + (x / 100) * side).toFixed(1), +(y0 + (y / 100) * side).toFixed(1)]);
++        const mine = { c: s.color, w: s.width, t: 'pen', p: all.slice(0, 2) };
++        for (let i = 2; i < all.length && !win.closed; i += 4) {
++          mine.p.push(...all.slice(i, i + 4));
++          const g = size2(live);
++          g.clearRect(0, 0, innerWidth, innerHeight);
++          paint(g, mine);
++          await new Promise((r) => setTimeout(r, 14));
++        }
++        if (win.closed) return;
++        strokes.push(mine);
++        renderLive();
++        paint(size2(base), mine);
++      }
++      redo = [];
++      renderBar();
++      persist();
++    },
+     get count() {
+       return strokes.length;
+     },
+diff --git a/src/apps/registry.js b/src/apps/registry.js
+index 3b9b340..f50c0d7 100644
+--- a/src/apps/registry.js
++++ b/src/apps/registry.js
+@@ -8,7 +8,9 @@ export const BUILTIN = [
+   { id: 'photos', name: 'Fotos', color: '#ff375f', hint: 'Aufnehmen und ansehen', words: ['fotos', 'foto app', 'galerie', 'bilder'], load: () => import('./photos.js') },
+   { id: 'draw', name: 'Zeichnen', color: '#ff9f0a', hint: 'In die Luft malen', words: ['zeichnen', 'malen', 'zeichnung', 'mal app'], load: () => import('./draw.js') },
+   { id: 'studio', name: '3D Studio', color: '#ff453a', hint: 'Formen erschaffen und greifen', words: ['3d studio', '3d', 'studio', 'drei d'], load: () => import('./studio.js') },
+-  { id: 'assistant', name: 'Assistent', color: '#a5b4ff', hint: 'Frag JARVIS', words: ['assistent', 'assistentin', 'ki', 'claude'] },
++  { id: 'assistant', name: 'Jarvis', color: '#a5b4ff', hint: 'Frag JARVIS', words: ['assistent', 'assistentin', 'ki', 'claude'] },
++  { id: 'map', name: 'Karte', color: '#30d158', hint: 'Orte und Routen', words: ['karte', 'maps', 'google maps'], load: () => import('./show.js').then((m) => m.map) },
++  { id: 'show', name: 'Zeigen', color: '#64d2ff', hint: 'Bilder und Wissen', words: ['zeigen', 'bild suchen'], load: () => import('./show.js').then((m) => m.show) },
+   { id: 'music', name: 'Musik', color: '#0a84ff', hint: 'Pads, Beats und Theremin', words: ['musik', 'music', 'drums', 'schlagzeug', 'theremin', 'beats'], load: () => import('./music.js') },
+   { id: 'notes', name: 'Notizen', color: '#ffd60a', hint: 'Schreiben und diktieren', words: ['notizen', 'notizblock', 'notes'], load: () => import('./notes.js') },
+   { id: 'timer', name: 'Timer', color: '#30d158', hint: 'Timer und Stoppuhr', words: ['timer', 'stoppuhr', 'countdown'], load: () => import('./timer.js') },
+diff --git a/src/apps/studio.js b/src/apps/studio.js
+index ba39ef2..590e366 100644
+--- a/src/apps/studio.js
++++ b/src/apps/studio.js
+@@ -4,7 +4,8 @@
+ import * as THREE from 'three';
+ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+-import { h, clamp, debounce } from '../core/util.js';
++import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
++import { h, clamp, debounce, norm } from '../core/util.js';
+ import { store, settings } from '../core/store.js';
+ import { input } from '../core/input.js';
+ import { coarsePointer } from '../core/platform.js';
+@@ -52,7 +53,43 @@ function makeGeometries() {
+   };
+ }
+ 
+-function makeMaterial(kind, color) {
++/** One geometry out of many coloured parts: { shape, color, position, size, rotation in degrees }. */
++function modelGeometry(parts) {
++  const unit = {
++    cube: () => new RoundedBoxGeometry(1, 1, 1, 3, 0.04), sphere: () => new THREE.SphereGeometry(0.5, 40, 28), cylinder: () => new THREE.CylinderGeometry(0.5, 0.5, 1, 40),
++    cone: () => new THREE.ConeGeometry(0.5, 1, 40), torus: () => new THREE.TorusGeometry(0.42, 0.08, 20, 56),
++    pyramid: () => new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1, false, Math.PI / 4),
++  };
++  const all = parts.map((p) => {
++    let g = unit[p.shape]();
++    if (g.index) g = g.toNonIndexed();
++    if (p.shape === 'pyramid') g.computeVertexNormals();
++    g.deleteAttribute('uv');
++    g.clearGroups();
++    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(...p.rotation.map(THREE.MathUtils.degToRad)));
++    g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p.position), turn, new THREE.Vector3(...p.size)));
++    const c = new THREE.Color(p.color), n = g.attributes.position.count, colors = new Float32Array(n * 3);
++    for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
++    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
++    return g;
++  });
++  const merged = mergeGeometries(all);
++  all.forEach((g) => g.dispose());
++  merged.computeBoundingBox();
++  const size = merged.boundingBox.getSize(new THREE.Vector3());
++  merged.center();
++  const s = 3 / Math.max(size.x, size.y, size.z, 0.01);
++  merged.scale(s, s, s);
++  merged.computeBoundingBox();
++  return merged;
++}
++
++function makeMaterial(kind, color, parts) {
++  const m = plainMaterial(kind, color);
++  m.vertexColors = !!parts;
++  return m;
++}
++function plainMaterial(kind, color) {
+   const c = new THREE.Color(color);
+   switch (kind) {
+     case 'matt':
+@@ -137,14 +174,14 @@ export function build(win, ctx) {
+ 
+   function createObj(d, animate = true) {
+     const group = new THREE.Group();
+-    const mesh = new THREE.Mesh(geos[d.shape] || geos.cube, makeMaterial(d.mat || 'glanz', d.color || '#f2f2f7'));
++    const mesh = new THREE.Mesh(d.parts ? modelGeometry(d.parts) : geos[d.shape] || geos.cube, makeMaterial(d.mat || 'glanz', d.color || '#f2f2f7', d.parts));
+     mesh.castShadow = true;
+     mesh.receiveShadow = true;
+     group.add(mesh);
+     group.position.fromArray(d.p || [0, 0, 0]);
+     if (d.q) group.quaternion.fromArray(d.q);
+     group.scale.setScalar(clamp(d.s || 1, 0.2, 5));
+-    const o = { id: d.id || 'o' + nextId++, shape: d.shape, color: d.color, mat: d.mat || 'glanz', group, mesh, sp: animate && !reducedMotion() ? 0 : 1, spT: 1, lift: 0, dying: false, delay: d.delay || 0 };
++    const o = { id: d.id || 'o' + nextId++, shape: d.shape, color: d.color, mat: d.mat || 'glanz', parts: d.parts, name: d.name, group, mesh, sp: animate && !reducedMotion() ? 0 : 1, spT: 1, lift: 0, dying: false, delay: d.delay || 0 };
+     mesh.userData.obj = o;
+     scene.add(group);
+     objs.push(o);
+@@ -153,10 +190,11 @@ export function build(win, ctx) {
+   function disposeObj(o) {
+     scene.remove(o.group);
+     o.mesh.material.dispose();
++    if (o.parts) o.mesh.geometry.dispose();
+     if (o.outline) o.outline.removeFromParent();
+   }
+   const serialize = () => objs.filter((o) => !o.dying).map((o) => ({
+-    id: o.id, shape: o.shape, color: o.color, mat: o.mat,
++    id: o.id, shape: o.shape, color: o.color, mat: o.mat, parts: o.parts, name: o.name,
+     p: o.group.position.toArray().map((v) => +v.toFixed(3)),
+     q: o.group.quaternion.toArray().map((v) => +v.toFixed(4)),
+     s: +o.group.scale.x.toFixed(3),
+@@ -167,7 +205,7 @@ export function build(win, ctx) {
+     objs = [];
+     sel = null;
+     for (const [i, d] of (list || []).entries()) {
+-      if (!geos[d.shape]) continue;
++      if (!geos[d.shape] && !d.parts) continue;
+       createObj({ ...d, delay: animate ? i * 0.06 : 0 }, animate);
+     }
+     nextId = objs.reduce((m, o) => Math.max(m, +String(o.id).slice(1) || 0), 0) + 1;
+@@ -217,7 +255,7 @@ export function build(win, ctx) {
+     sel = o;
+     if (o) {
+       const ol = new THREE.Mesh(o.mesh.geometry, outlineMat);
+-      ol.scale.setScalar(1.07);
++      ol.scale.setScalar(o.parts ? 1.03 : 1.07);
+       ol.raycast = () => {};
+       ol.renderOrder = -1;
+       o.mesh.add(ol);
+@@ -231,6 +269,18 @@ export function build(win, ctx) {
+   }
+ 
+   // ---------- adding ----------
++  /** Next to the models that already stand there. */
++  function freePlace() {
++    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
++    const taken = (p) => objs.some((o) => !o.dying && Math.hypot(o.group.position.x - p.x, o.group.position.z - p.z) < (o.parts ? 3.1 : 2.2));
++    for (let i = 0; i < MAX_OBJECTS * 4; i++) {
++      const p = target.clone().addScaledVector(right, (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.6);
++      if (!taken(p)) return p;
++    }
++    return target.clone();
++  }
++  /** The main colour of a model is the one of its first part; windows and wheels keep theirs. */
++  const recolor = (parts, c) => parts.map((p) => (p.color === parts[0].color ? { ...p, color: c } : p));
+   function freeSpot() {
+     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+     const up = new THREE.Vector3(0, 1, 0);
+@@ -303,7 +353,13 @@ export function build(win, ctx) {
+   function setColor(c) {
+     defColor = c;
+     store.set('studio.color', c);
+-    if (sel) {
++    if (sel?.parts) {
++      sel.parts = recolor(sel.parts, c);
++      sel.mesh.geometry.dispose();
++      sel.mesh.geometry = modelGeometry(sel.parts);
++      if (sel.outline) sel.outline.geometry = sel.mesh.geometry;
++      commit();
++    } else if (sel) {
+       sel.color = c;
+       sel.mesh.material.color.set(c);
+       if (sel.mesh.material.sheenColor) sel.mesh.material.sheenColor.set(c).lerp(new THREE.Color('#fff'), 0.4);
+@@ -318,7 +374,7 @@ export function build(win, ctx) {
+     if (sel) {
+       const old = sel.mesh.material;
+       sel.mat = m;
+-      sel.mesh.material = makeMaterial(m, sel.color);
++      sel.mesh.material = makeMaterial(m, sel.color, sel.parts);
+       old.dispose();
+       commit();
+     }
+@@ -540,6 +596,43 @@ export function build(win, ctx) {
+     },
+     add: (shape, color, count) => add(shape, color, count),
+     clear: () => clearAll(),
++    /** Jarvis builds a thing out of many parts. */
++    build(name, parts, color) {
++      if (objs.filter((o) => !o.dying).length >= MAX_OBJECTS) return false;
++      const p = freePlace();
++      const o = createObj({ shape: 'model', name, parts: color ? recolor(parts, color) : parts, color: '#ffffff', mat: 'glanz', p: p.toArray(), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.55, 0)).toArray(), s: 1 });
++      o.group.position.y = GROUND_Y - o.mesh.geometry.boundingBox.min.y;
++      select(o, false);
++      sfx.play('pop');
++      commit();
++      fadeHint();
++      return true;
++    },
++    list: () => objs.filter((o) => !o.dying).map((o) => ({ name: nameOf(o), color: o.parts?.[0].color || o.color, selected: o === sel })),
++    /** what: color, material, size, rotate, move, delete, copy, clear, undo, export. name: words that may name the object. */
++    change(what, words, value) {
++      if (what === 'undo') return undo(), 'Rückgängig gemacht.';
++      if (what === 'clear') return clearAll(), 'Das Studio ist leer.';
++      if (what === 'export') return exportScene(), 'Die 3D-Datei liegt in deinen Downloads. Blender öffnet sie über Datei, Importieren, glTF.';
++      const live = objs.filter((o) => !o.dying);
++      const o = live.findLast((x) => words.split(' ').includes(norm(nameOf(x)))) || (sel && !sel.dying ? sel : live.at(-1));
++      if (!o) return '';
++      select(o, false);
++      if (what === 'delete') return removeObj(o), 'Ist weg.';
++      if (what === 'copy') return duplicate(), 'Kopiert.';
++      if (what === 'color') return setColor(value), 'Umgefärbt.';
++      if (what === 'material') return MATS.some((m) => m.value === value) ? (setMat(value), 'Fertig.') : '';
++      const g = o.group;
++      if (what === 'size') g.scale.setScalar(clamp(g.scale.x * (+value || 1), 0.25, 4));
++      else if (what === 'rotate') g.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(+value || 45)));
++      else if (what === 'move') {
++        const step = { links: [camRight(), -1.2], rechts: [camRight(), 1.2], oben: [camUp(), 1], hoch: [camUp(), 1], unten: [camUp(), -1], runter: [camUp(), -1], vorne: [camBack(), 1.2], hinten: [camBack(), -1.2] }[value];
++        if (!step) return '';
++        g.position.addScaledVector(...step);
++      } else return '';
++      commit();
++      return 'Fertig.';
++    },
+     get count() {
+       return objs.filter((o) => !o.dying).length;
+     },
+@@ -547,6 +640,24 @@ export function build(win, ctx) {
+   win.api = api;
+   active = api;
+ 
++  const nameOf = (o) => o.name || SHAPES.find((s) => s.id === o.shape)?.name || o.shape;
++  async function exportScene() {
++    const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
++    const out = new THREE.Scene();
++    for (const o of objs.filter((x) => !x.dying)) {
++      const m = new THREE.Mesh(o.mesh.geometry, new THREE.MeshStandardMaterial({ color: o.color, vertexColors: !!o.parts, roughness: o.mesh.material.roughness, metalness: o.mesh.material.metalness, opacity: o.mesh.material.opacity, transparent: o.mesh.material.transparent }));
++      m.name = nameOf(o);
++      m.position.copy(o.group.position);
++      m.quaternion.copy(o.group.quaternion);
++      m.scale.copy(o.group.scale);
++      out.add(m);
++    }
++    const data = await new GLTFExporter().parseAsync(out, { binary: true });
++    const a = h('a', { href: URL.createObjectURL(new Blob([data], { type: 'model/gltf-binary' })), download: 'Jarvis-3D.glb' });
++    a.click();
++    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
++  }
++
+   // ---------- ornaments ----------
+   const shapeBtns = SHAPES.map((s) => {
+     const b = h('button.st-shape', { 'aria-label': s.name + ' hinzufügen', title: s.name, html: ic[s.icon] });
+@@ -580,7 +691,8 @@ export function build(win, ctx) {
+     ctx.openMenu?.(r.left + r.width / 2, r.bottom + 40);
+   }, 's');
+   const closeB = roundBtn('close', '3D Studio beenden', () => win.close(), 's');
+-  const top = h('div.st-top.glass', undoB, redoB, h('i.dr-sep'), dupB, delB, clrB, h('i.dr-sep'), menuB, closeB);
++  const expB = roundBtn('download', 'Als 3D-Datei speichern (Blender)', () => exportScene(), 's');
++  const top = h('div.st-top.glass', undoB, redoB, h('i.dr-sep'), dupB, delB, clrB, expB, h('i.dr-sep'), menuB, closeB);
+   const fingers = coarsePointer && !input.handActive;
+   const hint = h('div.dr-hint.st-hint.glass', {
+     html: fingers
+@@ -601,7 +713,7 @@ export function build(win, ctx) {
+     redoB.disabled = !future.length;
+     dupB.disabled = !sel;
+     delB.disabled = !sel;
+-    clrB.disabled = !live;
++    clrB.disabled = expB.disabled = !live;
+     empty.classList.toggle('on', !live);
+     root.classList.toggle('has-sel', !!sel);
+     ctx.input.invalidate();
+diff --git a/src/core/store.js b/src/core/store.js
+index 334c19c..25024dd 100644
+--- a/src/core/store.js
++++ b/src/core/store.js
+@@ -82,8 +82,8 @@ export const DEFAULTS = {
+   // customization
+   modsEnabled: true,
+   // onboarding
+-  tutorialDone: false,
+-  welcomed: false,
++  tutorialDone: true,
++  welcomed: true, // Jarvis explains himself
+   hintsDone: false,
+ };
+ 
+diff --git a/src/main.js b/src/main.js
+index e6f9b36..e590d91 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -134,6 +134,7 @@ scrim.addEventListener('pointerdown', (e) => {
+ 
+ // ---------------------------------------------------------------- assistant
+ assistant.init(ui);
++assistant.begin(ctx);
+ assistant.apps = apps.vocab();
+ assistant.run = runIntent;
+ assistant.on('open', (via) => {
+@@ -866,7 +867,7 @@ addEventListener('appinstalled', () => {
+   installPrompt = null;
+   toast('JARVIS ist installiert.', { icon: 'check' });
+ });
+-if ('serviceWorker' in navigator && import.meta.env.PROD && !inClaude() && /^https?:$/.test(location.protocol)) {
++if (false && 'serviceWorker' in navigator && import.meta.env.PROD && !inClaude() && /^https?:$/.test(location.protocol)) {
+   addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('[sw]', e)));
+ }
+ 
+@@ -915,13 +916,6 @@ async function boot() {
+     startCamera();
+     startListening();
+     showHint();
+-    // without one real click, audio and speech stay silent: ask for it
+-    setTimeout(() => {
+-      if (!unlocked && (settings.get('sounds') || settings.get('speak'))) {
+-        unlockPill.hidden = false;
+-        unlockPill.classList.remove('gone');
+-      }
+-    }, 2500);
+   };
+   if (!settings.get('welcomed')) {
+     // first start: the welcome screen asks, its click starts camera, microphone and sound
+diff --git a/src/ui/icons.js b/src/ui/icons.js
+index 938caf7..10b86eb 100644
+--- a/src/ui/icons.js
++++ b/src/ui/icons.js
+@@ -163,6 +163,12 @@ const glyphs = {
+     <path d="M32 18l5 14-5 14-5-14z" fill="#e9eefc"/><path d="M32 18l5 14h-10z" fill="#ff453a"/>
+     <circle cx="32" cy="32" r="2.4" fill="#1c1c1e"/>`;
+   },
++  map: () =>
++    `<path d="M10 18l14-6 16 6 14-6v34l-14 6-16-6-14 6z" fill="#2f8a4d"/><path d="M24 12v34M40 18v34" stroke="#bfe8c9" stroke-width="2"/>
++    <path d="M32 40s9-10 9-16a9 9 0 0 0-18 0c0 6 9 16 9 16z" fill="#ff453a"/><circle cx="32" cy="24" r="3.4" fill="#fff"/>`,
++  show: () =>
++    `<rect x="10" y="14" width="44" height="34" rx="6" fill="#17324a" stroke="#64d2ff" stroke-width="3"/><circle cx="23" cy="26" r="4" fill="#ffd60a"/>
++    <path d="M14 45l13-13 8 8 6-6 10 11z" fill="#64d2ff"/>`,
+   generic: (color = '#0a84ff', letter = '?') =>
+     `<circle cx="32" cy="32" r="19" fill="${color}" opacity=".9"/><text x="32" y="39.5" text-anchor="middle" font-size="22" font-weight="700" font-family="-apple-system,system-ui,sans-serif" fill="#fff">${letter}</text>`,
+ };

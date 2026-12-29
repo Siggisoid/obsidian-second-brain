@@ -34,6 +34,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #note #close { position: absolute; top: 14px; right: 14px; padding: 4px 11px; }
 #camera { position: fixed; top: 16px; left: 16px; width: 160px; border-radius: 12px; border: 1px solid var(--line);
   transform: scaleX(-1); }
+/* In the workshop he shrinks to a corner and only his words stay. */
+#world { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+.world #core, .world #stage { inset: auto 20px 20px auto; width: 168px; height: 168px; border-radius: 50%; }
+.world #stage { cursor: pointer; }
+.world #top { top: auto; bottom: 24px; left: 20px; right: auto; }
+.world #top > :not(#workshop), .world #number { display: none; }
+.world #bar { inset: auto 20px 200px auto; width: min(320px, 60vw); background: none; padding: 0; }
+.world #bar > * { pointer-events: none; }
+.world #talk { width: 100%; max-height: 40vh; overflow: hidden; text-align: right; text-shadow: 0 1px 6px #000, 0 0 18px #000; }
+.world #talk.old { opacity: 0; transition: opacity .6s; }
 #number { position: fixed; top: 24px; left: 24px; color: var(--gold); text-decoration: none; }
 #camera:not([hidden]) ~ #number { top: 152px; }
 #links { width: min(680px, 100% - 32px); max-height: calc(100dvh - 48px); overflow-y: auto; border-color: var(--line); }
@@ -75,6 +85,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 </style>
 </head>
 <body>
+<iframe id="world" title="Werkstatt" allow="camera; microphone; fullscreen; autoplay" hidden></iframe>
 <canvas id="core" aria-hidden="true"></canvas>
 <canvas id="stage" aria-hidden="true"></canvas>
 <div id="top">
@@ -83,6 +94,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
   <button id="ear" class="quiet" type="button" aria-pressed="false">Zuhören</button>
   <button id="overlay" class="quiet" type="button" aria-pressed="false" hidden>Overlay</button>
   <button id="hand" class="quiet" type="button" aria-pressed="false" hidden>Hand</button>
+  <button id="workshop" class="quiet" type="button" aria-pressed="false" hidden>Werkstatt</button>
   <button id="connect" class="quiet" type="button">Verbinden</button>
   <button id="tasks" class="quiet" type="button">Aufgaben</button>
   <button id="memory" class="quiet" type="button">Gedächtnis</button>
@@ -164,7 +176,13 @@ function setState(next) {
   if (!alwaysOn) stopEar();
   nextJob();
 }
-function show(you, answer) { $("#you").textContent = you; $("#answer").textContent = answer; $("#talk").scrollTop = 0; }
+let ageing;
+function show(you, answer) {
+  $("#you").textContent = you; $("#answer").textContent = answer; $("#talk").scrollTop = 0;
+  $("#talk").classList.remove("old"); // only fades in the workshop
+  clearTimeout(ageing);
+  ageing = setTimeout(() => $("#talk").classList.add("old"), 8000 + answer.length * 80);
+}
 
 async function api(path, options) {
   const res = await fetch(path, options).catch((err) => {
@@ -193,6 +211,51 @@ async function recall(text) {
   } catch { return text; }
 }
 
+// The workshop: 3D studio, drawing, maps and everything from INFINITI, in a page of its own
+// that world/build.py puts next to this one. Its menu and hands work there, the talk stays here.
+let dictating = false;
+const inWorld = () => document.body.classList.contains("world");
+fetch("/world/").then((r) => { $("#workshop").hidden = !r.ok; }).catch(() => {});
+window.jarvisHost = {
+  talk: (text) => (text ? ask(text) : tapCore()),
+  say: (text) => queue(() => { show("", text); speak(text); }),
+  dictate() { dictating = true; startEar(); },
+};
+function openWorld() {
+  if (inWorld()) return;
+  if (hands) stopHands();
+  orb.leave();
+  $("#note").hidden = true;
+  document.body.classList.add("world");
+  $("#world").hidden = false;
+  if (!$("#world").getAttribute("src")) $("#world").src = "/world/";
+  $("#workshop").textContent = "Zurück";
+  $("#workshop").setAttribute("aria-pressed", "true");
+}
+function closeWorld() {
+  document.body.classList.remove("world");
+  $("#world").hidden = true;
+  $("#world").removeAttribute("src"); // lets go of the camera
+  dictating = false;
+  $("#workshop").textContent = "Werkstatt";
+  $("#workshop").setAttribute("aria-pressed", "false");
+}
+$("#workshop").onclick = () => (inWorld() ? closeWorld() : openWorld());
+
+const WORKSHOP = "(?:werkstatt|3d[ -]?studio|3d[ -]?programm|studio)";
+const FOR_WORLD = /^(?:bitte |kannst du |könntest du )*(?:bau|erstell|erschaff|konstruier|zeichne|mal[e ]|zeig\p{L}* (?:mir )?.*(?:karte|route|weg|bild|foto)|wo (?:ist|liegt) \p{Lu}|route|fahr)/iu;
+/** Orders for the workshop, without the language model. Resolves the answer or "". */
+async function askWorld(text) {
+  if (new RegExp(`(?:schließ|verlass|beend|mach).*${WORKSHOP}.*|^zurück zu (?:dir|jarvis)`, "i").test(text) && !/ auf\b/.test(text) && inWorld()) { closeWorld(); return "Bin wieder hier."; }
+  if (new RegExp(`(?:öffne|öffnen|zeig|starte|geh in).*${WORKSHOP}`, "i").test(text) && !$("#workshop").hidden) { openWorld(); return "Hier ist meine Werkstatt. Was soll ich bauen?"; }
+  if (!inWorld()) {
+    if ($("#workshop").hidden || !FOR_WORLD.test(text)) return "";
+    openWorld();
+  }
+  for (let i = 0; i < 80 && !$("#world").contentWindow?.jarvisWorld?.jobs; i++) await new Promise((r) => setTimeout(r, 100));
+  return await $("#world").contentWindow?.jarvisWorld?.hear(text) || "";
+}
+
 async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the talk goes on after the answer
   hush();
   setState("think");
@@ -201,6 +264,9 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
   const mine = abort;
   try {
     if (shown === text) {
+      const done = await askWorld(text).catch(() => "");
+      if (mine !== abort) return;
+      if (done) { show(shown, done); return speak(done, spoken); }
       const { answer } = await api("/command", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: mine.signal,
       });
@@ -373,6 +439,9 @@ async function understand(sound, during, number) {
     if (during === "listen") { show("", err.message); if (state === "listen") setState("idle"); }
     return;
   }
+  const world = $("#world").contentWindow?.jarvisWorld;
+  if (dictating && world?.heard) return isNoise(text) || world.heard(text, true);
+  dictating = false;
   const command = calledFor(text);
   if (asking && asking.id !== decided && state !== "think") { // a yes or no counts at any time
     const answer = verdict(text);
@@ -668,13 +737,14 @@ $("#approve").oncancel = (e) => { e.preventDefault(); decide(false); };
 
 async function checkEvents() {
   try {
-    const { actions, reminders } = await (await fetch("/events")).json();
+    const { actions, reminders, world } = await (await fetch("/events")).json();
     for (const { text, due } of reminders) {
       const key = `${due} ${text}`; // handed out for a few seconds, so every device gets it
       if (reminded.has(key)) continue;
       reminded.add(key);
       queue(() => { show("Erinnerung", text); speak(text); });
     }
+    if (world && !document.hidden) openWorld(); // Jarvis wants to show something
     if (asking && asking.id !== decided && !actions.some((a) => a.id === asking.id)) {
       asking = null; // decided on another device
       $("#approve").close();

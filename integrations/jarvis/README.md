@@ -13,6 +13,8 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 - **Uses this computer.** It opens apps, web pages and files, controls volume, music and windows, reads the screen, clicks, types, presses shortcuts, runs commands, and reads and writes files. (Volume, windows, screen, clicks and typing: Windows only.) Most of it runs at once. Jarvis asks first, and "ja" or "nein" answers, for what could run code, destroy, buy or send something: shell commands, reading and writing files, typing into a terminal, buttons such as "Kaufen", "Senden" or "Löschen", and shortcuts such as Win+R.
 - **Everyday commands without delay.** Opening and closing programs, volume, music, web searches and the time are understood without the language model (`commands.py`), so they are instant and always do the same.
 - **A natural voice.** `voice.py` speaks with Supertonic on the processor of this computer. `JARVIS_VOICE=M1` to `M5` picks the voice. Without `uv` or before the download is done, the browser voice speaks.
+- **Builds, paints and shows.** The workshop is the [INFINITI](https://github.com/Siggisoid/infiniti) project with Jarvis as its assistant: 3D studio, drawing, notes, timer, photos, music and the hand menu. "Bau mir ein Haus", "Mach das Auto blau", "Mal ein Herz", "Zeig mir den Weg von Berlin nach Hamburg". Finished plans exist for 13 things; for everything else the language model designs the parts, and a small model does that roughly. Needs one more setup step (see below).
+- **Has a phone number and Telegram.** You call him, he calls you, or you write to him (see below).
 - **Stays in sight.** The button "Overlay" puts the core in a small window above all others.
 - **Reminds you.** "Erinnere mich in 20 Minuten an den Tee." Reminders survive a restart and are spoken while the window is open.
 - **Looks things up** on the web, and calculates.
@@ -60,6 +62,25 @@ The first start downloads the speech model. Setup can be run again at any time: 
 **Voice.** Answers use a German voice installed on your computer, never a cloud voice. If none is installed, the answer appears as text only. Add one in the system settings for speech.
 
 **Character.** Edit `~/.openjarvis/personas/jarvis/SOUL.md`.
+
+## Workshop
+
+Needs git and Node.js 22 or newer. Build it once, and again after an update of this repo:
+
+```bash
+uv run integrations/jarvis/world/build.py
+```
+
+It downloads [INFINITI](https://github.com/Siggisoid/infiniti) at a fixed commit, puts Jarvis in, and writes the page to `~/.openjarvis/world`. The button "Werkstatt" opens it, and so does any order that belongs there. "Schließ die Werkstatt" leads back. The download button in the 3D studio, or "export" through the language model, saves a `.glb` file that Blender imports. Jarvis does not steer Blender itself.
+
+## Phone number and Telegram
+
+The button "Verbinden" explains every step and shows the number once it works. The keys are stored in `~/.openjarvis/connect.json` on this computer.
+
+- **Phone (Windows).** Jarvis registers as an internet telephone at a FRITZ!Box or a SIP provider (`phone.py`, PJSUA2). He answers only your own number and wants a PIN on the keypad; after three wrong ones he stays silent for 15 minutes. He calls you when a reminder asks for it.
+- **Telegram.** Create a bot with @BotFather and paste its token. He answers only the one chat that paired itself with the code from the window, in text or as a voice message he understands.
+
+Text messages to the phone number itself and WhatsApp do not work: WhatsApp needs a business account at Meta and a public server.
 
 ## Hand control (Windows)
 
@@ -113,6 +134,7 @@ It asks for the token and stores it in `~/.openjarvis/jarvis-mcp.json`, readable
 - OpenJarvis' own `shell_exec`, `file_write` and `code_interpreter` stay off, because in its server they cannot ask you first. Setup keeps tools you had enabled before, so check `tools.enabled` if you had turned them on.
 - Vault notes are the exception: Jarvis may write and edit them without a click. Keep the vault in git or a backup.
 - Everything listens on 127.0.0.1 only, and requests from other websites are refused. Only Tailscale, if you set it up, lets your own devices in.
+- Telegram and your phone provider carry what you say there, and the answers. Caller numbers can be forged, therefore the PIN. Google Maps gets the places you ask for, Wikipedia the things you want to be shown.
 - Web searches leave your computer, with the words Jarvis searches for.
 
 ### Faster and better speech recognition with an NVIDIA card
@@ -136,6 +158,9 @@ language = "de"
 | `pc_server.py` | MCP tools that propose actions on this computer |
 | `commands.py`, `app_match.py` | Everyday commands and program names without the language model |
 | `voice.py` | The voice |
+| `phone.py` | The phone line |
+| `remote.py` | Accounts, Telegram, and what counts as yes or no |
+| `world/` | The workshop: `build.py` makes it, `world.patch` changes INFINITI, `jobs.js` is what Jarvis can do there, `models.js` and `motifs.js` are his plans |
 | `pc_actions.py` | Decides what is harmless and runs actions |
 | `pc_windows.py` | Windows, keys, clicks and media keys on Windows |
 | `pc_hand.py` | Moves the Windows mouse for the hand control |

@@ -19,12 +19,29 @@ import urllib.request
 from datetime import datetime, timedelta
 
 from mcp.server.fastmcp import FastMCP
+from typing_extensions import NotRequired, TypedDict
 
 FACE = "http://127.0.0.1:5173"
 SYSTEM = {"Darwin": "macOS"}.get(platform.system(), platform.system())
 NO_WINDOW = "Not possible: the Jarvis window (start.py) is not running."
 
 mcp = FastMCP("jarvis-pc")
+
+
+class Part(TypedDict):
+    """position: centre [x, y, z] in metres, y is up. size: full [width, height, depth].
+    rotation: degrees around [x, y, z]. shape: cube, sphere, cylinder, cone, pyramid or torus."""
+    shape: str
+    color: str
+    position: list[float]
+    size: list[float]
+    rotation: NotRequired[list[float]]
+
+
+class Stroke(TypedDict):
+    points: list[list[float]]
+    color: str
+    width: NotRequired[float]
 
 
 def call_face(path: str, data: dict) -> dict:
@@ -145,6 +162,57 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
     except OSError:
         return NO_WINDOW
     return f"Reminder saved for {due:%Y-%m-%d %H:%M}."
+
+
+def in_world(action: str, **args) -> str:
+    try:
+        return call_face("/world", {"action": action, "args": {k: v for k, v in args.items() if v}})["result"]
+    except (OSError, KeyError):
+        return NO_WINDOW
+
+
+@mcp.tool()
+def world_build(name: str, parts: list[Part] | None = None) -> str:
+    """Build a 3D object in Jarvis' workshop. There are finished plans for haus, auto, baum,
+    tannenbaum, roboter, rakete, schneemann, tisch, stuhl, katze, hund, flugzeug and burg: for
+    those give only the name. Everything else needs 6 to 25 parts that touch each other."""
+    return in_world("build", name=name, parts=[dict(p) for p in parts or []])
+
+
+@mcp.tool()
+def world_change(action: str, name: str = "", value: str = "") -> str:
+    """Change a 3D object in the workshop. action: "color" (value: a colour), "material" (value:
+    glanz, matt, metall, glas), "size" (value: a factor, 1.5 is larger), "rotate" (value: degrees),
+    "move" (value: links, rechts, oben, unten, vorne, hinten), "copy", "delete", "clear", "undo" or
+    "export" (a file for Blender). name: which object, empty for the selected one."""
+    return in_world("change", action=action, name=name, value=value)
+
+
+@mcp.tool()
+def world_draw(motif: str = "", strokes: list[Stroke] | None = None) -> str:
+    """Draw a picture for the user. Finished motifs: herz, stern, smiley, sonne, blume, haus.
+    Everything else needs strokes: lines through points in a field of 100 x 100, y goes down."""
+    return in_world("draw", text=motif, strokes=[dict(s) for s in strokes or []])
+
+
+@mcp.tool()
+def world_map(place: str = "", start: str = "", destination: str = "", by: str = "auto") -> str:
+    """Show Google Maps to the user: a place, or the route from start to destination.
+    by: "auto", "bahn", "fuss" or "rad"."""
+    return in_world("map", place=place, to=destination, by=by, **{"from": start})
+
+
+@mcp.tool()
+def world_show(topic: str) -> str:
+    """Show the user a picture of something with a short explanation from Wikipedia."""
+    return in_world("show", topic=topic)
+
+
+@mcp.tool()
+def world_open(app: str = "") -> str:
+    """Open an app of the workshop: studio (3D), draw, map, show, music, notes, timer, photos,
+    gestures or settings. Without a name: tells what is open there and which objects exist."""
+    return in_world("open", app=app) if app else in_world("list")
 
 
 @mcp.tool()

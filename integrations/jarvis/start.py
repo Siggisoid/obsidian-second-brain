@@ -15,6 +15,7 @@ user's own phone and tablet, so the window reaches OpenJarvis through this serve
 - runs what pc_server.py proposes to do on this computer: harmless things such as
   opening an app at once, everything else only after a yes in the window;
 - keeps the reminders;
+- shows the workshop (/world/, built by world/build.py) and hands it Jarvis' jobs;
 - talks over Telegram and Jarvis' own phone number (remote.py, phone.py);
 - moves the mouse for the hand control (/hand), only for the window on this computer.
 Ctrl+C stops everything.
@@ -24,6 +25,7 @@ import http.server
 import io
 import json
 import os
+import queue
 import re
 import secrets
 import shutil
@@ -79,6 +81,9 @@ calls: list[str] = []  # what Jarvis wants to tell the user by phone
 phone_state = {"text": "Startet", "seen": 0.0}
 talks: dict[str, list] = {}  # the talk of each channel
 phone_process: list[subprocess.Popen] = []
+world_jobs: queue.Queue = queue.Queue()  # for the page of the workshop
+world_results: dict[str, queue.Queue] = {}
+world_wanted = 0.0  # when Jarvis last wanted to show something there
 asked: dict[str, str] = {}  # the action a channel was asked about
 
 
@@ -234,6 +239,23 @@ def phone_service() -> None:
         time.sleep(1)
 
 
+def in_world(action: str, args: dict) -> str:
+    """Let the page of the workshop do something. The window opens it when needed."""
+    if not (openjarvis_home() / "world" / "index.html").is_file():
+        return "Not possible: the workshop is not installed (integrations/jarvis/world/build.py)."
+    global world_wanted
+    key, result = secrets.token_urlsafe(8), queue.Queue()
+    world_results[key] = result
+    world_wanted = time.time()
+    world_jobs.put({"id": key, "action": action, "args": args})
+    try:
+        return result.get(timeout=20)
+    except queue.Empty:
+        return "Not possible: the Jarvis window is not open."
+    finally:
+        del world_results[key]
+
+
 class Face(http.server.SimpleHTTPRequestHandler):
     # The Windows registry can map .js to text/plain, which blocks modules.
     extensions_map = {
@@ -256,7 +278,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
             due = due_reminders()
             with lock:
                 actions = [{"id": key, **describe(**action)} for key, action in waiting.items()]
-            return self.send_json({"actions": actions, "reminders": due})
+            return self.send_json({"actions": actions, "reminders": due, "world": time.time() - world_wanted < 5})
         if url.path == "/tasks":
             reminders = sorted(change_reminders(lambda items: items), key=lambda i: i["due"])
             return self.send_json({"tasks": open_tasks(), "reminders": reminders})
@@ -270,6 +292,17 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 state["phone"]["state"] = phone_state["text"] if alive else "Startet"
             window = next((o for o in ORIGINS if o.startswith("https")), None)
             return self.send_json({**state, "window": window})
+        if url.path == "/world/next":
+            job = None
+            while not world_jobs.empty() and (job is None or job["id"] not in world_results):  # skips what timed out
+                job = world_jobs.get()
+            if job and job["id"] not in world_results:
+                job = None
+            return self.send_json({"job": job})
+        if url.path == "/world":
+            self.send_response(301)
+            self.send_header("Location", "/world/")
+            return self.end_headers()
         if url.path == "/names":
             return self.send_json({"names": spoken_names()})
         query = dict(parse_qsl(url.query))
@@ -284,11 +317,19 @@ class Face(http.server.SimpleHTTPRequestHandler):
             self.directory, self.path = str(openjarvis_home() / "hands"), url.path[6:]
         return super().do_GET()
 
+    def do_HEAD(self):  # the workshop looks this way for its hand tracking
+        return super().do_HEAD() if self.is_private() else self.send_error(403)
+
+    def translate_path(self, path):
+        if path.startswith("/world/"):
+            self.directory, path = str(openjarvis_home() / "world"), path[6:]
+        return super().translate_path(path)
+
     def do_POST(self):
         # Browsers always name the sending site here. pc_server.py is no browser
         # and sends none; a decision must come from our own window.
         origin = self.headers.get("Origin")
-        from_window = self.path in {"/decide", "/command", "/say"} or self.path in CHAT_PATHS
+        from_window = self.path in {"/decide", "/command", "/say", "/world/done"} or self.path in CHAT_PATHS
         if self.path in {"/hand", "/connect"}:
             allowed = LOCAL_ORIGINS  # not from the phone: nobody there sees the screen, and no keys from there
         else:
@@ -317,6 +358,12 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if self.path == "/command":  # the user's own words, so nothing here asks again
                 return self.send_json({"answer": obey(str(data["text"]))})
+            if self.path == "/world":
+                return self.send_json({"result": in_world(str(data["action"]), dict(data["args"]))})
+            if self.path == "/world/done":
+                if waiting_for := world_results.get(data["id"]):
+                    waiting_for.put(str(data["result"])[:4000])
+                return self.send_json({"ok": True})
             if self.path == "/talk":
                 return self.send_json({"answer": converse(str(data["channel"]), str(data["text"]))})
             if self.path == "/call":
