@@ -3,7 +3,7 @@
 // one sentence; the page sends it to the speech recognition on this computer.
 
 const RATE = 16000, BLOCK = 800; // 50 ms
-const LEAD = 8, QUIET = 16, LONGEST = 500, SHORTEST = 4; // in blocks
+const LEAD = 8, QUIET = 11, LONGEST = 240, SHORTEST = 4; // in blocks
 const LOUD = 0.008; // loudness no quiet room reaches
 
 const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {

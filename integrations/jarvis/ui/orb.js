@@ -60,7 +60,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const tilt = [0, 0], lean = [0, 0];
   let mood = [...MOODS.idle], state = "idle";
-  let level = 0, levelTarget = 0, beat = 0, angle = 0, flow = 0, last = 0;
+  let level = 0, levelTarget = null, beat = 0, angle = 0, flow = 0, last = 0;
   let w = 0, h = 0, dpr = 1, base = 1;
   // View: which world point sits in the screen's focus, and how far we are in.
   const view = { x: CX, y: CY, z: 1 }, goal = { x: CX, y: CY, z: 1 };
@@ -152,17 +152,20 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
 
   function frame() {
     const now = performance.now(); // each window counts its own frame time
+    // Leave the graphics card to games: full speed only while something happens.
+    const resting = state === "idle" && mood[1] < 0.12 && level < 0.02 && Math.abs(view.z - goal.z) < 0.01;
+    if (now - last < (!resting ? 12 : canvas.ownerDocument.hasFocus() ? 30 : 95)) return run();
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     resize();
     const speed = calm.matches ? 0.15 : 1;
     const ease = 1 - Math.exp(-dt * 2.6);
     mood = mood.map((v, i) => v + (MOODS[state][i] - v) * ease);
-    // Browsers do not expose the loudness of their own voice, so speech is
-    // modelled as syllables inside phrases; word events add the beats.
+    // Browsers do not expose the loudness of their built-in voice, so without a
+    // level speech is modelled as syllables inside phrases; word events add the beats.
     const t = now / 1000;
     const spoken = (0.45 + 0.55 * Math.abs(Math.sin(t * 7.3))) * (0.55 + 0.45 * Math.sin(t * 1.9) * Math.sin(t * 0.83 + 1));
-    level += ((state === "speak" ? spoken : levelTarget) * (calm.matches ? 0.25 : 1) - level) * (1 - Math.exp(-dt * 12));
+    level += ((levelTarget ?? (state === "speak" ? spoken : 0)) * (calm.matches ? 0.25 : 1) - level) * (1 - Math.exp(-dt * 12));
     beat *= Math.exp(-dt * 5);
     angle += dt * (mood[0] + level * 0.5) * speed;
     flow += dt * (0.7 + mood[0] + level * 4) * speed;

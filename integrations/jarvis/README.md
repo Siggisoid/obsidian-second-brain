@@ -10,7 +10,9 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 - **Remembers.** "Merk dir ..." writes an AI-first note to the vault. Questions about you, your people and your projects are answered from it.
 - **Shows its memory.** Zoom into the core with the mouse wheel, two fingers or the "Gedächtnis" button. Every note is a light, every link a thread. Click a light to read the note.
 - **Listens for its name.** Say "Jarvis" and what you want, or just "Jarvis" and wait for the tone. After an answer you can go on talking without the name for eight seconds. "Danke" or "Stopp" ends the talk. The button "Zuhören" turns the open microphone off.
-- **Uses this computer.** It opens apps, web pages and files, controls volume, music and windows, reads the screen, clicks, types, presses shortcuts, runs commands, and reads and writes files. (Volume, windows, screen, clicks and typing: Windows only.) What is harmless runs at once: opening an app or the start page of a website, volume and music, showing or minimizing a window. Everything else is shown word for word and runs only after you click or say "Erlauben".
+- **Uses this computer.** It opens apps, web pages and files, controls volume, music and windows, reads the screen, clicks, types, presses shortcuts, runs commands, and reads and writes files. (Volume, windows, screen, clicks and typing: Windows only.) Most of it runs at once. Jarvis asks first, and "ja" or "nein" answers, for what could run code, destroy, buy or send something: shell commands, reading and writing files, typing into a terminal, buttons such as "Kaufen", "Senden" or "Löschen", and shortcuts such as Win+R.
+- **Everyday commands without delay.** Opening and closing programs, volume, music, web searches and the time are understood without the language model (`commands.py`), so they are instant and always do the same.
+- **A natural voice.** `voice.py` speaks with Supertonic on the processor of this computer. `JARVIS_VOICE=M1` to `M5` picks the voice. Without `uv` or before the download is done, the browser voice speaks.
 - **Stays in sight.** The button "Overlay" puts the core in a small window above all others.
 - **Reminds you.** "Erinnere mich in 20 Minuten an den Tee." Reminders survive a restart and are spoken while the window is open.
 - **Looks things up** on the web, and calculates.
@@ -106,12 +108,24 @@ It asks for the token and stores it in `~/.openjarvis/jarvis-mcp.json`, readable
 
 ## Safety
 
-- Web pages and notes can contain text that tries to give Jarvis orders. That is why every action that could change, reveal or send something waits for your "Erlauben". A plain "ja" is enough for clicks and typing, but not for commands and file changes. Read what the window shows before you allow it.
+- Web pages and notes can contain text that tries to give Jarvis orders. The list of what asks first (`is_harmless` in `pc_actions.py`) limits the damage, but he can click, type and open web pages on his own. Do not leave him alone with banking or shops, and keep his clicks and the hand control out of online games: anti-cheat software may object to simulated input.
 - While "Zuhören" is on, every sentence near the microphone is turned into text on this computer. Without the name it is dropped at once and nothing is stored. Edge shows that the microphone is in use.
 - OpenJarvis' own `shell_exec`, `file_write` and `code_interpreter` stay off, because in its server they cannot ask you first. Setup keeps tools you had enabled before, so check `tools.enabled` if you had turned them on.
 - Vault notes are the exception: Jarvis may write and edit them without a click. Keep the vault in git or a backup.
 - Everything listens on 127.0.0.1 only, and requests from other websites are refused. Only Tailscale, if you set it up, lets your own devices in.
 - Web searches leave your computer, with the words Jarvis searches for.
+
+### Faster and better speech recognition with an NVIDIA card
+
+The default model understands short commands badly. With an NVIDIA card use the large one; a sentence then takes about 0.2 seconds (measured on an RTX 5070 Ti). Install the library into OpenJarvis' environment with `uv pip install --python <OpenJarvis>/.venv/Scripts/python.exe nvidia-cublas-cu12` and add this to `~/.openjarvis/config.toml`:
+
+```toml
+[speech]
+model = "large-v3-turbo"
+device = "cuda"
+compute_type = "int8_float16"
+language = "de"
+```
 
 ## Files
 
@@ -120,6 +134,8 @@ It asks for the token and stores it in `~/.openjarvis/jarvis-mcp.json`, readable
 | `setup_jarvis.py` | Writes the OpenJarvis config, the MCP servers and the persona |
 | `start.py` | Starts OpenJarvis and serves the window, the memory, tasks, approvals and reminders |
 | `pc_server.py` | MCP tools that propose actions on this computer |
+| `commands.py`, `app_match.py` | Everyday commands and program names without the language model |
+| `voice.py` | The voice |
 | `pc_actions.py` | Decides what is harmless and runs actions |
 | `pc_windows.py` | Windows, keys, clicks and media keys on Windows |
 | `pc_hand.py` | Moves the Windows mouse for the hand control |

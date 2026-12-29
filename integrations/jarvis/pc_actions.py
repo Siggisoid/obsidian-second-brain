@@ -5,18 +5,22 @@
 """What Jarvis may do on this computer. start.py calls run_action: at once for what
 is_harmless allows, otherwise only after the user approved exactly this action."""
 
+import functools
 import json
 import os
 import platform
+import re
 import shutil
 import signal
 import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import pc_windows
+from app_match import JUNK, best_app
+
+from commands import SITES
 
 MAX_OUTPUT = 12_000
 RUN_TIMEOUT = 120
@@ -62,14 +66,7 @@ def pc_run(command: str) -> str:
     return f"exit code {process.returncode}\n{output}"
 
 
-def start_menu_app(name: str, apps: list[dict]) -> str | None:
-    """The launch target of the Start menu app called `name`, exact match first."""
-    wanted = name.casefold()
-    hits = [a for a in apps if wanted in a["Name"].casefold()]
-    hits.sort(key=lambda a: (a["Name"].casefold() != wanted, len(a["Name"])))
-    return f"shell:AppsFolder\\{hits[0]['AppID']}" if hits else None
-
-
+@functools.cache  # asking Windows takes a second
 def start_menu() -> list[dict]:
     listed = subprocess.run(
         ["powershell", "-NoProfile", "-Command",
@@ -79,10 +76,38 @@ def start_menu() -> list[dict]:
     return json.loads(listed.stdout or "[]")
 
 
+def name_target(name: str, answer: str) -> tuple[dict, str]:
+    """What a spoken name opens: an app from the Start menu, else a well-known website."""
+    if name.startswith("https://"):
+        return {"target": name}, answer
+    if os.name == "nt":
+        app = best_app(name, start_menu())
+        if not app:  # perhaps installed since
+            start_menu.cache_clear()
+            app = best_app(name, start_menu())
+        if app:
+            return {"target": app["Name"]}, f"Ich öffne {app['Name']}."
+    if name in SITES:
+        return {"target": SITES[name]}, f"Ich öffne {name.title()}."
+    raise ValueError(f"Ich finde kein Programm, das {name} heißt.")
+
+
+def spoken_names() -> str:
+    """Words the speech recognition should expect; OpenJarvis takes 200 letters."""
+    names = [a["Name"] for a in start_menu() if not JUNK.search(a["Name"])] if os.name == "nt" else []
+    system = re.compile(r"windows|microsoft|treiber|driver|tool|setup|config|\d", re.I)
+    names = [n for n in names if len(n) < 20 and len(n.split()) < 4 and not system.search(n)]
+    hint = "Jarvis, öffne, schließe, lauter, leiser, YouTube"
+    for name in names:
+        if len(hint) + len(name) + 2 <= 200:
+            hint += f", {name}"
+    return hint
+
+
 def open_on_windows(target: str, is_link: bool) -> None:
     # The Start menu first: it knows Store apps such as Spotify, and is_harmless trusts it.
-    if app := None if is_link else start_menu_app(target, start_menu()):
-        os.startfile(app)
+    if app := None if is_link else best_app(target, start_menu()):
+        os.startfile(f"shell:AppsFolder\\{app['AppID']}")
         return
     try:
         os.startfile(target)
@@ -188,6 +213,11 @@ def pc_keys(keys: str, window: dict) -> str:
     return f"Pressed {keys} in {window['title']}."
 
 
+MAX_FREE_URL = 200
+RISKY_WINDOW = re.compile(  # typing here runs programs
+    r"ConsoleWindowClass|CASCADIA|#32770|PowerShell|Eingabeaufforderung|Terminal|Visual Studio Code|Registrierungs", re.I)
+RISKY_LABEL = re.compile(
+    r"kauf|bezahl|bestell|send|löschen|entfern|überweis|abonnier|deinstall|format|buy|pay|order|delete|remove|erlauben", re.I)
 WINDOW_SIZES = {"minimize": 6, "maximize": 3}
 # These act on the window in front. It is fixed when Jarvis asks, so that what the
 # user approves is also where it happens.
@@ -208,21 +238,25 @@ ACTIONS = {
 }
 
 
-def is_harmless(tool: str, args: dict) -> bool:
-    """Runs without asking: it changes no data and tells nobody anything."""
-    if tool == "pc_media":
+def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
+    """Runs without asking. What stays is what could run code, destroy, buy or send,
+    because web pages and notes can talk the language model into things."""
+    if tool in {"pc_media", "pc_window", "pc_look"}:
         return True
-    if tool == "pc_window":
-        return args["action"] in {"show", *WINDOW_SIZES}
-    if tool != "pc_open":
+    if tool == "pc_open":
+        target = args["target"]
+        if target.startswith("https://"):
+            return len(target) <= MAX_FREE_URL  # a long address could carry a note out
+        return os.name == "nt" and not Path(target).exists() and best_app(target, start_menu()) is not None
+    if tool not in IN_WINDOW or RISKY_WINDOW.search(f"{window['class']} {window['title']}"):
         return False
-    url = urlsplit(args["target"])
-    if url.scheme == "https":  # a longer address could carry data out
-        return not (url.path.strip("/") or url.query or url.fragment or url.username or url.port)
-    # Only a plain app name: a path or a file could be anything.
-    if os.name != "nt" or not args["target"].replace(" ", "").isalnum() or Path(args["target"]).exists():
-        return False
-    return start_menu_app(args["target"], start_menu()) is not None
+    if tool == "pc_click":
+        return not RISKY_LABEL.search(args["name"])
+    if tool == "pc_keys":
+        keys = set(args["keys"].lower().replace(" ", "").split("+"))
+        return not (keys & {"win", "windows"} and not keys & {"d", "left", "right", "up", "down"}
+                    or keys & {"ctrl", "strg", "shift", "umschalt"} and keys & {"enter", "return", "delete", "del", "entf"})
+    return True
 
 
 def prepare(tool: str, args: dict) -> dict:

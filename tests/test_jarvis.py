@@ -22,6 +22,9 @@ import pc_hand  # noqa: E402
 import pc_windows  # noqa: E402
 import setup_jarvis  # noqa: E402
 import start  # noqa: E402
+from app_match import best_app  # noqa: E402
+
+from commands import understand  # noqa: E402
 
 OWN = "http://127.0.0.1:5173"
 
@@ -182,10 +185,16 @@ def test_hand_moves_the_mouse_only_from_the_own_window(face, monkeypatch):
     assert len(done) == 4
 
 
-def test_start_menu_prefers_the_exact_name():
-    apps = [{"Name": "Spotify Widget", "AppID": "w"}, {"Name": "Spotify", "AppID": "s"}]
-    assert pc_actions.start_menu_app("spotify", apps) == "shell:AppsFolder\\s"
-    assert pc_actions.start_menu_app("Nope", apps) is None
+def test_app_names_find_one_clear_match_or_none():
+    names = ["Spotify", "Discord", "Epic Games Launcher", "Steam", "Steam Support Center", "Rechner", "Editor",
+             "Registrierungs-Editor", "Uninstall Discord", "Google Chrome", "Microsoft Edge", "Fortnite"]
+    apps = [{"Name": n, "AppID": n} for n in names]
+    heard = {"spotify": "Spotify", "Spotifei": "Spotify", "diskord": "Discord", "epic games": "Epic Games Launcher",
+             "steam": "Steam", "editor": "Editor", "browser": "Google Chrome", "chrome": "Google Chrome",
+             "fort": None, "e": None, "photoshop": None, "minecraft": None}
+    for name, want in heard.items():
+        found = best_app(name, apps)
+        assert (found and found["Name"]) == want, name
 
 
 def test_approval_shows_hidden_characters():
@@ -210,20 +219,21 @@ def test_run_reports_output_and_stops_a_hanging_command(monkeypatch):
     assert time.time() - began < 10
 
 
-def test_only_harmless_actions_run_without_asking(monkeypatch):
-    monkeypatch.setattr(pc_actions, "start_menu", lambda: [{"Name": "Spotify", "AppID": "S!App"}])
-    monkeypatch.setattr(pc_actions.os, "name", "nt")
+def test_only_risky_actions_ask(monkeypatch):
+    chat = {"handle": 1, "title": "Discord", "class": "Chrome_WidgetWin_1"}
+    shell = {"handle": 2, "title": "Windows PowerShell", "class": "ConsoleWindowClass"}
 
-    def free(tool, **args):
-        return pc_actions.is_harmless(tool, args)
+    def free(tool, window=None, **args):
+        return pc_actions.is_harmless(tool, args, window)
 
-    assert free("pc_media", action="mute")
-    assert free("pc_window", action="minimize", name="x") and not free("pc_window", action="close", name="x")
-    assert free("pc_open", target="https://www.youtube.com/")
-    for address in ("https://a.example/?q=secret", "https://a.example/secret", "https://me@a.example",
-                    "http://a.example", "file:///c:/x.exe"):
-        assert not free("pc_open", target=address)
-    assert not free("pc_run", command="dir") and not free("pc_type", text="x") and not free("pc_look")
+    assert free("pc_media", action="mute") and free("pc_window", action="close", name="x") and free("pc_look", chat)
+    assert free("pc_open", target="https://www.youtube.com/results?search_query=x")
+    assert not free("pc_open", target="https://a.example/?q=" + "x" * 300) and not free("pc_open", target="http://a.example")
+    assert free("pc_type", chat, text="hi") and not free("pc_type", shell, text="hi")
+    assert free("pc_click", chat, name="Einstellungen") and not free("pc_click", chat, name="Jetzt kaufen")
+    assert free("pc_keys", chat, keys="ctrl+s") and free("pc_keys", chat, keys="win+d")
+    assert not free("pc_keys", chat, keys="win+r") and not free("pc_keys", chat, keys="ctrl+enter")
+    assert not free("pc_run", command="dir") and not free("pc_write_file", path="x", content="y")
 
 
 def test_app_names_run_at_once_but_files_ask(monkeypatch):
@@ -231,7 +241,7 @@ def test_app_names_run_at_once_but_files_ask(monkeypatch):
     monkeypatch.setattr(pc_actions, "start_menu", lambda: [{"Name": "Spotify", "AppID": "S!App"}])
     monkeypatch.setattr(pc_actions, "os", type("Windows", (), {"name": "nt"}))
     assert pc_actions.is_harmless("pc_open", {"target": "Spotify"})
-    for target in ("Unknown", "C:\\x.exe", "spotify.exe"):
+    for target in ("Unknown", "C:\\x.exe"):
         assert not pc_actions.is_harmless("pc_open", {"target": target})
 
 
@@ -244,7 +254,7 @@ def test_harmless_action_answers_at_once(face, monkeypatch):
 
 
 def test_typing_is_bound_to_the_window_it_was_approved_for(monkeypatch):
-    front = {"handle": 7, "title": "Editor"}
+    front = {"handle": 7, "title": "Editor", "class": "Notepad"}
     monkeypatch.setattr(pc_actions, "os", type("Windows", (), {"name": "nt"}))
     monkeypatch.setattr(pc_windows, "windows", lambda: [front, {"handle": 8, "title": "Mail"}])
     action = pc_actions.prepare("pc_type", {"text": "hi"})
@@ -278,12 +288,36 @@ def test_wake_word_goodbye_and_spoken_approval():
     same(calledFor("Jarvis, \u00f6ffne Spotify."), "\u00f6ffne Spotify.");
     same(calledFor("Wie sp\u00e4t ist es, Jarvis?"), "Wie sp\u00e4t ist es");
     same(calledFor("Hey Tscharvis!"), "");
-    for (const other of ["Der Service ist gut.", "Java ist toll.", "Gewiss.", "Das war es."]) same(calledFor(other), null);
+    for (const other of ["Der Service ist gut.", "Java ist toll.", "Gewiss.", "Ich habe Jarvis installiert.", "Ein scharfes Messer."]) same(calledFor(other), null);
     same(isGoodbye("Vielen Dank."), true); same(isGoodbye("Danke, Jarvis."), true);
     same(isGoodbye("Danke, und jetzt Musik"), false);
-    same(verdict("Ja.", true), null); same(verdict("Ja.", false), true); same(verdict("Erlauben!", true), true);
-    same(verdict("Nein, danke", true), false); same(verdict("Ja, und wie wird das Wetter", false), null);
+    same(verdict("Ja."), true); same(verdict("Ja, bitte erlauben!"), true);
+    same(verdict("Nein, danke"), false); same(verdict("Ja, und wie wird das Wetter"), null);
     """
     script = f"import {{ calledFor, isGoodbye, verdict }} from {json.dumps(module)};{cases}"
     done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_everyday_commands_need_no_language_model():
+    for text, tool, args in [
+        ("Kannst du bitte mal Discord öffnen?", "pc_open", {"target": "discord"}),
+        ("Schließ den Rechner.", "pc_window", {"action": "close", "name": "rechner"}),
+        ("Mach die Musik etwas leiser", "pc_media", {"action": "volume_down"}),
+        ("Lautstärke auf 30 Prozent", "pc_media", {"action": "volume 30"}),
+        ("Suche auf YouTube nach Katzen & Hunde", "pc_open",
+         {"target": "https://www.youtube.com/results?search_query=katzen+%26+hunde"}),
+    ]:
+        assert understand(text)[:2] == (tool, args)
+    for text in ("Mach das Licht an", "Öffne Chrome und geh auf YouTube", "Was ist ein Rechner?", "Öffne die Datei x"):
+        assert understand(text) is None
+
+
+def test_command_from_the_window_runs_or_says_why_not(face, monkeypatch):
+    done = []
+    monkeypatch.setattr(start, "run_action", lambda **action: done.append(action) or "Opened")
+    assert face("/command", {"text": "Geh auf YouTube"}, Origin=OWN)[1] == {"answer": "Ich öffne Youtube."}
+    assert done == [{"tool": "pc_open", "args": {"target": "https://www.youtube.com"}}]
+    assert "kein Programm" in face("/command", {"text": "Öffne Quatschsoft"}, Origin=OWN)[1]["answer"]
+    assert face("/command", {"text": "Wie geht es dir?"}, Origin=OWN)[1] == {"answer": None}
+    assert face("/command", {"text": "Geh auf YouTube"})[0] == 403 and len(done) == 1

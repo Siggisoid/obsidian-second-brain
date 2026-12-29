@@ -93,7 +93,8 @@ def pc_keys(keys: str) -> str:
 
 @mcp.tool(description=(
     f"Run one shell command on the user's {SYSTEM} computer: settings, system "
-    "information, processes, moving files, shutting down. To start an app use pc_open."
+    "information, processes, moving files. To start an app use pc_open."
+    + (" Shut down in one hour: shutdown /s /t 3600." if os.name == "nt" else "")
     + (' For system information use powershell -Command "...", wmic is gone.' if os.name == "nt" else "")
 ))
 def pc_run(command: str) -> str:
@@ -128,7 +129,8 @@ def pc_write_file(path: str, content: str) -> str:
 
 @mcp.tool()
 def jarvis_remind(text: str, in_minutes: float = 0, at: str = "") -> str:
-    """Remind the user later: Jarvis says `text` aloud. Give either in_minutes,
+    """Remind the user later: Jarvis only says `text` aloud, he does nothing else then.
+    To shut the computer down later use pc_run. Give either in_minutes,
     or `at` as local time like 2026-01-31T14:30."""
     try:
         due = datetime.fromisoformat(at) if at else datetime.now() + timedelta(minutes=in_minutes)

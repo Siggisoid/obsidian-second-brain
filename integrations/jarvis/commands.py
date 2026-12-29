@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
+"""Everyday spoken commands, understood without the language model: instant, and the
+same words always do the same thing. understand() returns None for everything else."""
+
+import re
+from datetime import datetime
+from urllib.parse import quote_plus
+
+SITES = {
+    "youtube": "https://www.youtube.com", "google": "https://www.google.com", "netflix": "https://www.netflix.com",
+    "twitch": "https://www.twitch.tv", "gmail": "https://mail.google.com", "chatgpt": "https://chatgpt.com",
+    "claude": "https://claude.ai", "amazon": "https://www.amazon.de", "wikipedia": "https://de.wikipedia.org",
+    "github": "https://github.com", "instagram": "https://www.instagram.com", "tiktok": "https://www.tiktok.com",
+    "whatsapp": "https://web.whatsapp.com", "prime video": "https://www.primevideo.com",
+    "disney plus": "https://www.disneyplus.com", "google maps": "https://www.google.com/maps",
+}
+SEARCH = {"youtube": "https://www.youtube.com/results?search_query=", "google": "https://www.google.com/search?q="}
+DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober",
+          "November", "Dezember"]
+
+POLITE = re.compile(
+    r"^(?:(?:hey|ok|okay|also|so|und|dann|jetzt|bitte|mal|kannst du|könntest du|würdest du|ich möchte dass du"
+    r"|ich will dass du) )+|(?: (?:bitte|mal|jetzt|für mich|danke))+$")
+THING = r"(?:mir )?(?:mal )?(?:bitte )?(?:mal )?(?:den |die |das |dem |mein |meine |meinen )?(?:app |programm |spiel )?(?P<x>.+?)"
+MEDIA = [
+    (r"(?:mach |stell )?(?:es |das |den ton |die musik |musik )?(?:ein bisschen |etwas |viel |noch )?lauter(?: machen| stellen)?", "volume_up", "Lauter."),
+    (r"(?:mach |stell )?(?:es |das |den ton |die musik |musik )?(?:ein bisschen |etwas |viel |noch )?leiser(?: machen| stellen)?", "volume_down", "Leiser."),
+    (r"(?:mach |schalt |schalte |stell )?(?:den |die )?(?:ton|sound) (?:aus|ab|stumm|an|ein)|stumm(?:schalten)?", "mute", "Umgeschaltet."),
+    (r"(?:nächstes|nächster|nächsten) (?:lied|song|titel|track)|(?:lied|song) überspringen|überspring(?:e)? (?:das|den) (?:lied|song)", "next", "Nächstes Lied."),
+    (r"(?:vorheriges|voriges|letztes) (?:lied|song|titel)", "previous", "Das vorige."),
+    (r"(?:mach |stopp |stoppe |pausier |pausiere |halt )?(?:die |das )?(?:musik|lied|video|wiedergabe)(?: (?:aus|an|weiter|pause|pausieren|stoppen|anhalten|abspielen))|(?:pausiere?|stoppe?|spiele?) (?:die |das )?(?:musik|lied|video|wiedergabe)(?: weiter| ab)?", "play_pause", "Okay."),
+]
+OPEN = [rf"(?:öffne|öffnen|starte|start|öffner) {THING}", rf"(?:mach|mache) {THING} (?:auf|an)",
+        rf"(?:geh|gehe) (?:auf|zu) {THING}", rf"{THING} (?:öffnen|starten|aufmachen|anmachen)"]
+CLOSE = [rf"(?:schließ|schließe|schliess|schliesse|beende) {THING}", rf"(?:mach|mache) {THING} zu",
+         rf"{THING} (?:schließen|beenden|zumachen)"]
+# What only the language model can sort out.
+VAGUE = re.compile(r"\b(?:und|oder|tab|tabs|ordner|datei|link|seite|notiz|licht|neue[nrs]?|alle|dich|selbst|fenster)\b")
+
+
+def understand(text: str) -> tuple[str, dict, str] | None:
+    """(tool, arguments, spoken answer); tool "say" only answers."""
+    said = re.sub(r"[^\w%+.& -]", " ", text.casefold().replace("ß", "ss").replace("schliess", "schließ"))
+    said = re.sub(r"\s+", " ", said).strip(" .")
+    before = None
+    while said != before:
+        before, said = said, POLITE.sub("", said).strip()
+
+    now = datetime.now()
+    if re.fullmatch(r"(?:wie spät (?:ist es|ist das|haben wir)|wie viel uhr (?:ist es|haben wir)|wieviel uhr ist es|uhrzeit)(?: gerade)?", said):
+        return "say", {}, f"Es ist {now.hour} Uhr {now.minute or ''}".strip() + "."
+    if re.fullmatch(r"(?:welche[rsn]? (?:tag|datum) (?:ist|haben wir)|der wievielte ist)(?: heute| es)*", said):
+        return "say", {}, f"Heute ist {DAYS[now.weekday()]}, der {now.day}. {MONTHS[now.month - 1]}."
+    if level := re.fullmatch(r"(?:mach |stell |stelle )?(?:die |den )?(?:lautstärke|ton|musik|volume)(?: auf)? (\d{1,3}) ?(?:%|prozent)?", said):
+        share = min(100, int(level[1]))
+        return "pc_media", {"action": f"volume {share}"}, f"Lautstärke {share} Prozent."
+    for pattern, action, answer in MEDIA:
+        if re.fullmatch(pattern, said):
+            return "pc_media", {"action": action}, answer
+    for pattern in (r"(?:such|suche) (?:auf |bei |in )(youtube|google) nach (.+)", r"(?:such|suche) nach (.+) (?:auf|bei) (youtube|google)",
+                    r"(?:spiel|spiele) (.+) (?:auf|bei) (youtube)", r"(google) (?:mal )?(?:nach )?(.+)"):
+        if hit := re.fullmatch(pattern, said):
+            site, words = hit.groups() if hit[1] in SEARCH else hit.groups()[::-1]
+            return "pc_open", {"target": SEARCH[site] + quote_plus(words)}, f"Ich suche {words}."
+    for patterns, kind in ((OPEN, "open"), (CLOSE, "close")):
+        for pattern in patterns:
+            hit = re.fullmatch(pattern, said)
+            if not hit:
+                continue
+            name = hit["x"]
+            if VAGUE.search(name) or len(name.split()) > 5:
+                return None
+            if kind == "close":
+                return "pc_window", {"action": "close", "name": name}, f"Ich schließe {name}."
+            return "pc_open", {"target": name}, f"Ich öffne {name}."
+    return None

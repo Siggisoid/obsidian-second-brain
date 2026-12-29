@@ -20,6 +20,7 @@ Ctrl+C stops everything.
 """
 
 import http.server
+import io
 import json
 import os
 import re
@@ -32,13 +33,24 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import wave
 import webbrowser
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 import pc_hand
-from pc_actions import describe, is_harmless, prepare, run_action, stop_tree
+from pc_actions import (
+    describe,
+    is_harmless,
+    name_target,
+    prepare,
+    run_action,
+    spoken_names,
+    stop_tree,
+)
 from setup_jarvis import HAND_FILES, REPO_ROOT, SERVER_NAME, SERVERS_FILE, openjarvis_home
+
+from commands import understand
 
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "obsidian-mcp-server"))
 
@@ -46,7 +58,7 @@ import link_graph  # noqa: E402
 import vault_ops  # noqa: E402
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
-API_PORT, UI_PORT = 8000, 5173
+API_PORT, UI_PORT, VOICE_PORT = 8000, 5173, 5174
 HOSTS = {"127.0.0.1", "localhost"}
 LOCAL_ORIGINS = {f"http://127.0.0.1:{UI_PORT}", f"http://localhost:{UI_PORT}"}
 ORIGINS = set(LOCAL_ORIGINS)
@@ -54,6 +66,9 @@ CHAT_PATHS = {"/v1/info", "/v1/chat/completions", "/v1/speech/transcribe"}
 # How long a due reminder is handed out, so that every open device shows it.
 REMINDER_SECONDS = 10
 OPEN_TASK = re.compile(r"^\s*[-*+] \[ \] +(\S.*)$", re.M)
+
+# Keep the model loaded, and small next to a game.
+OLLAMA_SPEED = {"OLLAMA_KEEP_ALIVE": "-1", "OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_NUM_PARALLEL": "1"}
 
 lock = threading.Lock()
 waiting: dict[str, dict] = {}  # proposed actions by id
@@ -105,6 +120,23 @@ def tailnet_name() -> str | None:
         return None
 
 
+def obey(text: str) -> str | None:
+    """Carry out an everyday command at once. None: a matter for the language model."""
+    command = understand(text)
+    if command is None:
+        return None
+    tool, args, answer = command
+    if tool == "say":
+        return answer
+    try:
+        if tool == "pc_open":
+            args, answer = name_target(args["target"], answer)
+        result = run_action(**prepare(tool, args))
+    except ValueError as exc:
+        return str(exc)
+    return f"Das hat nicht geklappt. {result[8:160]}" if result.startswith("Failed") else answer
+
+
 class Face(http.server.SimpleHTTPRequestHandler):
     # The Windows registry can map .js to text/plain, which blocks modules.
     extensions_map = {
@@ -134,6 +166,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
         if url.path == "/memory":
             graph = link_graph.build_graph(vault_ops.resolve_vault())
             return self.send_json({key: graph[key] for key in ("nodes", "edges")})
+        if url.path == "/names":
+            return self.send_json({"names": spoken_names()})
         query = dict(parse_qsl(url.query))
         if url.path == "/recall":
             return self.send_json({"notes": vault_ops.search(query.get("q", ""), limit=4)})
@@ -150,7 +184,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
         # Browsers always name the sending site here. pc_server.py is no browser
         # and sends none; a decision must come from our own window.
         origin = self.headers.get("Origin")
-        from_window = self.path == "/decide" or self.path in CHAT_PATHS
+        from_window = self.path in {"/decide", "/command", "/say"} or self.path in CHAT_PATHS
         if self.path == "/hand":
             allowed = LOCAL_ORIGINS  # not from the phone: nobody there sees the screen
         else:
@@ -161,6 +195,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             if self.path in CHAT_PATHS:
                 return self.pass_on(body)
+            if self.path == "/say":
+                return self.pass_on(body, VOICE_PORT)
             data = json.loads(body)
             if self.path == "/hand":
                 if not pc_hand.available():
@@ -169,11 +205,14 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if self.path == "/action":
                 action = prepare(data["tool"], data["args"])
-                if is_harmless(**{key: action[key] for key in ("tool", "args")}):
+                if is_harmless(**action):
                     return self.send_json({"result": run_action(**action)})
                 with lock:
-                    waiting[secrets.token_urlsafe(16)] = action
+                    if action not in waiting.values():  # small models like to ask twice
+                        waiting[secrets.token_urlsafe(16)] = action
                 return self.send_json({"ok": True})
+            if self.path == "/command":  # the user's own words, so nothing here asks again
+                return self.send_json({"answer": obey(str(data["text"]))})
             if self.path == "/remind":
                 item = {"text": str(data["text"]), "due": float(data["due"])}
                 change_reminders(lambda items: [*items, item])
@@ -194,10 +233,10 @@ class Face(http.server.SimpleHTTPRequestHandler):
         host = urlsplit(f"//{self.headers.get('Host', '')}").hostname
         return host in HOSTS and "Tailscale-Funnel-Request" not in self.headers
 
-    def pass_on(self, body: bytes | None):
-        """Hand a chat request to OpenJarvis and its answer back."""
+    def pass_on(self, body: bytes | None, port: int | None = None):
+        """Hand a request to OpenJarvis or the voice, and the answer back."""
         request = urllib.request.Request(
-            f"http://127.0.0.1:{API_PORT}{self.path}", body,
+            f"http://127.0.0.1:{port or API_PORT}{self.path}", body,
             {"Content-Type": self.headers.get("Content-Type", "application/json")},
         )
         direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -235,6 +274,54 @@ def configured_vault() -> str:
     return next(s["vault"] for s in servers if s.get("name") == SERVER_NAME)
 
 
+def start_voice() -> subprocess.Popen | None:
+    """Without it the window falls back to the voice of the browser."""
+    uv = shutil.which("uv")
+    if not uv:
+        return None
+    # The plain download works in more networks than the default one.
+    env = {**os.environ, "HF_HUB_DISABLE_XET": "1", "PYTHONUTF8": "1"}
+    script = Path(__file__).resolve().parent / "voice.py"
+    return subprocess.Popen(
+        [uv, "run", "--no-project", "--with", "supertonic==1.3.1", "python", str(script),
+         os.environ.get("JARVIS_VOICE", "M5")], env=env, stdin=subprocess.DEVNULL,
+    )
+
+
+def with_gpu_library(env: dict) -> dict:
+    """Lets the speech recognition find the NVIDIA library next to OpenJarvis (nvidia-cublas-cu12)."""
+    python = Path(shutil.which("jarvis") or "").resolve().parent.parent
+    folder = python / "Lib" / "site-packages" / "nvidia" / "cublas" / "bin"
+    return {**env, "PATH": f"{folder}{os.pathsep}{env['PATH']}"} if folder.is_dir() else env
+
+
+def warm_up() -> None:
+    """Load the speech and language models now, not during the first request."""
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    base = f"http://127.0.0.1:{API_PORT}"
+    model = None
+    for _ in range(300):
+        try:
+            with direct.open(f"{base}/v1/info", timeout=5) as res:
+                model = json.load(res)["model"]
+            break
+        except (OSError, ValueError, KeyError):
+            time.sleep(1)
+    quiet = io.BytesIO()
+    with wave.open(quiet, "wb") as file:
+        file.setnchannels(1)
+        file.setsampwidth(2)
+        file.setframerate(16000)
+        file.writeframes(bytes(32000))
+    form = b'--x\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\n\r\n' + quiet.getvalue() + b"\r\n--x--\r\n"
+    chat = json.dumps({"model": model, "messages": [{"role": "user", "content": "Hallo"}], "max_tokens": 5}).encode()
+    for path, body, kind in (("speech/transcribe", form, "multipart/form-data; boundary=x"), ("chat/completions", chat, "application/json")):
+        try:
+            direct.open(urllib.request.Request(f"{base}/v1/{path}", body, {"Content-Type": kind}), timeout=300).close()
+        except OSError:
+            pass  # the first real request shows what is wrong
+
+
 def start_ollama() -> None:
     """OpenJarvis gives up at once when no model server runs."""
     ollama = shutil.which("ollama")
@@ -247,7 +334,7 @@ def start_ollama() -> None:
     if running():
         return
     subprocess.Popen(
-        [ollama, "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        [ollama, "serve"], env={**OLLAMA_SPEED, **os.environ}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         start_new_session=True,
     )
@@ -294,7 +381,10 @@ def main() -> int:
         ctypes.windll.kernel32.SetConsoleTitleW("Jarvis")
     start_ollama()
     with ui:
-        server = subprocess.Popen([jarvis, "serve", "--host", "127.0.0.1", "--port", str(API_PORT)])
+        server = subprocess.Popen([jarvis, "serve", "--host", "127.0.0.1", "--port", str(API_PORT)],
+                                  env=with_gpu_library(dict(os.environ)))
+        voice = start_voice()
+        threading.Thread(target=warm_up, daemon=True).start()
         threading.Thread(target=ui.serve_forever, daemon=True).start()
         try:
             print(f"Jarvis: http://127.0.0.1:{UI_PORT}/ (Ctrl+C stops it)")
@@ -307,6 +397,11 @@ def main() -> int:
                 stop_tree(server)
             else:
                 server.terminate()
+            if voice:
+                if os.name == "nt":
+                    stop_tree(voice)
+                else:
+                    voice.terminate()
             server.wait()
             ui.shutdown()
 

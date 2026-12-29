@@ -64,14 +64,15 @@ def windows() -> list[dict]:
 
     @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
     def visit(handle, _):
-        title, hidden = ctypes.create_unicode_buffer(512), ctypes.c_int(0)
-        api.GetWindowTextW(handle, title, 512)
+        title, kind, hidden = ctypes.create_unicode_buffer(512), ctypes.create_unicode_buffer(256), ctypes.c_int(0)
+        api.GetWindowTextW(wintypes.HWND(handle), title, 512)
+        api.GetClassNameW(wintypes.HWND(handle), kind, 256)
         # Store apps in the background are "visible" but cloaked.
         ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(handle), 14, ctypes.byref(hidden), 4)
         tool = api.GetWindowLongW(wintypes.HWND(handle), -20) & 0x80
         if api.IsWindowVisible(wintypes.HWND(handle)) and title.value and not hidden.value and not tool:
-            if title.value not in OWN_TITLES:
-                found.append({"handle": handle, "title": title.value})
+            if title.value not in OWN_TITLES and not title.value.startswith("Jarvis -"):  # nor in a browser tab
+                found.append({"handle": handle, "title": title.value, "class": kind.value})
         return True
 
     api.EnumWindows(visit, 0)
@@ -142,7 +143,7 @@ def type_text(text: str) -> None:
     for i in range(0, len(raw), 2):
         unit = int.from_bytes(raw[i:i + 2], "little")
         if unit == 10:
-            press([KEYS["enter"]])
+            press([KEYS["shift"], KEYS["enter"]])  # a new line, but it sends no message
         else:
             send([(0, unit, UNICODE), (0, unit, UNICODE | KEY_UP)])
         time.sleep(0.004)  # some programs drop letters that come all at once

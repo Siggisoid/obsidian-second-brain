@@ -99,13 +99,13 @@ const $ = (s) => document.querySelector(s);
 const orb = createOrb($("#stage"), $("#core"), { onZoom: showMemoryTools, onNote: openNote, onTap: tapCore });
 const lang = document.documentElement.lang; // spoken language in both directions
 const history = [];
-let state = "idle", model = "", abort = null, memory = null, inMemory = false, readTimer = 0, speaking = null;
+let state = "idle", model = "", abort = null, memory = null, inMemory = false, readTimer = 0;
 
 const LABELS = { idle: "Sprechen", listen: "Fertig", think: "Abbrechen", speak: "Stopp" };
 function setState(next) {
   state = next;
   orb.setState(next);
-  orb.setLevel(0);
+  orb.setLevel(null);
   $("#mic").textContent = LABELS[next];
   if (next !== "listen") wokenBy = Infinity;
   clearTimeout(turnTimer);
@@ -149,8 +149,16 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
   abort = new AbortController();
   const mine = abort;
   try {
+    if (shown === text) {
+      const { answer } = await api("/command", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: mine.signal,
+      });
+      if (mine !== abort) return;
+      if (answer) { show(shown, answer); return speak(answer, spoken); }
+    }
     model ||= (await api("/v1/info", { signal: mine.signal })).model;
-    const content = shown === text ? await recall(text) : text;
+    // Notes only for questions: next to an order they make a small model do odd things.
+    const content = shown === text && /\?|^(?:wer|was|wann|wo|wie|welche|warum|wieso|erzähl|weißt|kennst|habe? ich)(?!\p{L})/iu.test(text) ? await recall(text) : text;
     const messages = [...history, { role: "user", content }];
     const data = await api("/v1/chat/completions", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -161,7 +169,10 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
     history.push({ role: "user", content: text }, { role: "assistant", content: answer });
     history.splice(0, history.length - HISTORY);
     show(shown, answer);
-    speak(answer, spoken);
+    await checkEvents();
+    if (mine !== abort || state !== "think") return;
+    // Small models say "done" too early. While something waits, only the question is spoken.
+    speak(asking && asking.id !== decided ? `${asking.title}? Ja oder nein?` : answer, spoken);
     loadMemory(); // the answer may have written a note
   } catch (err) {
     if (mine !== abort) return;
@@ -170,33 +181,86 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
   }
 }
 
-// Only voices that run on this computer: remote ones send every answer to a cloud.
-function speak(text, talk = false) {
+// His voice comes from voice.py sentence by sentence, the next one while one is playing.
+let speech = 0, sound = null, meter = 0;
+const speaker = new AudioContext(), loudness = speaker.createAnalyser();
+loudness.connect(speaker.destination);
+const samples = new Float32Array(loudness.fftSize);
+
+async function fetchVoice(text) {
+  const res = await fetch("/say", { method: "POST", body: text });
+  if (!res.ok) throw new Error();
+  return speaker.decodeAudioData(await res.arrayBuffer());
+}
+function play(buffer) {
+  return new Promise((done) => {
+    sound = speaker.createBufferSource();
+    sound.buffer = buffer;
+    sound.connect(loudness);
+    sound.onended = done;
+    sound.start();
+  });
+}
+async function speak(text, talk = false) {
   const done = () => (talk ? takeTurn() : setState("idle"));
-  const voices = speechSynthesis.getVoices().filter((v) => v.localService && v.lang.slice(0, 2) === lang.slice(0, 2));
-  const voice = voices.find((v) => /Stefan|Conrad|Daniel|Markus|Martin/.test(v.name)) || voices[0];
   setState("speak");
-  if (!voice) { // no voice installed: stay in motion for about as long as reading takes
+  const mine = ++speech;
+  const plain = text.replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2").replace(/https?:\/\/\S+/g, "").replace(/[*_`#]/g, "");
+  const parts = plain.match(/.+?(?:[.!?:](?=\s)|\n|$)/gs)?.map((p) => p.trim()).filter((p) => /[\p{L}\p{N}]/u.test(p)) || [];
+  const load = (i) => { const p = i < parts.length ? fetchVoice(parts[i]) : null; p?.catch(() => {}); return p; };
+  try {
+    if (speaker.state !== "running") throw new Error(); // no click yet
+    let next = load(0);
+    for (let i = 0; i < parts.length; i++) {
+      const buffer = await next;
+      if (mine !== speech) return;
+      next = load(i + 1);
+      clearInterval(meter);
+      meter = setInterval(() => {
+        loudness.getFloatTimeDomainData(samples);
+        orb.setLevel(Math.min(1, 4.5 * Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length)));
+      }, 33);
+      await play(buffer);
+      if (mine !== speech) return;
+    }
+    clearInterval(meter);
+    done();
+  } catch {
+    clearInterval(meter);
+    if (mine === speech) browserVoice(plain, () => { if (mine === speech) done(); });
+  }
+}
+
+// The fallback. Only voices that run on this computer: others send every answer to a cloud.
+function browserVoice(text, done) {
+  orb.setLevel(null);
+  const voice = speechSynthesis.getVoices().find((v) => v.localService && v.lang.slice(0, 2) === lang.slice(0, 2));
+  if (!voice) { // stay in motion for about as long as reading takes
     readTimer = setTimeout(done, Math.min(15000, 1500 + text.length * 55));
     return;
   }
-  const plain = text.replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2").replace(/[*_`#]/g, "");
-  const say = new SpeechSynthesisUtterance(plain);
+  const say = new SpeechSynthesisUtterance(text);
   say.voice = voice;
   say.lang = voice.lang;
   say.onboundary = () => orb.pulse();
-  say.onend = say.onerror = () => { if (state === "speak" && say === speaking) done(); };
-  speaking = say;
+  say.onend = say.onerror = done;
   speechSynthesis.speak(say);
 }
-// iPhone and iPad only speak after a first utterance from inside a tap.
-addEventListener("click", () => speechSynthesis.speak(new SpeechSynthesisUtterance("")), { once: true });
-function hush() { clearTimeout(readTimer); speechSynthesis.cancel(); }
+// iPhone and iPad only speak after a first sound from inside a tap.
+addEventListener("click", () => { speaker.resume(); speechSynthesis.speak(new SpeechSynthesisUtterance("")); }, { once: true });
+function hush() {
+  speech++;
+  clearTimeout(readTimer); clearInterval(meter);
+  sound?.stop(); sound = null;
+  speechSynthesis.cancel();
+}
 
 // Listening. The microphone stays open and is cut into sentences; the speech
 // recognition on this computer turns them into text. At rest everything without
 // his name is dropped at once.
 const FOLLOW_UP_MS = 8000, APPROVAL_MS = 25000;
+let hints = "Jarvis"; // names of the installed programs, so that they are understood
+fetch("/names").then((r) => r.json()).then(({ names }) => { hints = names; }).catch(() => {});
 let ear = null, alwaysOn = false, turnTimer = 0, hearing = false, heard = Promise.resolve(), backlog = 0;
 let phase = "idle"; // what Jarvis was doing when the sentence began
 let count = 0, wokenBy = Infinity; // sentences, and the one that was only his name
@@ -252,28 +316,28 @@ async function understand(sound, during, number) {
     const form = new FormData();
     form.append("file", sound, "a.wav");
     form.append("language", lang.slice(0, 2));
-    form.append("hotwords", "Jarvis");
+    form.append("hotwords", hints);
     text = (await api("/v1/speech/transcribe", { method: "POST", body: form })).text.trim();
   } catch (err) {
     if (during === "listen") { show("", err.message); if (state === "listen") setState("idle"); }
     return;
   }
   const command = calledFor(text);
+  if (asking && asking.id !== decided && state !== "think") { // a yes or no counts at any time
+    const answer = verdict(text);
+    if (answer !== null) { hush(); setState("idle"); return decide(answer); }
+  }
   if (during === "listen") {
     if (state !== "listen") return; // tapped or typed meanwhile
     if (!text || isNoise(text)) return waitForTurn();
-    if (asking && asking.id !== decided) {
-      const answer = verdict(text, ["pc_run", "pc_write_file"].includes(asking.tool));
-      if (answer !== null) { setState("idle"); return decide(answer); }
-    }
     if (isGoodbye(text)) { chime(660, 440); show("", "Bis gleich. Sag Jarvis, wenn du mich brauchst."); return setState("idle"); }
     if (command === "") return waitForTurn();
-    if (asking) { show(text, "Sag Erlauben oder Ablehnen."); return waitForTurn(); }
+    if (asking && asking.id !== decided) { show(text, "Sag ja oder nein."); return waitForTurn(); }
     return ask(command ?? text);
   }
   // At rest or while he talks: only his name counts, and not when he said it himself.
   if (command === null || state === "listen") return;
-  if (during === "speak" && calledFor($("#answer").textContent) !== null) return;
+  if (during === "speak" && !isGoodbye(command) && calledFor($("#answer").textContent) !== null) return;
   if (state === "think") {
     if (isGoodbye(command)) abort?.abort();
     return;
@@ -297,7 +361,7 @@ function waitForTurn() {
 /** The user's turn to speak; without an answer Jarvis goes back to rest. */
 async function takeTurn(woken = false) {
   if (!await startEar()) return setState("idle");
-  if (woken) { chime(660, 880); show("", asking ? "Erlauben oder ablehnen?" : "Ja?"); }
+  if (woken) { chime(660, 880); show("", asking ? "Ja oder nein?" : "Ja?"); }
   setState("listen");
   waitForTurn();
 }
@@ -320,7 +384,7 @@ async function setAlwaysOn(on) {
 }
 $("#ear").onclick = () => setAlwaysOn(!alwaysOn);
 // A browser that wants a click first gets it from the first one anywhere.
-addEventListener("pointerdown", () => ear?.audio.resume());
+addEventListener("pointerdown", () => { ear?.audio.resume(); speaker.resume(); });
 if ((localStorage.getItem("ear") ?? (["127.0.0.1", "localhost"].includes(location.hostname) ? "on" : "off")) === "on") setAlwaysOn(true);
 
 // The overlay: a small window with the core that stays above all other windows.
@@ -501,7 +565,7 @@ $("#yes").onclick = () => decide(true);
 $("#no").onclick = () => decide(false);
 $("#approve").oncancel = (e) => { e.preventDefault(); decide(false); };
 
-async function poll() {
+async function checkEvents() {
   try {
     const { actions, reminders } = await (await fetch("/events")).json();
     for (const { text, due } of reminders) {
@@ -522,6 +586,9 @@ async function poll() {
       $("#approve").showModal();
     }
   } catch { /* start.py is gone; the next question says so */ }
+}
+async function poll() {
+  await checkEvents();
   setTimeout(poll, 1000);
 }
 poll();
