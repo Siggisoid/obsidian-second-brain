@@ -77,7 +77,10 @@ def open_on_windows(target: str) -> None:
         )
         app = start_menu_app(target, json.loads(listed.stdout or "[]"))
         if not app:
-            raise
+            raise FileNotFoundError(
+                f"There is no app called {target}. For a website call pc_open again with its "
+                "full address, starting with https://."
+            ) from None
         os.startfile(app)
 
 

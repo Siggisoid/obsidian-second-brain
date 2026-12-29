@@ -29,6 +29,8 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
    irm https://open-jarvis.github.io/OpenJarvis/install.ps1 | iex
    ```
 
+   Run it in your own PowerShell window, not through the Claude desktop app: that app is sandboxed, and what it installs to `AppData` is invisible to every other program.
+
 2. macOS, Linux and WSL2 only: add speech recognition and the server. The Windows installer already includes both.
 
    ```bash
@@ -49,7 +51,7 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 
 The first start downloads the speech model. Setup can be run again at any time: it keeps your other MCP servers, enabled tools and an edited persona, and saves the first `config.toml` as `config.toml.before-obsidian`.
 
-**Model.** Jarvis has about 20 tools, and small models pick the wrong one more often. Use the largest model your computer runs well, for example `jarvis config set intelligence.default_model qwen3.5:9b` after `ollama pull qwen3.5:9b`.
+**Model.** Use `qwen3.5:4b`: `ollama pull qwen3.5:4b`, then `jarvis config set intelligence.default_model qwen3.5:4b`. In a test with 8 requests such as "Öffne Spotify" it called the right kind of tool every time, in about a second on an RTX 5070 Ti. `qwen3.5:9b` often only said it would (3 and 4 of 8), so bigger is not better here.
 
 **Voice.** Answers use a German voice installed on your computer, never a cloud voice. If none is installed, the answer appears as text only. Add one in the system settings for speech.
 

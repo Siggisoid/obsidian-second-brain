@@ -12,6 +12,7 @@ an approval may take longer; the result comes back as the next chat message.
 """
 
 import json
+import os
 import platform
 import urllib.request
 from datetime import datetime, timedelta
@@ -47,6 +48,7 @@ def propose(tool: str, **args: str) -> str:
 @mcp.tool(description=(
     f"Run one shell command on the user's {SYSTEM} computer: settings, volume, system "
     "information, processes, moving files. To start an app use pc_open."
+    + (' For system information use powershell -Command "...", wmic is gone.' if os.name == "nt" else "")
 ))
 def pc_run(command: str) -> str:
     return propose("pc_run", command=command)
