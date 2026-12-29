@@ -54,7 +54,9 @@ def pc_run(command: str) -> str:
 
 @mcp.tool()
 def pc_open(target: str) -> str:
-    """Open an app by name ("Spotify"), a file or folder by path, or a web address."""
+    """Open something on the user's computer. An app: its name as the user says it
+    ("Spotify", "Rechner", "Editor", "Einstellungen"). A website: the full address
+    ("https://www.youtube.com"). A file or folder: its path."""
     return propose("pc_open", target=target)
 
 
