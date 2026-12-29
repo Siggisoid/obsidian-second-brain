@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "jarvis"))
 
 import pc_actions  # noqa: E402
+import pc_hand  # noqa: E402
 import setup_jarvis  # noqa: E402
 import start  # noqa: E402
 
@@ -155,6 +156,27 @@ def test_tasks_lists_open_checkboxes_only(face, tmp_path, monkeypatch):
     monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
     (tmp_path / "Plan.md").write_text("- [ ] Call Lena\n- [x] Done\n  * [ ] Nested\n- [ ] \n", encoding="utf-8")
     assert [t["text"] for t in face("/tasks")[1]["tasks"]] == ["Call Lena", "Nested"]
+
+
+def test_hand_moves_the_mouse_only_from_the_own_window(face, monkeypatch):
+    done = []
+    monkeypatch.setattr(pc_hand, "available", lambda: True)
+    monkeypatch.setattr(pc_hand, "mouse", lambda flags, x=0, y=0, data=0: done.append((flags, x, y, data)))
+    monkeypatch.setattr(pc_hand, "HOLD_SECONDS", 0.3)
+    phone = "https://pc.tail1.ts.net"
+    monkeypatch.setattr(start, "ORIGINS", start.ORIGINS | {phone})
+    window = f"http://127.0.0.1:{start.UI_PORT}"
+    assert face("/hand", [["down"]])[0] == 403
+    assert face("/hand", [["down"]], Origin=phone)[0] == 403
+    assert done == []
+    assert face("/hand", [["jump"]], Origin=window)[0] == 400
+    assert face("/hand", [["move", 0.5, 7], ["scroll", -90], ["down"]], Origin=window)[0] == 200
+    absolute = pc_hand.MOVE | pc_hand.ABSOLUTE
+    assert done == [(absolute, 32768, 65535, 0), (pc_hand.WHEEL, 0, 0, -90), (pc_hand.LEFT_DOWN, 0, 0, 0)]
+    time.sleep(0.6)  # the window went silent: the button must not stay down
+    assert done[-1][0] == pc_hand.LEFT_UP
+    face("/hand", [["up"]], Origin=window)
+    assert len(done) == 4
 
 
 def test_start_menu_prefers_the_exact_name():

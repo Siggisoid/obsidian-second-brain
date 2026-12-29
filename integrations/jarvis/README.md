@@ -55,6 +55,20 @@ The first start downloads the speech model. Setup can be run again at any time: 
 
 **Character.** Edit `~/.openjarvis/personas/jarvis/SOUL.md`.
 
+## Hand control (Windows)
+
+Click "Hand" in the Jarvis window (Edge or Chrome) and allow the camera. Your hand then moves the real mouse, also in other programs, while you keep talking to Jarvis.
+
+| Hand | Does |
+|---|---|
+| Point with the index finger | Moves the mouse |
+| Thumb and index finger together | Click, hold to drag |
+| Thumb and middle finger together | Right click |
+| Fist, moved up or down | Scrolls. Over the core it zooms into the memory |
+| Thumbs up, held briefly | Jarvis listens, or stops talking |
+
+A relaxed open hand does nothing. The camera picture stays on your computer. Limits: main screen only, and Windows blocks it in programs that run as administrator. The gesture engine comes from [INFINITI](https://github.com/Siggisoid/infiniti).
+
 ## Phone and tablet
 
 Jarvis stays on your computer, and your own devices reach it through [Tailscale](https://tailscale.com), a private network between them. Your computer has to be on.
@@ -102,5 +116,6 @@ It asks for the token and stores it in `~/.openjarvis/jarvis-mcp.json`, readable
 | `start.py` | Starts OpenJarvis and serves the window, the memory, tasks, approvals and reminders |
 | `pc_server.py` | MCP tools that propose actions on this computer |
 | `pc_actions.py` | Runs an action after you approved it |
-| `ui/` | The window: `orb.js` draws the core and the memory, `index.html` is the rest |
+| `pc_hand.py` | Moves the Windows mouse for the hand control |
+| `ui/` | The window: `orb.js` draws the core and the memory, `gestures.js` and `hands.worker.js` read the hand, `index.html` is the rest |
 | `SOUL.md` | The persona that setup installs |

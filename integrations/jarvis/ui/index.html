@@ -31,6 +31,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #note h2:focus { outline: none; }
 #note .path { color: var(--dim); font-size: 14px; margin: 0 0 16px; overflow-wrap: anywhere; }
 #note #close { position: absolute; top: 14px; right: 14px; padding: 4px 11px; }
+#camera { position: fixed; top: 16px; left: 16px; width: 160px; border-radius: 12px; border: 1px solid var(--line);
+  transform: scaleX(-1); }
+#hand[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 dialog { width: min(560px, 100% - 32px); background: #141416; color: var(--text); border: 1px solid var(--gold);
   border-radius: 12px; padding: 24px; }
 dialog::backdrop { background: rgb(10 9 9 / .6); }
@@ -62,9 +65,11 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 <div id="top">
   <input id="find" list="titles" placeholder="Notiz suchen" aria-label="Notiz im Gedächtnis suchen" hidden>
   <datalist id="titles"></datalist>
+  <button id="hand" class="quiet" type="button" aria-pressed="false" hidden>Hand</button>
   <button id="tasks" class="quiet" type="button">Aufgaben</button>
   <button id="memory" class="quiet" type="button">Gedächtnis</button>
 </div>
+<video id="camera" muted playsinline hidden aria-label="Kamerabild der Handsteuerung"></video>
 <aside id="note" aria-labelledby="title" hidden>
   <button id="close" class="quiet" type="button" aria-label="Notiz schließen">&times;</button>
   <h2 id="title" tabindex="-1"></h2><p class="path"></p><div id="text"></div>
@@ -190,7 +195,9 @@ async function listen() {
   let lastLoud = 0;
   recorder = new MediaRecorder(stream);
   recorder.ondataavailable = (e) => chunks.push(e.data);
-  const timer = setInterval(() => {
+  // From a worker: a page behind another window only gets one timer tick a second.
+  const ticker = new Worker("data:text/javascript,setInterval(() => postMessage(0), 50)");
+  ticker.onmessage = () => {
     analyser.getFloatTimeDomainData(samples);
     const rms = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
     const now = performance.now();
@@ -198,9 +205,9 @@ async function listen() {
     if (rms > 0.015) lastLoud = now;
     const quiet = lastLoud ? now - lastLoud > SILENCE_MS : now - started > NO_SPEECH_MS;
     if ((quiet || now - started > MAX_RECORD_MS) && recorder?.state === "recording") recorder.stop();
-  }, 50);
+  };
   recorder.onstop = async () => {
-    clearInterval(timer);
+    ticker.terminate();
     stream.getTracks().forEach((t) => t.stop());
     audio.close();
     orb.setLevel(0);
@@ -229,6 +236,42 @@ function tapCore() {
   else { hush(); setState("idle"); }
 }
 $("#mic").onclick = tapCore;
+
+// Hand control moves the mouse of the computer that Jarvis runs on, so only there.
+let hands = null;
+const canUseHands = ["127.0.0.1", "localhost"].includes(location.hostname)
+  && navigator.userAgent.includes("Windows") && "MediaStreamTrackProcessor" in window;
+$("#hand").hidden = !canUseHands;
+function stopHands() {
+  hands?.stream.getTracks().forEach((t) => t.stop()); // ends the worker's frames; it lets go of the mouse
+  hands = null;
+  $("#camera").hidden = true;
+  $("#hand").setAttribute("aria-pressed", "false");
+}
+async function startHands() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: 30 } }); }
+  catch { return show("", "Kein Zugriff auf die Kamera. Erlaube sie im Browser und schließ sie an."); }
+  const worker = new Worker("hands.worker.js", { type: "module" });
+  const mine = hands = { stream };
+  $("#hand").setAttribute("aria-pressed", "true");
+  $("#camera").srcObject = stream;
+  $("#camera").hidden = false;
+  $("#camera").play();
+  show("", "Die Handerkennung lädt ...");
+  worker.onmessage = ({ data }) => {
+    if (mine !== hands) return;
+    if (data.ready) show("", "Zeigefinger bewegt die Maus. Daumen und Zeigefinger zusammen klickt, Daumen und Mittelfinger ist Rechtsklick. Faust scrollt. Daumen hoch, und ich höre zu.");
+    if (data.talk) tapCore();
+    if (data.error) { stopHands(); show("", data.error); }
+  };
+  worker.onerror = () => { if (mine === hands) { stopHands(); show("", "Die Handerkennung lässt sich nicht starten."); } };
+  const [track] = stream.getVideoTracks();
+  track.onended = () => { if (mine === hands) { stopHands(); show("", "Die Kamera wurde getrennt."); } };
+  const frames = new MediaStreamTrackProcessor({ track }).readable;
+  worker.postMessage({ frames, screen: { width: screen.width, height: screen.height } }, [frames]);
+}
+$("#hand").onclick = () => (hands ? stopHands() : startHands());
 
 async function loadMemory() {
   try {

@@ -14,7 +14,8 @@ user's own phone and tablet, so the window reaches OpenJarvis through this serve
   /tasks the open checkboxes and reminders;
 - holds what pc_server.py proposes to do on this computer until the user
   decides in the window, and runs it only on a yes;
-- keeps the reminders.
+- keeps the reminders;
+- moves the mouse for the hand control (/hand), only for the window on this computer.
 Ctrl+C stops everything.
 """
 
@@ -35,8 +36,9 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
+import pc_hand
 from pc_actions import describe, run_action, stop_tree
-from setup_jarvis import REPO_ROOT, SERVER_NAME, SERVERS_FILE, openjarvis_home
+from setup_jarvis import HAND_FILES, REPO_ROOT, SERVER_NAME, SERVERS_FILE, openjarvis_home
 
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "obsidian-mcp-server"))
 
@@ -46,7 +48,8 @@ import vault_ops  # noqa: E402
 UI_DIR = Path(__file__).resolve().parent / "ui"
 API_PORT, UI_PORT = 8000, 5173
 HOSTS = {"127.0.0.1", "localhost"}
-ORIGINS = {f"http://127.0.0.1:{UI_PORT}", f"http://localhost:{UI_PORT}"}
+LOCAL_ORIGINS = {f"http://127.0.0.1:{UI_PORT}", f"http://localhost:{UI_PORT}"}
+ORIGINS = set(LOCAL_ORIGINS)
 CHAT_PATHS = {"/v1/info", "/v1/chat/completions", "/v1/speech/transcribe"}
 # How long a due reminder is handed out, so that every open device shows it.
 REMINDER_SECONDS = 10
@@ -105,7 +108,8 @@ def tailnet_name() -> str | None:
 class Face(http.server.SimpleHTTPRequestHandler):
     # The Windows registry can map .js to text/plain, which blocks modules.
     extensions_map = {
-        **http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"
+        **http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript",
+        ".mjs": "text/javascript", ".wasm": "application/wasm",
     }
 
     def __init__(self, *args, **kwargs):
@@ -138,6 +142,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
             return self.send_json(vault_ops.read_note(
                 query.get("path", ""), offset=int(offset) if offset.isdecimal() else 0
             ))
+        if url.path.startswith("/hands/") and url.path[7:] in HAND_FILES:
+            self.directory, self.path = str(openjarvis_home() / "hands"), url.path[6:]
         return super().do_GET()
 
     def do_POST(self):
@@ -145,13 +151,22 @@ class Face(http.server.SimpleHTTPRequestHandler):
         # and sends none; a decision must come from our own window.
         origin = self.headers.get("Origin")
         from_window = self.path == "/decide" or self.path in CHAT_PATHS
-        if not self.is_private() or origin not in (ORIGINS if from_window else {None}):
+        if self.path == "/hand":
+            allowed = LOCAL_ORIGINS  # not from the phone: nobody there sees the screen
+        else:
+            allowed = ORIGINS if from_window else {None}
+        if not self.is_private() or origin not in allowed:
             return self.send_error(403)
         try:
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             if self.path in CHAT_PATHS:
                 return self.pass_on(body)
             data = json.loads(body)
+            if self.path == "/hand":
+                if not pc_hand.available():
+                    return self.send_error(501, "Hand control needs Windows")
+                pc_hand.steer(data)
+                return self.send_json({"ok": True})
             if self.path == "/action":
                 action = {"tool": data["tool"], "args": data["args"]}
                 describe(**action)  # refuse what the window could not show
@@ -219,6 +234,35 @@ def configured_vault() -> str:
     return next(s["vault"] for s in servers if s.get("name") == SERVER_NAME)
 
 
+def start_ollama() -> None:
+    """OpenJarvis gives up at once when no model server runs."""
+    ollama = shutil.which("ollama")
+    if not ollama:
+        return  # another engine is configured
+
+    def running() -> bool:
+        return subprocess.run([ollama, "list"], capture_output=True).returncode == 0
+
+    if running():
+        return
+    subprocess.Popen(
+        [ollama, "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        start_new_session=True,
+    )
+    for _ in range(30):
+        if running():
+            return
+        time.sleep(1)
+
+
+def open_window(url: str) -> None:
+    try:  # Edge is on every Windows, shows Jarvis as an app and can do the hand control
+        os.startfile("msedge", arguments=f"--app={url}")
+    except (AttributeError, OSError):
+        webbrowser.open(url)
+
+
 def main() -> int:
     jarvis = shutil.which("jarvis")
     if not jarvis:
@@ -236,12 +280,13 @@ def main() -> int:
         ORIGINS.add(f"https://{name}")
         print(f"Phone and tablet, once `tailscale serve --bg {UI_PORT}` has run: https://{name}/")
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # a plain kill cleans up too
+    start_ollama()
     with ui:
         server = subprocess.Popen([jarvis, "serve", "--host", "127.0.0.1", "--port", str(API_PORT)])
         threading.Thread(target=ui.serve_forever, daemon=True).start()
         try:
             print(f"Jarvis: http://127.0.0.1:{UI_PORT}/ (Ctrl+C stops it)")
-            webbrowser.open(f"http://127.0.0.1:{UI_PORT}/")
+            open_window(f"http://127.0.0.1:{UI_PORT}/")
             return server.wait()
         except KeyboardInterrupt:
             return 0

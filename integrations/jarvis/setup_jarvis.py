@@ -18,11 +18,15 @@ Safe to re-run: other MCP servers, enabled tools and an edited persona are kept.
 """
 
 import argparse
+import hashlib
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tarfile
+import urllib.request
 from getpass import getpass
 from pathlib import Path
 
@@ -57,6 +61,18 @@ PC_TOOLS = [
     "pc_run", "pc_open", "pc_list_files", "pc_read_file", "pc_write_file", "jarvis_remind",
 ]
 # The tools of Home Assistant's own MCP server.
+HAND_DOWNLOADS = [
+    ("https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-1.4.0.tgz",
+     "90c7f13f997d961821da79409f9bfa4c943641e5786d2142da26970a74adfae1"),
+    ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+     "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"),
+]
+HAND_FILES = {  # file name: its place in the package, None for the model
+    "vision_bundle.mjs": "package/vision_bundle.mjs",
+    "vision_wasm_internal.js": "package/wasm/vision_wasm_internal.js",
+    "vision_wasm_internal.wasm": "package/wasm/vision_wasm_internal.wasm",
+    "hand_landmarker.task": None,
+}
 HOME_TOOLS = [
     "GetLiveContext", "HassTurnOn", "HassTurnOff", "HassLightSet", "HassClimateSetTemperature",
     "HassSetPosition", "HassMediaPause", "HassMediaUnpause", "HassMediaNext", "HassSetVolume",
@@ -120,6 +136,24 @@ def openjarvis_home() -> Path:
     return Path.home() / ".openjarvis"
 
 
+def fetch_hand_files(folder: Path) -> None:
+    """MediaPipe and its hand model (Apache 2.0), too big for this repo."""
+    if all((folder / name).exists() for name in HAND_FILES):
+        return
+    downloads = []
+    for url, digest in HAND_DOWNLOADS:
+        print(f"Downloading {url}")
+        with urllib.request.urlopen(url, timeout=60) as res:
+            downloads.append(res.read())
+        if hashlib.sha256(downloads[-1]).hexdigest() != digest:
+            sys.exit(f"Unexpected content from {url}")
+    package, model = downloads
+    folder.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(package)) as tar:
+        for name, member in HAND_FILES.items():
+            (folder / name).write_bytes(tar.extractfile(member).read() if member else model)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--vault", help="vault path (default: the configured OBSIDIAN_VAULT_PATH)")
@@ -162,6 +196,7 @@ def main() -> int:
     servers_path.chmod(0o600)  # entries may hold access tokens
     servers_path.write_text(json.dumps(servers, indent=2), encoding="utf-8")
 
+    fetch_hand_files(home / "hands")
     settings = {
         "agent.default_agent": "orchestrator",
         "tools.enabled": ",".join(enabled),
