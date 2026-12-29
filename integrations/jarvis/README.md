@@ -71,7 +71,7 @@ Needs git and Node.js 22 or newer. Build it once, and again after an update of t
 uv run integrations/jarvis/world/build.py
 ```
 
-It downloads [INFINITI](https://github.com/Siggisoid/infiniti) at a fixed commit, puts Jarvis in, and writes the page to `~/.openjarvis/world`. The button "Werkstatt" opens it, and so does any order that belongs there. "Schließ die Werkstatt" leads back. The download button in the 3D studio, or "export" through the language model, saves a `.glb` file that Blender imports. Jarvis does not steer Blender itself.
+It downloads [INFINITI](https://github.com/Siggisoid/infiniti) at a fixed commit, puts Jarvis in, and writes the page to `~/.openjarvis/world`. It looks like a star map: his core in the middle, every app a constellation around it (`sky.js`, `jarvis.css`). The button "Werkstatt" opens it, and so does any order that belongs there. "Schließ die Werkstatt" leads back. The download button in the 3D studio, or "export" through the language model, saves a `.glb` file that Blender imports. Jarvis does not steer Blender itself.
 
 ## Phone number and Telegram
 

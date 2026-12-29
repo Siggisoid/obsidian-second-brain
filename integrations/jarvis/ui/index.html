@@ -10,6 +10,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23120d0a' stroke='%23c99a5b' stroke-width='2'/><circle cx='16' cy='16' r='6' fill='%23ffdf9a'/></svg>">
 <style>
+@font-face { font-family: "Cormorant Garamond"; font-weight: 500; src: url(/world/title.woff2); }
 :root { --bg: #141518; --text: #f3e6d2; --dim: #a8967e; --line: #4a3a2b; --gold: #ffd993; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -36,7 +37,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   transform: scaleX(-1); }
 /* In the workshop he shrinks to a corner and only his words stay. */
 #world { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
-.world #core, .world #stage { inset: auto 20px 20px auto; width: 168px; height: 168px; border-radius: 50%; }
+.world #core, .world #stage { inset: auto 20px 20px auto; width: 168px; height: 168px; border-radius: 50%;
+  mask: radial-gradient(closest-side, #000 87%, transparent 97%); }
 .world #stage { cursor: pointer; }
 .world #top { top: auto; bottom: 24px; left: 20px; right: auto; }
 .world #top > :not(#workshop), .world #number { display: none; }
@@ -44,6 +46,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .world #bar > * { pointer-events: none; }
 .world #ask button { display: none; }
 .world #talk { width: 100%; max-height: 40vh; overflow: hidden; text-align: right; text-shadow: 0 1px 6px #000, 0 0 18px #000; }
+/* On the star map he is the centre; sky.js draws the lines to him. */
+.world.home #core, .world.home #stage { inset: 44% auto auto 50%; width: 36vmin; height: 36vmin; margin: -18vmin 0 0 -18vmin; }
+.world.home #bar { inset: auto 0 22px 0; width: auto; }
+.world.home #talk { width: min(560px, 100% - 260px); max-height: 15vh; text-align: center; font: 500 26px/1.25 "Cormorant Garamond", Georgia, serif; }
+.world.home #ask { width: min(440px, 100% - 260px); padding: 10px 0 0; }
+@media (max-width: 700px) {
+  .world.home #bar { left: 112px; right: 12px; bottom: 16px; }
+  .world.home #talk, .world.home #ask { width: 100%; }
+  .world.home #talk { font-size: 21px; }
+}
 .world #talk.old { opacity: 0; transition: opacity .6s; }
 #number { position: fixed; top: 24px; left: 24px; color: var(--gold); text-decoration: none; }
 #camera:not([hidden]) ~ #number { top: 152px; }
@@ -221,6 +233,7 @@ window.jarvisHost = {
   talk: (text) => (text ? ask(text) : tapCore()),
   say: (text) => queue(() => { show("", text); speak(text); }),
   dictate() { dictating = true; startEar(); },
+  home: (on) => document.body.classList.toggle("home", on), // the workshop shows its star map
 };
 function openWorld() {
   if (inWorld()) return;
@@ -234,7 +247,7 @@ function openWorld() {
   $("#workshop").setAttribute("aria-pressed", "true");
 }
 function closeWorld() {
-  document.body.classList.remove("world");
+  document.body.classList.remove("world", "home");
   $("#world").hidden = true;
   $("#world").removeAttribute("src"); // lets go of the camera
   dictating = false;

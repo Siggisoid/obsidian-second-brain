@@ -29,7 +29,7 @@ from setup_jarvis import openjarvis_home  # noqa: E402
 COMMIT = "ac053d70226ae39516c248b49936305fb16ffa49"
 SOURCE = f"https://codeload.github.com/Siggisoid/infiniti/tar.gz/{COMMIT}"
 REPLACED = {"assistant.js": "assistant", "voice.js": "assistant", "tts.js": "assistant", "show.js": "apps", "jarvis.css": "styles",
-            "jobs.js": "jarvis", "models.js": "jarvis", "motifs.js": "jarvis"}
+            "jobs.js": "jarvis", "sky.js": "jarvis", "models.js": "jarvis", "motifs.js": "jarvis"}
 
 
 # These draw the interface; draw.js and studio.js hold the colours the user paints with.
@@ -82,6 +82,8 @@ def main():
         tint(source)
         run(source, "npm", "ci", "--no-audit", "--no-fund", "--ignore-scripts")
         run(source, "npx", "vite", "build")
+        font = source / "node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-500-normal.woff2"
+        shutil.copy(font, source / "dist" / "title.woff2")  # ui/index.html uses it too
         target = openjarvis_home() / "world"
         shutil.rmtree(target, ignore_errors=True)
         shutil.copytree(source / "dist", target)
