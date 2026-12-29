@@ -34,6 +34,9 @@ FRAME = RATE // 50 * 2  # 20 ms in bytes
 TRIES, BLOCKED_SECONDS = 3, 900
 BYE = re.compile(r"\b(?:tschüss?|auf wiederhören|bis dann|bis bald|leg auf|danke,? das war.?s|das war alles)\b", re.I)
 
+# What the speech recognition makes up from noise.
+NOISE = re.compile(r"^(?:untertitel|vielen dank für(?:s| das) zuschauen|copyright|swr \d)", re.I)
+
 web = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 pool = ThreadPoolExecutor(2)
 
@@ -54,7 +57,8 @@ def transcribe(sound: bytes) -> str:
         body = file.read()
     form = (b'--x\r\nContent-Disposition: form-data; name="language"\r\n\r\nde\r\n'
             b'--x\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\n\r\n' + body + b"\r\n--x--\r\n")
-    return json.loads(post(f"{SPEECH}/v1/speech/transcribe", form, "multipart/form-data; boundary=x"))["text"].strip()
+    text = json.loads(post(f"{SPEECH}/v1/speech/transcribe", form, "multipart/form-data; boundary=x"))["text"].strip()
+    return "" if NOISE.search(text) else text
 
 
 def same_number(a: str, b: str) -> bool:
@@ -86,7 +90,8 @@ class Call(pj.Call):
             self.alive = False
 
     def onCallMediaState(self, prm):
-        for i, media in enumerate(self.getInfo().media):
+        info = self.getInfo()  # a name of its own: info.media dies with it
+        for i, media in enumerate(info.media):
             if media.type == pj.PJMEDIA_TYPE_AUDIO and media.status == pj.PJSUA_CALL_MEDIA_ACTIVE:
                 self.line = self.getAudioMedia(i)
                 if not self.recorder:
@@ -253,6 +258,7 @@ class Phone:
                 45, lambda: self.call.line and self.call.getInfo().state == pj.PJSIP_INV_STATE_CONFIRMED)
             if not answered:
                 return
+            self.call.wait(0.5)  # the first words get lost otherwise
             if message is None and not self.call.check_pin():
                 self.blocked = time.monotonic() + BLOCKED_SECONDS
                 return

@@ -23,6 +23,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #you { color: var(--dim); font-size: 15px; margin: 0 0 6px; overflow-wrap: anywhere; }
 #answer { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
 #top { position: fixed; top: 16px; right: 16px; display: flex; gap: 8px; z-index: 1; }
+@media (max-width: 700px) { #top { left: 16px; flex-wrap: wrap; justify-content: flex-end; } #number { top: 128px; left: 16px; } }
 #top input { width: min(280px, 50vw); flex: none; }
 .quiet { background: #111215; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
 #note { position: fixed; top: 76px; right: 16px; bottom: 16px; width: min(420px, 100% - 32px); overflow-y: auto;
