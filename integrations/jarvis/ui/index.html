@@ -10,12 +10,12 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23120d0a' stroke='%23c99a5b' stroke-width='2'/><circle cx='16' cy='16' r='6' fill='%23ffdf9a'/></svg>">
 <style>
-:root { --bg: #191b1f; --text: #f3e6d2; --dim: #a8967e; --line: #4a3a2b; --gold: #ffd993; }
+:root { --bg: #141518; --text: #f3e6d2; --dim: #a8967e; --line: #4a3a2b; --gold: #ffd993; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 400 17px/1.5 system-ui, sans-serif; overflow: hidden; }
 button { font: inherit; color: inherit; cursor: pointer; }
-#stage { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#stage, #core { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
 #bar { position: fixed; inset: auto 0 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; pointer-events: none;
   background: linear-gradient(transparent, var(--bg) 45%); padding-top: 40px; }
 #bar > * { pointer-events: auto; }
@@ -33,7 +33,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #note #close { position: absolute; top: 14px; right: 14px; padding: 4px 11px; }
 #camera { position: fixed; top: 16px; left: 16px; width: 160px; border-radius: 12px; border: 1px solid var(--line);
   transform: scaleX(-1); }
-#hand[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+#top [aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 dialog { width: min(560px, 100% - 32px); background: #141416; color: var(--text); border: 1px solid var(--gold);
   border-radius: 12px; padding: 24px; }
 dialog::backdrop { background: rgb(10 9 9 / .6); }
@@ -61,10 +61,13 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 </style>
 </head>
 <body>
+<canvas id="core" aria-hidden="true"></canvas>
 <canvas id="stage" aria-hidden="true"></canvas>
 <div id="top">
   <input id="find" list="titles" placeholder="Notiz suchen" aria-label="Notiz im Gedächtnis suchen" hidden>
   <datalist id="titles"></datalist>
+  <button id="ear" class="quiet" type="button" aria-pressed="false">Zuhören</button>
+  <button id="overlay" class="quiet" type="button" aria-pressed="false" hidden>Overlay</button>
   <button id="hand" class="quiet" type="button" aria-pressed="false" hidden>Hand</button>
   <button id="tasks" class="quiet" type="button">Aufgaben</button>
   <button id="memory" class="quiet" type="button">Gedächtnis</button>
@@ -87,21 +90,28 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 </div>
 
 <script type="module">
+import { openEar } from "./ear.js";
 import { createOrb, layoutMemory } from "./orb.js";
+import { calledFor, isGoodbye, isNoise, verdict } from "./wake.js";
 
-const SILENCE_MS = 1300, MAX_RECORD_MS = 30000, NO_SPEECH_MS = 7000, HISTORY = 20;
+const HISTORY = 20;
 const $ = (s) => document.querySelector(s);
-const orb = createOrb($("#stage"), { onZoom: showMemoryTools, onNote: openNote, onTap: tapCore });
+const orb = createOrb($("#stage"), $("#core"), { onZoom: showMemoryTools, onNote: openNote, onTap: tapCore });
 const lang = document.documentElement.lang; // spoken language in both directions
 const history = [];
-let state = "idle", model = "", recorder = null, abort = null, memory = null, inMemory = false, readTimer = 0, speaking = null;
+let state = "idle", model = "", abort = null, memory = null, inMemory = false, readTimer = 0, speaking = null;
 
 const LABELS = { idle: "Sprechen", listen: "Fertig", think: "Abbrechen", speak: "Stopp" };
 function setState(next) {
   state = next;
   orb.setState(next);
+  orb.setLevel(0);
   $("#mic").textContent = LABELS[next];
-  if (next === "idle") nextJob();
+  if (next !== "listen") wokenBy = Infinity;
+  clearTimeout(turnTimer);
+  if (next !== "idle") return;
+  if (!alwaysOn) stopEar();
+  nextJob();
 }
 function show(you, answer) { $("#you").textContent = you; $("#answer").textContent = answer; $("#talk").scrollTop = 0; }
 
@@ -132,7 +142,7 @@ async function recall(text) {
   } catch { return text; }
 }
 
-async function ask(text, shown = text) {
+async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the talk goes on after the answer
   hush();
   setState("think");
   show(shown, "");
@@ -151,7 +161,7 @@ async function ask(text, shown = text) {
     history.push({ role: "user", content: text }, { role: "assistant", content: answer });
     history.splice(0, history.length - HISTORY);
     show(shown, answer);
-    speak(answer);
+    speak(answer, spoken);
     loadMemory(); // the answer may have written a note
   } catch (err) {
     if (mine !== abort) return;
@@ -161,12 +171,13 @@ async function ask(text, shown = text) {
 }
 
 // Only voices that run on this computer: remote ones send every answer to a cloud.
-function speak(text) {
-  const voice = speechSynthesis.getVoices()
-    .find((v) => v.localService && v.lang.slice(0, 2) === lang.slice(0, 2));
+function speak(text, talk = false) {
+  const done = () => (talk ? takeTurn() : setState("idle"));
+  const voices = speechSynthesis.getVoices().filter((v) => v.localService && v.lang.slice(0, 2) === lang.slice(0, 2));
+  const voice = voices.find((v) => /Stefan|Conrad|Daniel|Markus|Martin/.test(v.name)) || voices[0];
   setState("speak");
   if (!voice) { // no voice installed: stay in motion for about as long as reading takes
-    readTimer = setTimeout(() => setState("idle"), Math.min(15000, 1500 + text.length * 55));
+    readTimer = setTimeout(done, Math.min(15000, 1500 + text.length * 55));
     return;
   }
   const plain = text.replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2").replace(/[*_`#]/g, "");
@@ -174,7 +185,7 @@ function speak(text) {
   say.voice = voice;
   say.lang = voice.lang;
   say.onboundary = () => orb.pulse();
-  say.onend = say.onerror = () => { if (state === "speak" && say === speaking) setState("idle"); };
+  say.onend = say.onerror = () => { if (state === "speak" && say === speaking) done(); };
   speaking = say;
   speechSynthesis.speak(say);
 }
@@ -182,60 +193,154 @@ function speak(text) {
 addEventListener("click", () => speechSynthesis.speak(new SpeechSynthesisUtterance("")), { once: true });
 function hush() { clearTimeout(readTimer); speechSynthesis.cancel(); }
 
-async function listen() {
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch { return show("", "Kein Zugriff auf das Mikrofon. Erlaube es im Browser oder schreib unten."); }
-  const audio = new AudioContext();
-  audio.resume(); // iOS starts it suspended
-  const analyser = audio.createAnalyser();
-  audio.createMediaStreamSource(stream).connect(analyser);
-  const samples = new Float32Array(analyser.fftSize), chunks = [];
-  const started = performance.now();
-  let lastLoud = 0;
-  recorder = new MediaRecorder(stream);
-  recorder.ondataavailable = (e) => chunks.push(e.data);
-  // From a worker: a page behind another window only gets one timer tick a second.
-  const ticker = new Worker("data:text/javascript,setInterval(() => postMessage(0), 50)");
-  ticker.onmessage = () => {
-    analyser.getFloatTimeDomainData(samples);
-    const rms = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
-    const now = performance.now();
-    orb.setLevel(Math.min(1, rms * 9));
-    if (rms > 0.015) lastLoud = now;
-    const quiet = lastLoud ? now - lastLoud > SILENCE_MS : now - started > NO_SPEECH_MS;
-    if ((quiet || now - started > MAX_RECORD_MS) && recorder?.state === "recording") recorder.stop();
-  };
-  recorder.onstop = async () => {
-    ticker.terminate();
-    stream.getTracks().forEach((t) => t.stop());
-    audio.close();
-    orb.setLevel(0);
-    const type = recorder.mimeType;
-    recorder = null;
-    if (!lastLoud) { show("", "Ich habe nichts gehört."); return setState("idle"); }
-    setState("think");
-    try {
-      const form = new FormData();
-      form.append("file", new Blob(chunks, { type }), type.includes("mp4") ? "a.mp4" : type.includes("ogg") ? "a.ogg" : "a.webm");
-      form.append("language", lang.slice(0, 2));
-      const { text } = await api("/v1/speech/transcribe", { method: "POST", body: form });
-      if (!text.trim()) throw new Error("Ich habe nichts verstanden.");
-      await ask(text.trim());
-    } catch (err) { show("", err.message); setState("idle"); }
-  };
+// Listening. The microphone stays open and is cut into sentences; the speech
+// recognition on this computer turns them into text. At rest everything without
+// his name is dropped at once.
+const FOLLOW_UP_MS = 8000, APPROVAL_MS = 25000;
+let ear = null, alwaysOn = false, turnTimer = 0, hearing = false, heard = Promise.resolve(), backlog = 0;
+let phase = "idle"; // what Jarvis was doing when the sentence began
+let count = 0, wokenBy = Infinity; // sentences, and the one that was only his name
+
+function chime(...tones) {
+  if (ear?.audio.state !== "running") return;
+  tones.forEach((hz, i) => {
+    const at = ear.audio.currentTime + i * 0.09, tone = ear.audio.createOscillator(), gain = ear.audio.createGain();
+    tone.frequency.value = hz;
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.08, at + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0005, at + 0.28);
+    tone.connect(gain).connect(ear.audio.destination);
+    tone.start(at); tone.stop(at + 0.3);
+  });
+}
+
+async function startEar() {
+  if (ear) return true;
+  try {
+    ear = await openEar({
+      onLevel(level) { if (state === "listen") orb.setLevel(level); },
+      onStart() { hearing = true; phase = state; count++; },
+      onUtterance(sound) {
+        hearing = false;
+        if (state === "listen") waitForTurn();
+        if (!sound || backlog > 2) return;
+        backlog++;
+        const during = phase, number = count;
+        heard = heard.then(() => understand(sound, during, number)).finally(() => backlog--);
+      },
+      onLost() { stopEar(); show("", "Das Mikrofon wurde getrennt."); },
+    });
+  } catch (err) {
+    console.warn(err);
+    show("", "Kein Zugriff auf das Mikrofon. Erlaube es im Browser oder schreib unten.");
+    return false;
+  }
+  return true;
+}
+function stopEar() {
+  ear?.close();
+  ear = null; hearing = false;
+  $("#ear").setAttribute("aria-pressed", "false");
+  if (state === "listen") setState("idle");
+}
+
+async function understand(sound, during, number) {
+  // Said right after "Jarvis", while the recognition was still busy with that word.
+  if (number > wokenBy && state === "listen") during = "listen";
+  let text = "";
+  try {
+    const form = new FormData();
+    form.append("file", sound, "a.wav");
+    form.append("language", lang.slice(0, 2));
+    form.append("hotwords", "Jarvis");
+    text = (await api("/v1/speech/transcribe", { method: "POST", body: form })).text.trim();
+  } catch (err) {
+    if (during === "listen") { show("", err.message); if (state === "listen") setState("idle"); }
+    return;
+  }
+  const command = calledFor(text);
+  if (during === "listen") {
+    if (state !== "listen") return; // tapped or typed meanwhile
+    if (!text || isNoise(text)) return waitForTurn();
+    if (asking && asking.id !== decided) {
+      const answer = verdict(text, ["pc_run", "pc_write_file"].includes(asking.tool));
+      if (answer !== null) { setState("idle"); return decide(answer); }
+    }
+    if (isGoodbye(text)) { chime(660, 440); show("", "Bis gleich. Sag Jarvis, wenn du mich brauchst."); return setState("idle"); }
+    if (command === "") return waitForTurn();
+    if (asking) { show(text, "Sag Erlauben oder Ablehnen."); return waitForTurn(); }
+    return ask(command ?? text);
+  }
+  // At rest or while he talks: only his name counts, and not when he said it himself.
+  if (command === null || state === "listen") return;
+  if (during === "speak" && calledFor($("#answer").textContent) !== null) return;
+  if (state === "think") {
+    if (isGoodbye(command)) abort?.abort();
+    return;
+  }
+  hush();
+  if (!command || asking) { wokenBy = number; return takeTurn(true); }
+  if (isGoodbye(command)) return setState("idle");
+  chime(660, 880);
+  ask(command);
+}
+
+function waitForTurn() {
+  clearTimeout(turnTimer);
+  turnTimer = setTimeout(() => {
+    if (state !== "listen" || hearing) return; // onUtterance starts the wait again
+    if (backlog) return waitForTurn(); // still being understood
+    chime(660, 440);
+    setState("idle");
+  }, asking ? APPROVAL_MS : FOLLOW_UP_MS);
+}
+/** The user's turn to speak; without an answer Jarvis goes back to rest. */
+async function takeTurn(woken = false) {
+  if (!await startEar()) return setState("idle");
+  if (woken) { chime(660, 880); show("", asking ? "Erlauben oder ablehnen?" : "Ja?"); }
   setState("listen");
-  show("", "Ich höre zu.");
-  recorder.start();
+  waitForTurn();
 }
 
 function tapCore() {
-  if (state === "idle") listen();
-  else if (state === "listen") recorder?.stop();
+  if (state === "idle") takeTurn(true);
+  else if (state === "listen") setState("idle");
   else if (state === "think") abort?.abort();
   else { hush(); setState("idle"); }
 }
 $("#mic").onclick = tapCore;
+
+async function setAlwaysOn(on) {
+  alwaysOn = on;
+  localStorage.setItem("ear", on ? "on" : "off");
+  if (on) alwaysOn = await startEar();
+  else stopEar();
+  $("#ear").setAttribute("aria-pressed", String(alwaysOn));
+  if (alwaysOn && ear.audio.state === "running") show("", "Sag Jarvis und was du möchtest. Zoom in den Kern, um das Gedächtnis zu sehen.");
+}
+$("#ear").onclick = () => setAlwaysOn(!alwaysOn);
+// A browser that wants a click first gets it from the first one anywhere.
+addEventListener("pointerdown", () => ear?.audio.resume());
+if ((localStorage.getItem("ear") ?? (["127.0.0.1", "localhost"].includes(location.hostname) ? "on" : "off")) === "on") setAlwaysOn(true);
+
+// The overlay: a small window with the core that stays above all other windows.
+$("#overlay").hidden = !("documentPictureInPicture" in window);
+$("#overlay").onclick = async () => {
+  if (documentPictureInPicture.window) return documentPictureInPicture.window.close();
+  const small = await documentPictureInPicture.requestWindow({ width: 300, height: 300 });
+  small.document.title = "Jarvis";
+  small.document.head.append($("style").cloneNode(true));
+  const parts = [$("#core"), $("#stage")];
+  orb.leave();
+  small.document.body.append(...parts);
+  $("#overlay").setAttribute("aria-pressed", "true");
+  orb.run();
+  small.addEventListener("pagehide", () => {
+    document.body.prepend(...parts);
+    $("#overlay").setAttribute("aria-pressed", "false");
+    orb.run();
+  });
+};
 
 // Hand control moves the mouse of the computer that Jarvis runs on, so only there.
 let hands = null;
@@ -384,6 +489,7 @@ async function decide(ok) {
     done = await (await fetch("/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, ok }) })).json();
   } catch { done = { error: "start.py antwortet nicht." }; }
   asking = null;
+  if (state === "listen") setState("idle"); // the result goes first
   if (done.error) return show("", `Nicht ausgeführt: ${done.error}`);
   if (!ok) {
     history.push({ role: "user", content: `[${done.tool}: I declined this action. It did not run.]` });
@@ -423,9 +529,9 @@ poll();
 $("#ask").onsubmit = (e) => {
   e.preventDefault();
   const text = e.target.q.value.trim();
-  if (!text || state === "think" || state === "listen") return;
+  if (!text || state === "think") return;
   e.target.reset();
-  ask(text);
+  ask(text, text, false);
 };
 speechSynthesis.getVoices(); // Chrome loads the list on first use
 </script>

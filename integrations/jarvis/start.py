@@ -12,8 +12,8 @@ user's own phone and tablet, so the window reaches OpenJarvis through this serve
 - reads the vault (never writes) to show the memory: /memory is the link graph,
   /note?path=... one note, /recall?q=... the notes that fit a question,
   /tasks the open checkboxes and reminders;
-- holds what pc_server.py proposes to do on this computer until the user
-  decides in the window, and runs it only on a yes;
+- runs what pc_server.py proposes to do on this computer: harmless things such as
+  opening an app at once, everything else only after a yes in the window;
 - keeps the reminders;
 - moves the mouse for the hand control (/hand), only for the window on this computer.
 Ctrl+C stops everything.
@@ -37,7 +37,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 import pc_hand
-from pc_actions import describe, run_action, stop_tree
+from pc_actions import describe, is_harmless, prepare, run_action, stop_tree
 from setup_jarvis import HAND_FILES, REPO_ROOT, SERVER_NAME, SERVERS_FILE, openjarvis_home
 
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "obsidian-mcp-server"))
@@ -168,8 +168,9 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 pc_hand.steer(data)
                 return self.send_json({"ok": True})
             if self.path == "/action":
-                action = {"tool": data["tool"], "args": data["args"]}
-                describe(**action)  # refuse what the window could not show
+                action = prepare(data["tool"], data["args"])
+                if is_harmless(**{key: action[key] for key in ("tool", "args")}):
+                    return self.send_json({"result": run_action(**action)})
                 with lock:
                     waiting[secrets.token_urlsafe(16)] = action
                 return self.send_json({"ok": True})
@@ -257,8 +258,15 @@ def start_ollama() -> None:
 
 
 def open_window(url: str) -> None:
+    # A profile of its own, because these switches only count for a fresh browser: Jarvis
+    # may speak before the first click, and keeps moving and listening behind other windows.
+    switches = [
+        f"--app={url}", f'--user-data-dir="{openjarvis_home() / "window"}"', "--no-first-run",
+        "--autoplay-policy=no-user-gesture-required", "--disable-background-timer-throttling",
+        "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
+    ]
     try:  # Edge is on every Windows, shows Jarvis as an app and can do the hand control
-        os.startfile("msedge", arguments=f"--app={url}")
+        os.startfile("msedge", arguments=" ".join(switches))
     except (AttributeError, OSError):
         webbrowser.open(url)
 
@@ -280,6 +288,10 @@ def main() -> int:
         ORIGINS.add(f"https://{name}")
         print(f"Phone and tablet, once `tailscale serve --bg {UI_PORT}` has run: https://{name}/")
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # a plain kill cleans up too
+    if os.name == "nt":  # so that pc_windows.py knows this window as Jarvis' own
+        import ctypes
+
+        ctypes.windll.kernel32.SetConsoleTitleW("Jarvis")
     start_ollama()
     with ui:
         server = subprocess.Popen([jarvis, "serve", "--host", "127.0.0.1", "--port", str(API_PORT)])

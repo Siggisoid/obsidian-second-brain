@@ -1,6 +1,8 @@
 """integrations/jarvis: config merging, and the gate in front of this computer."""
 
 import json
+import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -17,6 +19,7 @@ sys.path.insert(0, str(REPO_ROOT / "integrations" / "jarvis"))
 
 import pc_actions  # noqa: E402
 import pc_hand  # noqa: E402
+import pc_windows  # noqa: E402
 import setup_jarvis  # noqa: E402
 import start  # noqa: E402
 
@@ -205,3 +208,82 @@ def test_run_reports_output_and_stops_a_hanging_command(monkeypatch):
     began = time.time()
     assert "Stopped" in pc_actions.run_action("pc_run", {"command": hang})
     assert time.time() - began < 10
+
+
+def test_only_harmless_actions_run_without_asking(monkeypatch):
+    monkeypatch.setattr(pc_actions, "start_menu", lambda: [{"Name": "Spotify", "AppID": "S!App"}])
+    monkeypatch.setattr(pc_actions.os, "name", "nt")
+
+    def free(tool, **args):
+        return pc_actions.is_harmless(tool, args)
+
+    assert free("pc_media", action="mute")
+    assert free("pc_window", action="minimize", name="x") and not free("pc_window", action="close", name="x")
+    assert free("pc_open", target="https://www.youtube.com/")
+    for address in ("https://a.example/?q=secret", "https://a.example/secret", "https://me@a.example",
+                    "http://a.example", "file:///c:/x.exe"):
+        assert not free("pc_open", target=address)
+    assert not free("pc_run", command="dir") and not free("pc_type", text="x") and not free("pc_look")
+
+
+def test_app_names_run_at_once_but_files_ask(monkeypatch):
+    # Without faking os.name: pathlib cannot build Windows paths here.
+    monkeypatch.setattr(pc_actions, "start_menu", lambda: [{"Name": "Spotify", "AppID": "S!App"}])
+    monkeypatch.setattr(pc_actions, "os", type("Windows", (), {"name": "nt"}))
+    assert pc_actions.is_harmless("pc_open", {"target": "Spotify"})
+    for target in ("Unknown", "C:\\x.exe", "spotify.exe"):
+        assert not pc_actions.is_harmless("pc_open", {"target": target})
+
+
+def test_harmless_action_answers_at_once(face, monkeypatch):
+    monkeypatch.setattr(start, "is_harmless", lambda tool, args: True)
+    monkeypatch.setattr(start, "run_action", lambda tool, args: f"did {tool}")
+    status, answer = face("/action", {"tool": "pc_open", "args": {"target": "https://a.example"}})
+    assert (status, answer) == (200, {"result": "did pc_open"})
+    assert face("/events")[1]["actions"] == []
+
+
+def test_typing_is_bound_to_the_window_it_was_approved_for(monkeypatch):
+    front = {"handle": 7, "title": "Editor"}
+    monkeypatch.setattr(pc_actions, "os", type("Windows", (), {"name": "nt"}))
+    monkeypatch.setattr(pc_windows, "windows", lambda: [front, {"handle": 8, "title": "Mail"}])
+    action = pc_actions.prepare("pc_type", {"text": "hi"})
+    assert action["window"] == front and "Editor" in pc_actions.describe(**action)["detail"]
+    done = []
+    monkeypatch.setattr(pc_windows, "focus", done.append)
+    monkeypatch.setattr(pc_windows, "type_text", done.append)
+    monkeypatch.setattr(pc_windows, "windows", lambda: [{"handle": 8, "title": "Mail"}])
+    assert "Editor" in pc_actions.run_action(**action) and done == [7, "hi"]
+
+
+def test_keys_media_and_labels():
+    assert pc_windows.key_codes("Ctrl + S") == [0x11, 0x53]
+    with pytest.raises(ValueError):
+        pc_windows.key_codes("ctrl+")
+    assert pc_windows.media_keys("volume 30") == [0xAE] * 50 + [0xAF] * 15
+    with pytest.raises(ValueError):
+        pc_windows.media_keys("explode")
+    items = [{"name": n, "type": t} for n, t in
+             [("Alles speichern unter", "Button"), ("Speichern", "Text"), ("Speichern", "Button")]]
+    assert pc_windows.pick("speichern", items) is items[2]
+    with pytest.raises(ValueError, match="Alles speichern"):
+        pc_windows.pick("Senden", items)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_wake_word_goodbye_and_spoken_approval():
+    module = (Path(start.__file__).parent / "ui" / "wake.js").as_uri()
+    cases = """
+    const same = (a, b) => { if (a !== b) throw new Error(`${a} is not ${b}`); };
+    same(calledFor("Jarvis, \u00f6ffne Spotify."), "\u00f6ffne Spotify.");
+    same(calledFor("Wie sp\u00e4t ist es, Jarvis?"), "Wie sp\u00e4t ist es");
+    same(calledFor("Hey Tscharvis!"), "");
+    for (const other of ["Der Service ist gut.", "Java ist toll.", "Gewiss.", "Das war es."]) same(calledFor(other), null);
+    same(isGoodbye("Vielen Dank."), true); same(isGoodbye("Danke, Jarvis."), true);
+    same(isGoodbye("Danke, und jetzt Musik"), false);
+    same(verdict("Ja.", true), null); same(verdict("Ja.", false), true); same(verdict("Erlauben!", true), true);
+    same(verdict("Nein, danke", true), false); same(verdict("Ja, und wie wird das Wetter", false), null);
+    """
+    script = f"import {{ calledFor, isGoodbye, verdict }} from {json.dumps(module)};{cases}"
+    done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

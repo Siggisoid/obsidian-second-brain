@@ -9,7 +9,9 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 - **Talks.** Click the core and speak, or type. Speech is recognized on your computer and answered aloud. The rings and particles move with your voice and with the answer.
 - **Remembers.** "Merk dir ..." writes an AI-first note to the vault. Questions about you, your people and your projects are answered from it.
 - **Shows its memory.** Zoom into the core with the mouse wheel, two fingers or the "Gedächtnis" button. Every note is a light, every link a thread. Click a light to read the note.
-- **Uses this computer.** It opens apps, files and web pages, runs commands, and reads and writes files. Each action is shown word for word and runs only after you click "Erlauben".
+- **Listens for its name.** Say "Jarvis" and what you want, or just "Jarvis" and wait for the tone. After an answer you can go on talking without the name for eight seconds. "Danke" or "Stopp" ends the talk. The button "Zuhören" turns the open microphone off.
+- **Uses this computer.** It opens apps, web pages and files, controls volume, music and windows, reads the screen, clicks, types, presses shortcuts, runs commands, and reads and writes files. (Volume, windows, screen, clicks and typing: Windows only.) What is harmless runs at once: opening an app or the start page of a website, volume and music, showing or minimizing a window. Everything else is shown word for word and runs only after you click or say "Erlauben".
+- **Stays in sight.** The button "Overlay" puts the core in a small window above all others.
 - **Reminds you.** "Erinnere mich in 20 Minuten an den Tee." Reminders survive a restart and are spoken while the window is open.
 - **Looks things up** on the web, and calculates.
 - **Controls your home**, if you run Home Assistant (see below).
@@ -104,7 +106,8 @@ It asks for the token and stores it in `~/.openjarvis/jarvis-mcp.json`, readable
 
 ## Safety
 
-- Web pages and notes can contain text that tries to give Jarvis orders. That is why every action on this computer waits for your click. Read what the window shows before you allow it.
+- Web pages and notes can contain text that tries to give Jarvis orders. That is why every action that could change, reveal or send something waits for your "Erlauben". A plain "ja" is enough for clicks and typing, but not for commands and file changes. Read what the window shows before you allow it.
+- While "Zuhören" is on, every sentence near the microphone is turned into text on this computer. Without the name it is dropped at once and nothing is stored. Edge shows that the microphone is in use.
 - OpenJarvis' own `shell_exec`, `file_write` and `code_interpreter` stay off, because in its server they cannot ask you first. Setup keeps tools you had enabled before, so check `tools.enabled` if you had turned them on.
 - Vault notes are the exception: Jarvis may write and edit them without a click. Keep the vault in git or a backup.
 - Everything listens on 127.0.0.1 only, and requests from other websites are refused. Only Tailscale, if you set it up, lets your own devices in.
@@ -117,7 +120,8 @@ It asks for the token and stores it in `~/.openjarvis/jarvis-mcp.json`, readable
 | `setup_jarvis.py` | Writes the OpenJarvis config, the MCP servers and the persona |
 | `start.py` | Starts OpenJarvis and serves the window, the memory, tasks, approvals and reminders |
 | `pc_server.py` | MCP tools that propose actions on this computer |
-| `pc_actions.py` | Runs an action after you approved it |
+| `pc_actions.py` | Decides what is harmless and runs actions |
+| `pc_windows.py` | Windows, keys, clicks and media keys on Windows |
 | `pc_hand.py` | Moves the Windows mouse for the hand control |
 | `ui/` | The window: `orb.js` draws the core and the memory, `gestures.js` and `hands.worker.js` read the hand, `index.html` is the rest |
 | `SOUL.md` | The persona that setup installs |

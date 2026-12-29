@@ -1,113 +1,17 @@
 // Author: Eugeniu Ghelbur and contributors, https://github.com/eugeniughelbur/obsidian-second-brain (MIT)
-// The face of Jarvis: a golden core of light rings and particles in a bronze bezel.
-// Drawn on a 1600-unit square; the bezel is painted once, the core every frame.
+// The face of Jarvis: moods, zoom and the memory. core.js draws the core on the
+// canvas behind; here the notes are drawn over it, on a 1600-unit square.
 
-const SIZE = 1600, CX = 800, CY = 800, TAU = Math.PI * 2;
+import { createCore } from "./core.js";
 
-// Nested rings that shrink from an outer circle towards an off-centre focus.
-const NESTS = [
-  { from: [822, 687, 246], to: [872, 637, 66], radii: [1, 0.8, 0.54, 0.31, 0], alpha: 1, phase: 0 },
-  { from: [757, 805, 108], to: [755, 802, 50], radii: [1, 0.42, 0], alpha: 0.9, phase: 2.1 },
-  { from: [668, 905, 168], to: [655, 933, 46], radii: [1, 0.78, 0.55, 0.32, 0.17, 0], alpha: 0.75, phase: 4.2 },
-];
-const MOODS = { //  spin, glow, swell
-  idle: [0.12, 0.8, 0],
-  listen: [0.2, 1, 0.03],
-  think: [0.9, 1.05, -0.02],
-  speak: [0.3, 1.15, 0.02],
+const SIZE = 1600, CX = 800, CY = 800, BEZEL = 590, TAU = Math.PI * 2;
+
+const MOODS = { //  spin, light, thinking
+  idle: [0.06, 0.1, 0],
+  listen: [0.18, 1, 0],
+  think: [0.5, 0.85, 1],
+  speak: [0.24, 1, 0],
 };
-
-function paintBezel(ctx) {
-  const disc = (r, fill) => { ctx.beginPath(); ctx.arc(CX, CY, r, 0, TAU); ctx.fillStyle = fill; ctx.fill(); };
-  const ring = (r, width, style, x = CX, y = CY, a = 0, b = TAU) => {
-    ctx.beginPath(); ctx.arc(x, y, r, a, b); ctx.lineWidth = width; ctx.strokeStyle = style; ctx.stroke();
-  };
-  const conic = (start, stops) => {
-    const g = ctx.createConicGradient(start, CX, CY);
-    stops.forEach(([at, color]) => g.addColorStop(at, color));
-    return g;
-  };
-
-  const halo = ctx.createRadialGradient(CX, CY, 560, CX, CY, 790);
-  halo.addColorStop(0, "rgba(196,145,58,.85)");
-  halo.addColorStop(0.3, "rgba(150,108,44,.42)");
-  halo.addColorStop(0.65, "rgba(100,74,36,.13)");
-  halo.addColorStop(1, "rgba(60,46,28,0)");
-  disc(790, halo);
-
-  disc(590, "#0e0b0a");
-  // Brushed bronze: light falls in from the upper right and lower left.
-  disc(586, conic(-1.75, [
-    [0, "#1a100b"], [0.06, "#3b2216"], [0.13, "#6e4526"], [0.2, "#4a2b18"], [0.28, "#120d0b"],
-    [0.4, "#1b110c"], [0.47, "#3d2416"], [0.53, "#160f0c"], [0.62, "#4a2c1b"], [0.7, "#2a1810"],
-    [0.8, "#100c0b"], [0.9, "#2c1a12"], [1, "#1a100b"],
-  ]));
-  const shade = ctx.createRadialGradient(CX, CY, 380, CX, CY, 590);
-  shade.addColorStop(0, "rgba(12,8,6,0)");
-  shade.addColorStop(0.72, "rgba(12,8,6,.12)");
-  shade.addColorStop(0.9, "rgba(10,8,8,.72)");
-  shade.addColorStop(1, "rgba(10,9,9,.9)");
-  disc(590, shade);
-  ring(589, 3, "rgba(120,98,92,.55)");
-
-  // The two polished crescents: the gap between a circle and one shifted inside it.
-  const crescent = (r, width, towards, fill) => {
-    const k = width / 2;
-    ctx.beginPath();
-    ctx.arc(CX, CY, r, 0, TAU);
-    ctx.arc(CX - Math.cos(towards) * k, CY - Math.sin(towards) * k, r - k, 0, TAU, true);
-    ctx.fillStyle = fill; ctx.fill();
-  };
-  crescent(531, 40, -2.45, conic(2.2, [
-    [0, "rgba(120,78,58,0)"], [0.05, "rgba(150,104,82,.7)"], [0.12, "#e9c9aa"], [0.2, "#f6dcbd"],
-    [0.27, "#a07a63"], [0.31, "#6d4c3c"], [0.37, "#b48d73"], [0.42, "#f8e2c4"], [0.5, "#f3d8b8"],
-    [0.56, "#9c7156"], [0.62, "rgba(90,58,42,0)"], [1, "rgba(90,58,42,0)"],
-  ]));
-  crescent(519, 36, 0.42, conic(-0.5, [
-    [0, "rgba(90,60,50,0)"], [0.06, "rgba(104,76,68,.8)"], [0.12, "#8d6c5e"], [0.17, "#f3d5b8"],
-    [0.21, "#e2bd9c"], [0.27, "rgba(150,110,86,0)"], [1, "rgba(90,60,50,0)"],
-  ]));
-
-  const wire = (alpha, start) => conic(start, [
-    [0, `rgba(255,214,150,${alpha})`], [0.2, `rgba(190,130,80,${alpha * 0.35})`],
-    [0.45, `rgba(255,206,140,${alpha * 0.9})`], [0.7, `rgba(150,98,62,${alpha * 0.3})`],
-    [1, `rgba(255,214,150,${alpha})`],
-  ]);
-  ring(574, 2, wire(0.45, 2.6));
-  ring(558, 1.5, wire(0.3, 0.4));
-  ring(486, 2.5, wire(0.9, 0.2));
-  ring(470, 1.5, wire(0.5, 1.7));
-  ring(446, 2, wire(0.6, 4), CX + 3, CY + 6);
-  ring(414, 2.5, wire(0.85, 3.4), CX, CY - 3);
-  [[540, 1.75, 2.15], [528, 0.9, 1.35], [462, 1.9, 2.5], [500, 2.55, 2.8], [452, 1.2, 1.8]].forEach(([r, a, b]) =>
-    ring(r, 2, "rgba(255,206,150,.6)", CX, CY, a, b));
-
-  // Soft beams crossing the metal.
-  ctx.save();
-  ctx.beginPath(); ctx.arc(CX, CY, 586, 0, TAU); ctx.clip();
-  ctx.globalCompositeOperation = "lighter";
-  ctx.filter = "blur(14px)";
-  [[-0.88, 0.05, 0.2], [-1.42, 0.035, 0.13], [-0.55, 0.06, 0.12], [2.2, 0.07, 0.1], [1.35, 0.05, 0.08], [0.72, 0.05, 0.08]]
-    .forEach(([angle, half, alpha]) => {
-      const g = ctx.createRadialGradient(CX, CY, 250, CX, CY, 590);
-      g.addColorStop(0, `rgba(255,176,88,${alpha})`);
-      g.addColorStop(1, "rgba(255,160,80,0.02)");
-      ctx.beginPath(); ctx.moveTo(CX, CY); ctx.arc(CX, CY, 590, angle - half, angle + half);
-      ctx.fillStyle = g; ctx.fill();
-    });
-  ctx.restore();
-}
-
-// Two particle shells, combed into strands along the latitudes of a sphere.
-const STRANDS = 64;
-const SHELLS = [{ x: 757, y: 800, r: 312 }, { x: 772, y: 786, r: 362 }];
-function makeParticles(count) {
-  return Array.from({ length: count }, (_, i) => {
-    const y = 1 - 2 * (((i % STRANDS) + 0.5 + (Math.random() - 0.5) * 0.35) / STRANDS);
-    const r = Math.sqrt(1 - y * y), a = Math.random() * TAU;
-    return { x: Math.cos(a) * r, y, z: Math.sin(a) * r, shell: SHELLS[Math.random() < 0.45 ? 0 : 1], seed: Math.random() };
-  });
-}
 
 const smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
@@ -150,11 +54,11 @@ export function layoutMemory(graph) {
   return { nodes: [...nodes].sort((a, b) => b.degree - a.degree), edges, folders, spacing: 7 * fit };
 }
 
-export function createOrb(canvas, { onZoom, onNote, onTap }) {
+export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   const ctx = canvas.getContext("2d");
-  const bezel = document.createElement("canvas");
+  const drawCore = createCore(behind);
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const particles = makeParticles(15000);
+  const tilt = [0, 0], lean = [0, 0];
   let mood = [...MOODS.idle], state = "idle";
   let level = 0, levelTarget = 0, beat = 0, angle = 0, flow = 0, last = 0;
   let w = 0, h = 0, dpr = 1, base = 1;
@@ -162,7 +66,9 @@ export function createOrb(canvas, { onZoom, onNote, onTap }) {
   const view = { x: CX, y: CY, z: 1 }, goal = { x: CX, y: CY, z: 1 };
   let memory = null, hover = null, open = null;
 
-  const focus = () => [w / 2, h * 0.41];
+  // The small overlay window shows nothing but the core.
+  const isSmall = () => w < 420 && h < 420;
+  const focus = () => [w / 2, h * (isSmall() ? 0.5 : 0.41)];
   const toWorld = (sx, sy, v = view) => {
     const [fx, fy] = focus();
     return [v.x + (sx - fx) / (base * v.z), v.y + (sy - fy) / (base * v.z)];
@@ -174,82 +80,8 @@ export function createOrb(canvas, { onZoom, onNote, onTap }) {
     if (canvas.clientWidth === w && canvas.clientHeight === h && nextDpr === dpr) return;
     w = canvas.clientWidth; h = canvas.clientHeight; dpr = nextDpr;
     canvas.width = w * dpr; canvas.height = h * dpr;
-    base = Math.min(w * 1.18, h * 0.84) / SIZE;
-    const px = Math.max(1, Math.round(SIZE * base * dpr));
-    bezel.width = bezel.height = px;
-    const b = bezel.getContext("2d");
-    b.setTransform(px / SIZE, 0, 0, px / SIZE, 0, 0);
-    paintBezel(b);
-  }
-
-  // Three strokes from wide and faint to thin and bright read as glow, without a slow blur.
-  function glowRing(x, y, r, alpha, width = 3) {
-    ctx.beginPath(); ctx.arc(x, y, Math.max(r, 1), 0, TAU);
-    [[9, 0.07, "255,160,60"], [4, 0.16, "255,190,100"], [1.2, 1, "255,232,176"]].forEach(([lw, a, rgb]) => {
-      ctx.lineWidth = width * lw; ctx.strokeStyle = `rgba(${rgb},${Math.min(1, a * alpha)})`; ctx.stroke();
-    });
-  }
-
-  function drawCore(t, glow, swell, inside) {
-    const rings = 1 - inside; // zooming in clears the rings away from the memory
-    const size = 1 + swell + level * 0.08 + beat * 0.03;
-    const light = ctx.createRadialGradient(CX - 30, CY + 10, 0, CX, CY, 400 * size);
-    const warm = glow * (1 - inside * 0.82);
-    light.addColorStop(0, `rgba(255,190,104,${0.72 * warm})`);
-    light.addColorStop(0.35, `rgba(214,132,60,${0.5 * warm})`);
-    light.addColorStop(0.8, `rgba(130,74,34,${0.24 * warm})`);
-    light.addColorStop(1, "rgba(90,50,24,0)");
-    ctx.fillStyle = light;
-    ctx.beginPath(); ctx.arc(CX, CY, 400 * size, 0, TAU); ctx.fill();
-
-    if (view.z < 6) {
-      const cosA = Math.cos(angle), sinA = Math.sin(angle), cosB = Math.cos(0.55), sinB = Math.sin(0.55);
-      const dot = Math.max(1.9, 1 / (base * dpr)) / Math.sqrt(view.z);
-      const swing = 8 + level * 58 + beat * 16;
-      for (const [bright, color] of [[false, "rgba(255,176,88,.6)"], [true, "rgba(255,226,160,.9)"]]) {
-        ctx.fillStyle = color;
-        ctx.globalAlpha = Math.min(1, glow) * (1 - smooth(3, 6, view.z));
-        for (const p of particles) {
-          if ((p.seed > 0.62) !== bright) continue;
-          const x1 = p.x * cosA - p.z * sinA, z1 = p.x * sinA + p.z * cosA;
-          const y2 = p.y * cosB - z1 * sinB, z2 = p.y * sinB + z1 * cosB;
-          // Keep the centre clear: points gather towards the silhouette.
-          // The voice opens it, so particles stream through the core.
-          if (Math.abs(z2) > 0.12 + p.seed * p.seed * (0.75 + level * 0.6)) continue;
-          const wave = Math.sin(p.y * 9 + p.x * 5 + flow) * swing + Math.sin(p.z * 14 - flow * 1.7) * level * 26 * p.seed;
-          const r = (p.shell.r + wave) * size;
-          ctx.fillRect(p.shell.x + x1 * r, p.shell.y + y2 * r, dot, dot);
-        }
-      }
-      ctx.globalAlpha = 1;
-    }
-    if (rings <= 0) return;
-
-    glowRing(CX - 45, CY, 312 * size, 0.75 * glow * rings, 3);
-    // Fine strands: great circles seen at an angle.
-    ctx.lineWidth = 1.3;
-    for (let i = 0; i < 14; i++) {
-      const a = angle * 0.6 + i * 0.449;
-      ctx.beginPath();
-      ctx.ellipse(CX - 30, CY, 318 * size, 318 * size * Math.abs(Math.sin(a * 0.9)), a, 0, TAU);
-      ctx.strokeStyle = `rgba(255,190,110,${0.2 * glow * rings})`;
-      ctx.stroke();
-    }
-    for (const n of NESTS) {
-      const sway = 9 + level * 26;
-      const dx = Math.cos(flow * 0.7 + n.phase) * sway, dy = Math.sin(flow * 0.55 + n.phase) * sway;
-      const [fx, fy] = n.to;
-      const hot = ctx.createRadialGradient(fx + dx, fy + dy, 0, fx + dx, fy + dy, n.to[2] * 2.6);
-      hot.addColorStop(0, `rgba(255,206,128,${0.32 * n.alpha * glow * rings})`);
-      hot.addColorStop(1, "rgba(255,170,80,0)");
-      ctx.fillStyle = hot;
-      ctx.fillRect(fx - 240, fy - 240, 480, 480);
-      n.radii.forEach((k, i) => {
-        const at = (j) => n.to[j] + (n.from[j] - n.to[j]) * k;
-        const ripple = 1 + Math.sin(flow * 2.4 - i * 0.9 + n.phase) * (0.012 + level * 0.13 + beat * 0.04);
-        glowRing(at(0) + dx, at(1) + dy, at(2) * size * ripple, n.alpha * glow * rings * (i % 2 ? 0.7 : 1), i === n.radii.length - 1 ? 4.5 : 2.6);
-      });
-    }
+    base = (isSmall() ? Math.min(w, h) * 1.18 : Math.min(w * 1.26, h * 0.98)) / SIZE;
+    behind.width = canvas.width; behind.height = canvas.height;
   }
 
   function drawMemory(t, alpha) {
@@ -310,12 +142,21 @@ export function createOrb(canvas, { onZoom, onNote, onTap }) {
     }
   }
 
-  function frame(now) {
+  let page = null, pending = 0;
+  // Draws for whichever window holds the canvas: it can move into the overlay.
+  function run() {
+    page?.cancelAnimationFrame(pending);
+    page = canvas.ownerDocument.defaultView;
+    pending = page.requestAnimationFrame(frame);
+  }
+
+  function frame() {
+    const now = performance.now(); // each window counts its own frame time
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     resize();
     const speed = calm.matches ? 0.15 : 1;
-    const ease = 1 - Math.exp(-dt * 5);
+    const ease = 1 - Math.exp(-dt * 2.6);
     mood = mood.map((v, i) => v + (MOODS[state][i] - v) * ease);
     // Browsers do not expose the loudness of their own voice, so speech is
     // modelled as syllables inside phrases; word events add the beats.
@@ -334,14 +175,16 @@ export function createOrb(canvas, { onZoom, onNote, onTap }) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(s, 0, 0, s, fx * dpr - view.x * s, fy * dpr - view.y * s);
-    ctx.globalAlpha = 1 - inside * 0.75;
-    if (view.z < 6) ctx.drawImage(bezel, 0, 0, SIZE, SIZE);
-    ctx.globalAlpha = 1;
+    tilt.forEach((v, i) => { tilt[i] = v + (lean[i] * speed - v) * (1 - Math.exp(-dt * 3)); });
+    drawCore?.({
+      uCenter: [fx * dpr + (CX - view.x) * s, fy * dpr + (CY - view.y) * s], uRadius: BEZEL * s, uTilt: tilt,
+      uTime: t * speed % 3600, uFlow: flow, uSpin: angle, uLevel: level, uBeat: beat,
+      uPower: mood[1], uThink: mood[2], uInside: inside,
+    });
     ctx.globalCompositeOperation = "lighter";
-    drawCore(t, mood[1] + level * 0.4 + beat * 0.2, mood[2], inside);
     if (inside > 0) drawMemory(t, inside);
     ctx.globalCompositeOperation = "source-over";
-    requestAnimationFrame(frame);
+    run();
   }
 
   // Zoom around a screen point: what is under the pointer stays there.
@@ -385,6 +228,7 @@ export function createOrb(canvas, { onZoom, onNote, onTap }) {
   canvas.addEventListener("pointermove", (e) => {
     const from = fingers.get(e.pointerId);
     if (!from) {
+      lean[0] = (e.clientX / w - 0.5) * 2; lean[1] = (e.clientY / h - 0.5) * 2;
       hover = noteAt(e.clientX, e.clientY);
       canvas.style.cursor = hover || view.z < 1.35 ? "pointer" : "grab";
       return;
@@ -412,13 +256,14 @@ export function createOrb(canvas, { onZoom, onNote, onTap }) {
     if (note) onNote(note);
     else if (goal.z < 1.35) {
       const [x, y] = toWorld(e.clientX, e.clientY);
-      if (Math.hypot(x - CX, y - CY) < 590) onTap();
+      if (Math.hypot(x - CX, y - CY) < BEZEL) onTap();
     }
   });
   canvas.addEventListener("pointercancel", (e) => fingers.delete(e.pointerId));
-  requestAnimationFrame(frame);
+  run();
 
   return {
+    run,
     setState(name) { state = name; },
     setLevel(value) { levelTarget = value; },
     pulse() { beat = 1; },

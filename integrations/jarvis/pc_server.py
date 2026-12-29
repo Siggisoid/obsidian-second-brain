@@ -6,14 +6,15 @@
 
 Jarvis also reads web pages and notes, and text in them can try to give orders.
 So these tools do nothing themselves: they hand the action to the Jarvis window
-(start.py), which shows it word for word and runs it only after a click there.
-They return at once, because OpenJarvis gives up on a tool after 30 seconds and
+(start.py). That runs what is harmless at once (pc_actions.is_harmless) and shows the
+rest word for word until the user allows it. They do not wait for that, because OpenJarvis gives up on a tool after 30 seconds and
 an approval may take longer; the result comes back as the next chat message.
 """
 
 import json
 import os
 import platform
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta
 
@@ -26,28 +27,73 @@ NO_WINDOW = "Not possible: the Jarvis window (start.py) is not running."
 mcp = FastMCP("jarvis-pc")
 
 
-def call_face(path: str, data: dict) -> None:
+def call_face(path: str, data: dict) -> dict:
     request = urllib.request.Request(
         FACE + path, json.dumps(data).encode("utf-8"), {"Content-Type": "application/json"}
     )
     # No proxy: this never leaves the computer.
-    urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=10).close()
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=25) as res:
+        return json.load(res)
 
 
 def propose(tool: str, **args: str) -> str:
     try:
-        call_face("/action", {"tool": tool, "args": args})
+        answer = call_face("/action", {"tool": tool, "args": args})
+    except urllib.error.HTTPError:
+        return f"Not possible: {tool} does not work like this on this computer."
     except OSError:
         return NO_WINDOW
+    if "result" in answer:
+        return answer["result"]
     return (
         "Waiting for the user's approval in the Jarvis window. It has NOT run yet. Say in one "
         "sentence what you want to do, then stop. The result arrives as the next message."
     )
 
 
+@mcp.tool()
+def pc_media(action: str) -> str:
+    """Volume and music on the user's computer. action: "volume_up", "volume_down",
+    "volume 30" (sets 30 percent), "mute", "play_pause", "next" or "previous"."""
+    return propose("pc_media", action=action)
+
+
+@mcp.tool()
+def pc_window(action: str, name: str) -> str:
+    """Control an open window. action: "show" (bring to the front), "minimize",
+    "maximize" or "close". name: part of its title, for example "Chrome"."""
+    return propose("pc_window", action=action, name=name)
+
+
+@mcp.tool()
+def pc_look() -> str:
+    """Read what is on the user's screen right now: the open windows and the text and
+    buttons of the front one. Use it before clicking when you do not know the names."""
+    return propose("pc_look")
+
+
+@mcp.tool()
+def pc_click(name: str) -> str:
+    """Click a button, link, tab or field in the front window. name: its label as
+    shown on the screen, for example "Speichern"."""
+    return propose("pc_click", name=name)
+
+
+@mcp.tool()
+def pc_type(text: str) -> str:
+    """Type text with the keyboard into the front window, where the cursor is."""
+    return propose("pc_type", text=text)
+
+
+@mcp.tool()
+def pc_keys(keys: str) -> str:
+    """Press one key or shortcut in the front window: "enter", "ctrl+s", "alt+tab", "win+d"."""
+    return propose("pc_keys", keys=keys)
+
+
 @mcp.tool(description=(
-    f"Run one shell command on the user's {SYSTEM} computer: settings, volume, system "
-    "information, processes, moving files. To start an app use pc_open."
+    f"Run one shell command on the user's {SYSTEM} computer: settings, system "
+    "information, processes, moving files, shutting down. To start an app use pc_open."
     + (' For system information use powershell -Command "...", wmic is gone.' if os.name == "nt" else "")
 ))
 def pc_run(command: str) -> str:
