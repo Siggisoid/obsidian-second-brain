@@ -6,7 +6,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -106,13 +106,61 @@ def test_foreign_sites_cannot_propose_or_read(face):
     assert face("/action", {"tool": "eval", "args": {}})[0] == 400
 
 
-def test_reminders_fire_once_and_wait_until_due(face):
+def test_reminders_reach_every_device_once_and_wait_until_due(face, monkeypatch):
     face("/remind", {"text": "now", "due": time.time() - 1})
     face("/remind", {"text": "later", "due": time.time() + 600})
-    assert face("/events")[1]["reminders"] == ["now"]
+    for _device in ("computer", "phone"):
+        assert [i["text"] for i in face("/events")[1]["reminders"]] == ["now"]
+    monkeypatch.setattr(start, "REMINDER_SECONDS", 0)
     assert face("/events")[1]["reminders"] == []
     saved = json.loads((setup_jarvis.openjarvis_home() / "reminders.json").read_text(encoding="utf-8"))
     assert [i["text"] for i in saved] == ["later"]
+
+
+def test_only_the_own_tailnet_name_gets_in(face, monkeypatch):
+    phone = {"Host": "pc.tail1.ts.net", "Origin": "https://pc.tail1.ts.net"}
+    assert face("/events", Host=phone["Host"])[0] == 403
+    monkeypatch.setattr(start, "HOSTS", start.HOSTS | {phone["Host"]})
+    monkeypatch.setattr(start, "ORIGINS", start.ORIGINS | {phone["Origin"]})
+    assert face("/events", Host=phone["Host"])[0] == 200
+    assert face("/decide", {"id": "x", "ok": True}, **phone)[0] == 404  # let in, nothing to decide
+    public = {"Tailscale-Funnel-Request": "?1"}
+    assert face("/events", Host=phone["Host"], **public)[0] == 403
+    assert face("/decide", {"id": "x", "ok": True}, **phone, **public)[0] == 403
+    assert face("/v1/chat/completions", {})[0] == 403  # no window, no chat
+
+
+def test_chat_is_passed_on_with_its_status(face, monkeypatch):
+    class Api(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200 if b"hi" in body else 422)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    window = {"Origin": f"http://localhost:{start.UI_PORT}"}
+    with ThreadingHTTPServer(("127.0.0.1", 0), Api) as api:
+        threading.Thread(target=api.serve_forever, daemon=True).start()
+        monkeypatch.setattr(start, "API_PORT", api.server_port)
+        assert face("/v1/chat/completions", {"q": "hi"}, **window) == (200, {"q": "hi"})
+        assert face("/v1/chat/completions", {}, **window)[0] == 422
+        api.shutdown()
+    assert face("/v1/chat/completions", {}, **window)[0] == 503
+
+
+def test_tasks_lists_open_checkboxes_only(face, tmp_path, monkeypatch):
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
+    (tmp_path / "Plan.md").write_text("- [ ] Call Lena\n- [x] Done\n  * [ ] Nested\n- [ ] \n", encoding="utf-8")
+    assert [t["text"] for t in face("/tasks")[1]["tasks"]] == ["Call Lena", "Nested"]
+
+
+def test_start_menu_prefers_the_exact_name():
+    apps = [{"Name": "Spotify Widget", "AppID": "w"}, {"Name": "Spotify", "AppID": "s"}]
+    assert pc_actions.start_menu_app("spotify", apps) == "shell:AppsFolder\\s"
+    assert pc_actions.start_menu_app("Nope", apps) is None
 
 
 def test_approval_shows_hidden_characters():

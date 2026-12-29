@@ -5,6 +5,7 @@
 """What Jarvis may do on this computer. start.py calls run_action, and only
 after the user approved exactly this action in the Jarvis window."""
 
+import json
 import os
 import platform
 import shutil
@@ -37,6 +38,7 @@ def pc_run(command: str) -> str:
     process = subprocess.Popen(
         command, shell=True, cwd=Path.home(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=os.name != "nt",
+        encoding="oem" if os.name == "nt" else None,  # what cmd.exe writes
     )
     try:
         output, _ = process.communicate(timeout=RUN_TIMEOUT)
@@ -44,6 +46,29 @@ def pc_run(command: str) -> str:
         stop_tree(process)
         return f"Stopped after {RUN_TIMEOUT} seconds without finishing."
     return f"exit code {process.returncode}\n{output}"
+
+
+def start_menu_app(name: str, apps: list[dict]) -> str | None:
+    """The launch target of the Start menu app called `name`, exact match first."""
+    wanted = name.casefold()
+    hits = [a for a in apps if wanted in a["Name"].casefold()]
+    hits.sort(key=lambda a: (a["Name"].casefold() != wanted, len(a["Name"])))
+    return f"shell:AppsFolder\\{hits[0]['AppID']}" if hits else None
+
+
+def open_on_windows(target: str) -> None:
+    try:
+        os.startfile(target)
+    except OSError:  # Store apps such as Spotify are only known to the Start menu
+        listed = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "[Console]::OutputEncoding=[Text.Encoding]::UTF8; ConvertTo-Json @(Get-StartApps)"],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=30,
+        )
+        app = start_menu_app(target, json.loads(listed.stdout or "[]"))
+        if not app:
+            raise
+        os.startfile(app)
 
 
 def pc_open(target: str) -> str:
@@ -54,7 +79,7 @@ def pc_open(target: str) -> str:
         target = str(path.resolve())
     is_link = path.exists() or target.startswith(("http://", "https://"))
     if os.name == "nt":
-        os.startfile(target)
+        open_on_windows(target)
         return f"Opened {target}."
     if platform.system() == "Darwin":  # `open` returns at once and reports unknown apps
         command = ["open", target] if is_link else ["open", "-a", target]

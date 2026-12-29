@@ -6,9 +6,12 @@
 
     uv run integrations/jarvis/start.py
 
-Both listen on 127.0.0.1 only. The face server also
+Both listen on 127.0.0.1 only. `tailscale serve` can pass the window on to the
+user's own phone and tablet, so the window reaches OpenJarvis through this server
+(CHAT_PATHS). The face server also
 - reads the vault (never writes) to show the memory: /memory is the link graph,
-  /note?path=... one note, /recall?q=... the notes that fit a question;
+  /note?path=... one note, /recall?q=... the notes that fit a question,
+  /tasks the open checkboxes and reminders;
 - holds what pc_server.py proposes to do on this computer until the user
   decides in the window, and runs it only on a yes;
 - keeps the reminders.
@@ -18,6 +21,7 @@ Ctrl+C stops everything.
 import http.server
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -25,11 +29,13 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 import webbrowser
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
-from pc_actions import describe, run_action
+from pc_actions import describe, run_action, stop_tree
 from setup_jarvis import REPO_ROOT, SERVER_NAME, SERVERS_FILE, openjarvis_home
 
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "obsidian-mcp-server"))
@@ -38,9 +44,13 @@ import link_graph  # noqa: E402
 import vault_ops  # noqa: E402
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
-# 5173 is one of the origins the OpenJarvis server accepts by default.
 API_PORT, UI_PORT = 8000, 5173
+HOSTS = {"127.0.0.1", "localhost"}
 ORIGINS = {f"http://127.0.0.1:{UI_PORT}", f"http://localhost:{UI_PORT}"}
+CHAT_PATHS = {"/v1/info", "/v1/chat/completions", "/v1/speech/transcribe"}
+# How long a due reminder is handed out, so that every open device shows it.
+REMINDER_SECONDS = 10
+OPEN_TASK = re.compile(r"^\s*[-*+] \[ \] +(\S.*)$", re.M)
 
 lock = threading.Lock()
 waiting: dict[str, dict] = {}  # proposed actions by id
@@ -59,6 +69,39 @@ def change_reminders(change):
     return items
 
 
+def due_reminders() -> list[dict]:
+    now = time.time()
+
+    def change(items):
+        items = [{**i, "shown": now} if i["due"] <= now and "shown" not in i else i for i in items]
+        return [i for i in items if "shown" not in i or now - i["shown"] < REMINDER_SECONDS]
+
+    change_reminders(change)
+    return [i for i in change_reminders(lambda items: items) if "shown" in i]
+
+
+def open_tasks() -> list[dict]:
+    vault, tasks = vault_ops.resolve_vault(), []
+    for node in link_graph.build_graph(vault)["nodes"]:
+        text = (vault / node["path"]).read_text(encoding="utf-8", errors="replace")
+        tasks += [{"text": t.strip(), "path": node["path"]} for t in OPEN_TASK.findall(text)]
+    return tasks
+
+
+def tailnet_name() -> str | None:
+    """This computer's name in the user's private Tailscale network, if there is one."""
+    tailscale = shutil.which("tailscale")
+    if not tailscale:
+        return None
+    try:
+        status = subprocess.run(
+            [tailscale, "status", "--json"], capture_output=True, encoding="utf-8", timeout=10
+        )
+        return json.loads(status.stdout)["Self"]["DNSName"].rstrip(".").lower() or None
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return None
+
+
 class Face(http.server.SimpleHTTPRequestHandler):
     # The Windows registry can map .js to text/plain, which blocks modules.
     extensions_map = {
@@ -71,17 +114,19 @@ class Face(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         # A foreign site can point its own domain at 127.0.0.1 (DNS rebinding)
         # and would then read the vault, so only our own host names get through.
-        if urlsplit(f"//{self.headers.get('Host', '')}").hostname not in ("127.0.0.1", "localhost"):
+        if not self.is_private():
             return self.send_error(403)
         url = urlsplit(self.path)
+        if url.path in CHAT_PATHS:
+            return self.pass_on(None)
         if url.path == "/events":
-            now = time.time()
-            due = change_reminders(lambda items: [i for i in items if i["due"] > now])
+            due = due_reminders()
             with lock:
                 actions = [{"id": key, **describe(**action)} for key, action in waiting.items()]
-            return self.send_json({
-                "actions": actions, "reminders": [i["text"] for i in due if i["due"] <= now]
-            })
+            return self.send_json({"actions": actions, "reminders": due})
+        if url.path == "/tasks":
+            reminders = sorted(change_reminders(lambda items: items), key=lambda i: i["due"])
+            return self.send_json({"tasks": open_tasks(), "reminders": reminders})
         if url.path == "/memory":
             graph = link_graph.build_graph(vault_ops.resolve_vault())
             return self.send_json({key: graph[key] for key in ("nodes", "edges")})
@@ -99,10 +144,14 @@ class Face(http.server.SimpleHTTPRequestHandler):
         # Browsers always name the sending site here. pc_server.py is no browser
         # and sends none; a decision must come from our own window.
         origin = self.headers.get("Origin")
-        if origin not in (ORIGINS if self.path == "/decide" else {None}):
+        from_window = self.path == "/decide" or self.path in CHAT_PATHS
+        if not self.is_private() or origin not in (ORIGINS if from_window else {None}):
             return self.send_error(403)
         try:
-            data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            if self.path in CHAT_PATHS:
+                return self.pass_on(body)
+            data = json.loads(body)
             if self.path == "/action":
                 action = {"tool": data["tool"], "args": data["args"]}
                 describe(**action)  # refuse what the window could not show
@@ -123,6 +172,31 @@ class Face(http.server.SimpleHTTPRequestHandler):
         except (KeyError, TypeError, ValueError) as exc:
             return self.send_error(400, type(exc).__name__)
         return self.send_error(404)
+
+    def is_private(self) -> bool:
+        # Tailscale marks what comes in from the public internet ("funnel").
+        host = urlsplit(f"//{self.headers.get('Host', '')}").hostname
+        return host in HOSTS and "Tailscale-Funnel-Request" not in self.headers
+
+    def pass_on(self, body: bytes | None):
+        """Hand a chat request to OpenJarvis and its answer back."""
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{API_PORT}{self.path}", body,
+            {"Content-Type": self.headers.get("Content-Type", "application/json")},
+        )
+        direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with direct.open(request) as res:
+                status, answer = res.status, res.read()
+        except urllib.error.HTTPError as exc:
+            status, answer = exc.code, exc.read()
+        except OSError:
+            status, answer = 503, b"{}"  # still starting
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-cache")
@@ -157,6 +231,10 @@ def main() -> int:
         ui = http.server.ThreadingHTTPServer(("127.0.0.1", UI_PORT), Face)
     except OSError as exc:
         sys.exit(f"Port {UI_PORT} is in use ({exc}). Is Jarvis already running?")
+    if name := tailnet_name():
+        HOSTS.add(name)
+        ORIGINS.add(f"https://{name}")
+        print(f"Phone and tablet, once `tailscale serve --bg {UI_PORT}` has run: https://{name}/")
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # a plain kill cleans up too
     with ui:
         server = subprocess.Popen([jarvis, "serve", "--host", "127.0.0.1", "--port", str(API_PORT)])
@@ -168,7 +246,10 @@ def main() -> int:
         except KeyboardInterrupt:
             return 0
         finally:
-            server.terminate()
+            if os.name == "nt":  # jarvis is a .cmd there: ending only it leaves the server running
+                stop_tree(server)
+            else:
+                server.terminate()
             server.wait()
             ui.shutdown()
 

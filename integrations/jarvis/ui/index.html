@@ -5,6 +5,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jarvis</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23120d0a' stroke='%23c99a5b' stroke-width='2'/><circle cx='16' cy='16' r='6' fill='%23ffdf9a'/></svg>">
 <style>
 :root { --bg: #191b1f; --text: #f3e6d2; --dim: #a8967e; --line: #4a3a2b; --gold: #ffd993; }
@@ -59,6 +62,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 <div id="top">
   <input id="find" list="titles" placeholder="Notiz suchen" aria-label="Notiz im Gedächtnis suchen" hidden>
   <datalist id="titles"></datalist>
+  <button id="tasks" class="quiet" type="button">Aufgaben</button>
   <button id="memory" class="quiet" type="button">Gedächtnis</button>
 </div>
 <aside id="note" aria-labelledby="title" hidden>
@@ -80,7 +84,6 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 <script type="module">
 import { createOrb, layoutMemory } from "./orb.js";
 
-const API = "http://127.0.0.1:8000";
 const SILENCE_MS = 1300, MAX_RECORD_MS = 30000, NO_SPEECH_MS = 7000, HISTORY = 20;
 const $ = (s) => document.querySelector(s);
 const orb = createOrb($("#stage"), { onZoom: showMemoryTools, onNote: openNote, onTap: tapCore });
@@ -98,10 +101,11 @@ function setState(next) {
 function show(you, answer) { $("#you").textContent = you; $("#answer").textContent = answer; $("#talk").scrollTop = 0; }
 
 async function api(path, options) {
-  let res;
-  try { res = await fetch(API + path, options); }
-  catch (err) {
+  const res = await fetch(path, options).catch((err) => {
     if (err.name === "AbortError") throw err;
+    throw new Error("Jarvis ist nicht erreichbar. Läuft er auf deinem Computer?");
+  });
+  if (res.status === 503) {
     throw new Error("Jarvis ist noch nicht bereit. Beim ersten Start lädt er erst sein Sprachmodell. Bleibt es dabei, sieh im Fenster von start.py nach.");
   }
   if (!res.ok) {
@@ -169,6 +173,8 @@ function speak(text) {
   speaking = say;
   speechSynthesis.speak(say);
 }
+// iPhone and iPad only speak after a first utterance from inside a tap.
+addEventListener("click", () => speechSynthesis.speak(new SpeechSynthesisUtterance("")), { once: true });
 function hush() { clearTimeout(readTimer); speechSynthesis.cancel(); }
 
 async function listen() {
@@ -176,6 +182,7 @@ async function listen() {
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
   catch { return show("", "Kein Zugriff auf das Mikrofon. Erlaube es im Browser oder schreib unten."); }
   const audio = new AudioContext();
+  audio.resume(); // iOS starts it suspended
   const analyser = audio.createAnalyser();
   audio.createMediaStreamSource(stream).connect(analyser);
   const samples = new Float32Array(analyser.fftSize), chunks = [];
@@ -253,6 +260,31 @@ addEventListener("keydown", (e) => {
   else if (inMemory) orb.leave();
 });
 
+$("#tasks").onclick = async () => {
+  orb.select(null);
+  $("#title").textContent = "Aufgaben";
+  $("#note .path").textContent = "";
+  $("#text").textContent = "Lädt ...";
+  $("#note").hidden = false;
+  $("#note").scrollTop = 0;
+  $("#title").focus();
+  let rows;
+  try {
+    const { tasks, reminders } = await (await fetch("/tasks")).json();
+    const when = (due) => new Date(due * 1000).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" });
+    rows = [
+      ...reminders.map((r) => `${when(r.due)}: ${r.text}`),
+      ...tasks.map(({ text, path }) => Object.assign(document.createElement("button"), {
+        type: "button", textContent: text,
+        onclick: () => openNote(memory?.nodes.find((n) => n.path === path) || { path, title: path }),
+      })),
+    ];
+    if (!rows.length) rows = ["Keine offenen Aufgaben."];
+  } catch { rows = ["Die Aufgaben lassen sich nicht laden."]; }
+  if ($("#title").textContent !== "Aufgaben") return; // a note was opened meanwhile
+  $("#text").replaceChildren(...rows.flatMap((row) => [row, "\n\n"]));
+};
+
 async function openNote(note) {
   orb.select(note);
   $("#title").textContent = note.title;
@@ -289,6 +321,7 @@ loadMemory();
 // Approvals and reminders. Whatever needs Jarvis' voice waits until he is free.
 const jobs = [];
 let asking = null, decided = "";
+const reminded = new Set();
 function nextJob() {
   if (state !== "idle" || !jobs.length) return;
   setTimeout(() => {
@@ -322,7 +355,16 @@ $("#approve").oncancel = (e) => { e.preventDefault(); decide(false); };
 async function poll() {
   try {
     const { actions, reminders } = await (await fetch("/events")).json();
-    for (const text of reminders) queue(() => { show("Erinnerung", text); speak(text); });
+    for (const { text, due } of reminders) {
+      const key = `${due} ${text}`; // handed out for a few seconds, so every device gets it
+      if (reminded.has(key)) continue;
+      reminded.add(key);
+      queue(() => { show("Erinnerung", text); speak(text); });
+    }
+    if (asking && asking.id !== decided && !actions.some((a) => a.id === asking.id)) {
+      asking = null; // decided on another device
+      $("#approve").close();
+    }
     const next = actions.find((a) => a.id !== decided);
     if (!asking && next) {
       asking = next;

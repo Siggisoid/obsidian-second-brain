@@ -55,6 +55,23 @@ The first start downloads the speech model. Setup can be run again at any time: 
 
 **Character.** Edit `~/.openjarvis/personas/jarvis/SOUL.md`.
 
+## Phone and tablet
+
+Jarvis stays on your computer, and your own devices reach it through [Tailscale](https://tailscale.com), a private network between them. Your computer has to be on.
+
+1. Install Tailscale on the computer, the phone and the tablet, and sign in with the same account.
+2. On the computer, run this once. If it shows a link, open it to allow HTTPS for your network, then run it again:
+
+   ```bash
+   tailscale serve --bg 5173
+   ```
+
+3. Restart Jarvis. It prints its address, `https://<computer>.<network>.ts.net/`. Open it on the phone and add it to the home screen.
+
+Talking, the memory, tasks and approvals work there as on the computer, and approved actions run on the computer. Every device in your Tailscale network can use Jarvis, so do not invite others to it. Never use `tailscale funnel`: it publishes to the internet, and Jarvis refuses those requests.
+
+"Aufgaben" lists the reminders and every open `- [ ]` checkbox in the vault.
+
 ## Home Assistant
 
 In Home Assistant, add the integration "Model Context Protocol Server", choose which devices it exposes, and create a long-lived access token in your profile. Then:
@@ -74,7 +91,7 @@ It asks for the token and stores it in `~/.openjarvis/jarvis-mcp.json`, readable
 - Web pages and notes can contain text that tries to give Jarvis orders. That is why every action on this computer waits for your click. Read what the window shows before you allow it.
 - OpenJarvis' own `shell_exec`, `file_write` and `code_interpreter` stay off, because in its server they cannot ask you first. Setup keeps tools you had enabled before, so check `tools.enabled` if you had turned them on.
 - Vault notes are the exception: Jarvis may write and edit them without a click. Keep the vault in git or a backup.
-- Everything listens on 127.0.0.1 only, and requests from other websites are refused.
+- Everything listens on 127.0.0.1 only, and requests from other websites are refused. Only Tailscale, if you set it up, lets your own devices in.
 - Web searches leave your computer, with the words Jarvis searches for.
 
 ## Files
@@ -82,7 +99,7 @@ It asks for the token and stores it in `~/.openjarvis/jarvis-mcp.json`, readable
 | File | Role |
 |---|---|
 | `setup_jarvis.py` | Writes the OpenJarvis config, the MCP servers and the persona |
-| `start.py` | Starts OpenJarvis and serves the window, the memory, approvals and reminders |
+| `start.py` | Starts OpenJarvis and serves the window, the memory, tasks, approvals and reminders |
 | `pc_server.py` | MCP tools that propose actions on this computer |
 | `pc_actions.py` | Runs an action after you approved it |
 | `ui/` | The window: `orb.js` draws the core and the memory, `index.html` is the rest |
