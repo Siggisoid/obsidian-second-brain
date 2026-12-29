@@ -203,6 +203,8 @@ def main() -> int:
         "tools.mcp.enabled": "true",
         "tools.mcp.servers": str(servers_path),
     }
+    if not config.get("agent", {}).get("default_system_prompt"):  # else he calls himself OpenJarvis
+        settings["agent.default_system_prompt"] = "You are Jarvis, the user's personal assistant."
     if not config.get("memory_files", {}).get("persona_name"):
         soul = home / "personas" / PERSONA / "SOUL.md"
         if not soul.exists():
