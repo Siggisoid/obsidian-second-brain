@@ -32,20 +32,77 @@ index 6b96639..46738f9 100644
        return strokes.length;
      },
 diff --git a/src/apps/registry.js b/src/apps/registry.js
-index 3b9b340..f50c0d7 100644
+index 3b9b340..6dda152 100644
 --- a/src/apps/registry.js
 +++ b/src/apps/registry.js
-@@ -8,7 +8,9 @@ export const BUILTIN = [
+@@ -8,13 +8,14 @@ export const BUILTIN = [
    { id: 'photos', name: 'Fotos', color: '#ff375f', hint: 'Aufnehmen und ansehen', words: ['fotos', 'foto app', 'galerie', 'bilder'], load: () => import('./photos.js') },
    { id: 'draw', name: 'Zeichnen', color: '#ff9f0a', hint: 'In die Luft malen', words: ['zeichnen', 'malen', 'zeichnung', 'mal app'], load: () => import('./draw.js') },
    { id: 'studio', name: '3D Studio', color: '#ff453a', hint: 'Formen erschaffen und greifen', words: ['3d studio', '3d', 'studio', 'drei d'], load: () => import('./studio.js') },
 -  { id: 'assistant', name: 'Assistent', color: '#a5b4ff', hint: 'Frag JARVIS', words: ['assistent', 'assistentin', 'ki', 'claude'] },
-+  { id: 'assistant', name: 'Jarvis', color: '#a5b4ff', hint: 'Frag JARVIS', words: ['assistent', 'assistentin', 'ki', 'claude'] },
++  { id: 'assistant', name: 'Jarvis', color: '#a5b4ff', hint: 'Frag JARVIS', words: ['assistent', 'assistentin', 'ki'] },
 +  { id: 'map', name: 'Karte', color: '#30d158', hint: 'Orte und Routen', words: ['karte', 'maps', 'google maps'], load: () => import('./show.js').then((m) => m.map) },
 +  { id: 'show', name: 'Zeigen', color: '#64d2ff', hint: 'Bilder und Wissen', words: ['zeigen', 'bild suchen'], load: () => import('./show.js').then((m) => m.show) },
    { id: 'music', name: 'Musik', color: '#0a84ff', hint: 'Pads, Beats und Theremin', words: ['musik', 'music', 'drums', 'schlagzeug', 'theremin', 'beats'], load: () => import('./music.js') },
    { id: 'notes', name: 'Notizen', color: '#ffd60a', hint: 'Schreiben und diktieren', words: ['notizen', 'notizblock', 'notes'], load: () => import('./notes.js') },
    { id: 'timer', name: 'Timer', color: '#30d158', hint: 'Timer und Stoppuhr', words: ['timer', 'stoppuhr', 'countdown'], load: () => import('./timer.js') },
+   { id: 'gestures', name: 'Gesten', color: '#64d2ff', hint: 'Alle Handgesten üben', words: ['gesten', 'handgesten', 'handsteuerung'], load: () => import('./gestureguide.js') },
+-  { id: 'customize', name: 'Anpassen', color: '#ff7a50', hint: 'JARVIS mit Claude verändern', words: ['anpassen', 'mods', 'erweiterungen', 'veraendern'], load: () => import('./customize.js') },
+-  { id: 'settings', name: 'Einstellungen', color: '#aeaeb2', hint: 'Claude, Kamera, Stimme', words: ['einstellungen', 'optionen', 'settings'], load: () => import('./settings.js') },
++  { id: 'settings', name: 'Einstellungen', color: '#aeaeb2', hint: 'Hand, Kamera, Stimme', words: ['einstellungen', 'optionen', 'settings'], load: () => import('./settings.js') },
+   { id: 'tutorial', name: 'Tutorial', color: '#5ac8fa', hint: 'Alles Schritt für Schritt', words: ['tutorial', 'einfuehrung', 'anleitung', 'hilfe'] },
+ ];
+ 
+diff --git a/src/apps/settings.js b/src/apps/settings.js
+index 84f44bd..13da9e7 100644
+--- a/src/apps/settings.js
++++ b/src/apps/settings.js
+@@ -15,7 +15,6 @@ import { voice } from '../assistant/voice.js';
+ export const spec = { w: 780, h: 700, minW: 360, minH: 460 };
+ 
+ const SECTIONS = [
+-  { id: 'claude', name: 'Claude', icon: 'sparkle' },
+   { id: 'hand', name: 'Hand & Gesten', icon: 'hand' },
+   { id: 'camera', name: 'Kamera', icon: 'camera' },
+   { id: 'voice', name: 'Sprache & Zuhören', icon: 'mic' },
+@@ -37,6 +36,7 @@ export function build(win, ctx, opts = {}) {
+ 
+   function section(id, ...content) {
+     const meta = SECTIONS.find((s) => s.id === id);
++    if (!meta) return null; // Claude: Jarvis takes its place
+     const el = h('section.se-sec', { 'data-sec': id },
+       h('h2.se-h', h('span.ico', { html: ic[meta.icon] }), meta.name),
+       ...content,
+@@ -218,7 +218,7 @@ export function build(win, ctx, opts = {}) {
+     const vs = tts.voices();
+     const cur = settings.get('sysVoice');
+     if (!vs.length) {
+-      voiceList.replaceChildren(row({ icon: 'volume', title: inClaude() ? 'Claude-Stimme' : 'Keine deutsche Systemstimme gefunden', sub: inClaude() ? 'In claude.ai spricht JARVIS mit einer Claude-Stimme.' : 'Installiere eine deutsche Stimme in den Systemeinstellungen.' }));
++      voiceList.replaceChildren(row({ icon: 'volume', title: 'Jarvis spricht mit seiner eigenen Stimme' }));
+       return;
+     }
+     const items = [{ voiceURI: '', name: 'Automatisch (beste Stimme)' }, ...vs];
+@@ -294,10 +294,9 @@ export function build(win, ctx, opts = {}) {
+   section('data',
+     h('div.group',
+       row({ icon: 'star', title: 'Tutorial', sub: 'Die Einführung noch einmal ansehen', control: btn('Starten', () => ctx.startTutorial?.(), 'lq s') }),
+-      row({ icon: 'wand', title: 'Anpassungen', sub: 'Von Claude erstellte Änderungen an der App', control: btn('Verwalten', () => ctx.apps.open('customize'), 'lq s') }),
+     ),
+     h('div.se-btns', installBtn, resetBtn),
+-    note('Kamerabilder und Fotos bleiben auf diesem Gerät. Fragen an den Assistenten gehen an die Claude API. Die Spracherkennung von Chrome und Edge verarbeitet Sprache über die Server des Browser-Herstellers.'),
++    note('Kamerabilder und Fotos bleiben auf diesem Gerät. Jarvis versteht und beantwortet dich auf deinem PC. Karten kommen von Google Maps, Bilder von Wikipedia.'),
+     note('JARVIS ' + (typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '') + ' · Notfall: Seite mit #safe am Ende öffnen, um alle Anpassungen zu überspringen.', 'dim'),
+   );
+ 
+@@ -337,7 +336,7 @@ export function build(win, ctx, opts = {}) {
+   renderDevices();
+   renderVoices();
+   renderAccent();
+-  mark(opts.section || 'claude');
++  mark(opts.section || 'hand');
+   if (opts.section) requestAnimationFrame(() => go(opts.section, false));
+   return root;
+ }
 diff --git a/src/apps/studio.js b/src/apps/studio.js
 index ba39ef2..590e366 100644
 --- a/src/apps/studio.js
@@ -347,6 +404,92 @@ index e6f9b36..e590d91 100644
    };
    if (!settings.get('welcomed')) {
      // first start: the welcome screen asks, its click starts camera, microphone and sound
+diff --git a/src/tutorial/tutorial.js b/src/tutorial/tutorial.js
+index 2f54c71..191005c 100644
+--- a/src/tutorial/tutorial.js
++++ b/src/tutorial/tutorial.js
+@@ -9,7 +9,6 @@ import { handSVG, twoHandsSVG } from '../ui/handart.js';
+ import { sfx } from '../ui/sfx.js';
+ import { toast } from '../ui/toast.js';
+ import { springAnimate, easeAnimate, done } from '../ui/anim.js';
+-import { ai } from '../assistant/ai.js';
+ 
+ let gid = 0;
+ function orbSVG(c1 = '#e5e5ea', c2 = '#5a5a5f') {
+@@ -174,9 +173,9 @@ const STEPS = [
+   },
+   {
+     id: 'assistant',
+-    title: 'Dein Assistent',
++    title: 'Jarvis',
+     text: 'Sag „Jarvis“ oder klatsche zweimal: JARVIS hört immer zu. Frag zum Beispiel „Mach drei blaue Kugeln“ oder „Timer fünf Minuten“.',
+-    alt: { mouse: 'Mit der Tastatur: Taste A. Oder im Menü: Assistent.', touch: 'Mit Touch: mit zwei Fingern gleichzeitig tippen. Oder im Menü: Assistent.' },
++    alt: { mouse: 'Mit der Tastatur: Taste A. Oder im Menü: Jarvis.', touch: 'Mit Touch: mit zwei Fingern gleichzeitig tippen. Oder im Menü: Jarvis.' },
+     art: () => orbSVG('#f2f2f7', '#6e6e73'),
+     live: () => {
+       const l = status.get('listen');
+@@ -186,24 +185,9 @@ const STEPS = [
+       if (l === 'off') return { text: 'Zuhören ist ausgeschaltet.', tone: 'warn' };
+       return { text: 'Einmal klicken oder tippen, dann höre ich zu.', tone: 'busy' };
+     },
+-    extra: (t) => [t.button('Assistent öffnen', 'sparkle', () => t.ctx.assistant.open({ via: 'tutorial', fromClick: true }))],
++    extra: (t) => [t.button('Mit Jarvis sprechen', 'sparkle', () => t.ctx.assistant.open({ via: 'tutorial', fromClick: true }))],
+     enter: (t) => [t.ctx.events.on('assistant:open', () => t.complete()), status.on('change:listen', () => t.renderLive())],
+   },
+-  {
+-    id: 'claude',
+-    title: 'Claude verbinden',
+-    text: 'Verbinde Claude in den Einstellungen. Dann beantwortet JARVIS jede Frage und kann sich mit „Anpassen“ sogar selbst verändern, zum Beispiel: „Mach die App lila“.',
+-    alt: { mouse: 'Du kannst das auch später machen: Menü → Einstellungen → Claude.', touch: 'Du kannst das auch später machen: Menü → Einstellungen → Claude.' },
+-    art: () => orbSVG('#e5e5ea', '#545458'),
+-    live: () => (ai.connected ? { text: 'Claude ist verbunden', tone: 'ok' } : { text: 'Noch nicht verbunden', tone: '' }),
+-    extra: (t) => (ai.connected ? [] : [t.button('Claude verbinden', 'link', () => t.ctx.apps.open('settings', null, { section: 'claude' }))]),
+-    enter: (t) => [
+-      status.on('change:claude', () => {
+-        t.renderLive();
+-        t.renderExtra();
+-      }),
+-    ],
+-  },
+   {
+     id: 'done',
+     title: 'Fertig!',
+@@ -285,7 +269,7 @@ class Tutorial {
+         h('div.tw-feats',
+           feat('hand', 'Handgesten', 'Zeigen, tippen, greifen'),
+           feat('mic', 'Immer bereit', '„Jarvis“ oder zweimal klatschen'),
+-          feat('sparkle', 'Mit Claude', 'Fragen und die App verändern')),
++          feat('sparkle', 'Baut für dich', '3D-Objekte, Bilder und Karten')),
+         h('div.tw-btns', go, skip),
+         h('p.tw-note', { html: `${ic.lock}<span>Gleich fragt der Browser nach Kamera und Mikrofon. Bild und Ton werden nur auf diesem Gerät verarbeitet.</span>` })));
+     this.welcomeEl = el;
+diff --git a/src/ui/cc.js b/src/ui/cc.js
+index f08eb96..ed212bd 100644
+--- a/src/ui/cc.js
++++ b/src/ui/cc.js
+@@ -53,7 +53,7 @@ export class ControlCenter {
+ 
+     const ask = h('button.btn.primary.cc-ask', { 'data-primary': '' });
+     ask.insertAdjacentHTML('afterbegin', ic.sparkle);
+-    ask.append(h('span', { text: 'Assistent' }));
++    ask.append(h('span', { text: 'Jarvis' }));
+     ask.addEventListener('click', () => {
+       this.closeMenu?.();
+       this.openAssistant?.();
+@@ -148,13 +148,6 @@ export class ControlCenter {
+       off: ['hand', 'Handsteuerung aus', ''],
+     }[H] || ['hand', 'Handsteuerung aus', ''];
+     chips.push({ k: 'hand', icon: hand[0], text: hand[1], tone: hand[2] });
+-    const C = status.get('claude');
+-    chips.push({
+-      k: 'claude', icon: 'sparkle',
+-      text: C === 'claude' ? 'Claude verbunden' : C === 'api' ? 'Claude verbunden (API)' : C === 'checking' ? 'Claude wird geprüft …' : 'Claude verbinden',
+-      // Claude is optional, so "not connected" is an invitation, not a warning
+-      tone: C === 'claude' || C === 'api' ? 'ok' : '',
+-    });
+     // update in place so a chip under the hand cursor keeps its identity
+     this.chipEls ||= {};
+     for (const c of chips) {
 diff --git a/src/ui/icons.js b/src/ui/icons.js
 index 938caf7..10b86eb 100644
 --- a/src/ui/icons.js

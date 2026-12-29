@@ -22,7 +22,11 @@ class Assistant extends Emitter {
     clap.on('double', () => this.open());
   }
   begin(ctx) { this.jobs = window.jarvisWorld.jobs = startJobs(ctx); }
-  open(opts = {}) { host()?.talk(opts.text); }
+  open(opts = {}) {
+    this.emit('open', opts.via); // the tutorial waits for this
+    this.emit('close');
+    host()?.talk(opts.text);
+  }
   toggle() { this.open(); }
   close() {}
   chip() {}
