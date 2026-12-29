@@ -946,6 +946,10 @@ cd integrations/telegram-journal && ./setup.sh
 
 You need a Telegram bot token, an Anthropic API key, and for voice an OpenAI key or local Whisper. Full guide: [integrations/telegram-journal](integrations/telegram-journal/README.md).
 
+### Your own Jarvis (optional)
+
+A local assistant with a face and a voice, and your vault as its memory. Talk to it, zoom into its core to see your notes as a web of lights, and let it use your computer one approved action at a time. It is built on [OpenJarvis](https://github.com/open-jarvis/OpenJarvis); the window speaks German. Full guide: [integrations/jarvis](integrations/jarvis/README.md).
+
 ---
 
 ## FAQ
