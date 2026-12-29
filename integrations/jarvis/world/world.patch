@@ -284,6 +284,19 @@ index ba39ef2..590e366 100644
      empty.classList.toggle('on', !live);
      root.classList.toggle('has-sel', !!sel);
      ctx.input.invalidate();
+diff --git a/src/core/camera.js b/src/core/camera.js
+index 53ad083..cbc3014 100644
+--- a/src/core/camera.js
++++ b/src/core/camera.js
+@@ -175,7 +175,7 @@ class Camera extends Emitter {
+   errorText() {
+     switch (this.error) {
+       case 'blocked':
+-        return 'In dieser Ansicht erlaubt der Browser keine Kamera. Öffne JARVIS als eigene Web-App, um Kamera und Handsteuerung zu nutzen.';
++        return 'Die Kamera ist nicht freigegeben. Erlaube sie im Browser, dann siehst du dich und kannst mit den Händen steuern.';
+       case 'denied':
+         return 'Der Kamerazugriff wurde abgelehnt. Erlaube die Kamera in den Browser-Einstellungen.';
+       case 'notfound':
 diff --git a/src/core/store.js b/src/core/store.js
 index 334c19c..25024dd 100644
 --- a/src/core/store.js

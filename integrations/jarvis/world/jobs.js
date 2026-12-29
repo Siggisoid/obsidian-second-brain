@@ -11,7 +11,9 @@ const three = (v, d) => [0, 1, 2].map((i) => (Number.isFinite(+v?.[i]) && v?.[i]
 const colorOf = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : findColor(norm(String(c || ''))) || (CSS.supports('color', c) ? c : '#c7c7cc'));
 
 export function startJobs({ apps, wm }) {
+  const aside = () => ['map', 'show'].forEach((id) => wm.close(id)); // they would cover the new thing
   const studio = async () => {
+    aside();
     await apps.open('studio');
     return (await import('../apps/studio.js')).active;
   };
@@ -34,6 +36,7 @@ export function startJobs({ apps, wm }) {
     async draw({ text = '', strokes }) {
       const motif = Object.keys(MOTIFS).find((k) => norm(text).includes(k));
       if (!strokes && !motif) return '';
+      aside();
       await apps.open('draw');
       const { active } = await import('../apps/draw.js');
       const color = findColor(norm(text));
@@ -43,10 +46,12 @@ export function startJobs({ apps, wm }) {
       return 'Ist gemalt.';
     },
     async map({ place, from, to, by }) {
+      wm.close('show');
       await apps.open('map', null, { place, from, to, by });
       return to ? `Hier ist die Route nach ${to}.` : `Hier ist ${place}.`;
     },
     async show({ topic }) {
+      wm.close('map');
       await apps.open('show', null, { topic });
       return `Hier siehst du ${topic}.`;
     },

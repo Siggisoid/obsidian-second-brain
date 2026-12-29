@@ -42,6 +42,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .world #top > :not(#workshop), .world #number { display: none; }
 .world #bar { inset: auto 20px 200px auto; width: min(320px, 60vw); background: none; padding: 0; }
 .world #bar > * { pointer-events: none; }
+.world #ask button { display: none; }
 .world #talk { width: 100%; max-height: 40vh; overflow: hidden; text-align: right; text-shadow: 0 1px 6px #000, 0 0 18px #000; }
 .world #talk.old { opacity: 0; transition: opacity .6s; }
 #number { position: fixed; top: 24px; left: 24px; color: var(--gold); text-decoration: none; }
@@ -155,7 +156,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 <script type="module">
 import { openEar } from "./ear.js";
 import { createOrb, layoutMemory } from "./orb.js";
-import { calledFor, isGoodbye, isNoise, verdict } from "./wake.js";
+import { calledFor, isForWorld, isGoodbye, isNoise, isToBuild, verdict } from "./wake.js";
 
 const HISTORY = 20;
 const $ = (s) => document.querySelector(s);
@@ -242,14 +243,13 @@ function closeWorld() {
 }
 $("#workshop").onclick = () => (inWorld() ? closeWorld() : openWorld());
 
-const WORKSHOP = "(?:werkstatt|3d[ -]?studio|3d[ -]?programm|studio)";
-const FOR_WORLD = /^(?:bitte |kannst du |könntest du )*(?:bau|erstell|erschaff|konstruier|zeichne|mal[e ]|zeig\p{L}* (?:mir )?.*(?:karte|route|weg|bild|foto)|wo (?:ist|liegt) \p{Lu}|route|fahr)/iu;
+const WORKSHOP = "(?:werkstatt|3d[ -]?studio|3d[ -]?programm)";
 /** Orders for the workshop, without the language model. Resolves the answer or "". */
 async function askWorld(text) {
   if (new RegExp(`(?:schließ|verlass|beend|mach).*${WORKSHOP}.*|^zurück zu (?:dir|jarvis)`, "i").test(text) && !/ auf\b/.test(text) && inWorld()) { closeWorld(); return "Bin wieder hier."; }
   if (new RegExp(`(?:öffne|öffnen|zeig|starte|geh in).*${WORKSHOP}`, "i").test(text) && !$("#workshop").hidden) { openWorld(); return "Hier ist meine Werkstatt. Was soll ich bauen?"; }
   if (!inWorld()) {
-    if ($("#workshop").hidden || !FOR_WORLD.test(text)) return "";
+    if ($("#workshop").hidden || !isForWorld(text)) return "";
     openWorld();
   }
   for (let i = 0; i < 80 && !$("#world").contentWindow?.jarvisWorld?.jobs; i++) await new Promise((r) => setTimeout(r, 100));
@@ -275,7 +275,8 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
     }
     model ||= (await api("/v1/info", { signal: mine.signal })).model;
     // Notes only for questions: next to an order they make a small model do odd things.
-    const content = shown === text && /\?|^(?:wer|was|wann|wo|wie|welche|warum|wieso|erzähl|weißt|kennst|habe? ich)(?!\p{L})/iu.test(text) ? await recall(text) : text;
+    const content = shown === text && /\?|^(?:wer|was|wann|wo|wie|welche|warum|wieso|erzähl|weißt|kennst|habe? ich)(?!\p{L})/iu.test(text) ? await recall(text)
+      : inWorld() && isToBuild(text) ? `${text}\n[Use world_build with parts. Do not draw it.]` : text;
     const messages = [...history, { role: "user", content }];
     const data = await api("/v1/chat/completions", {
       method: "POST", headers: { "Content-Type": "application/json" },

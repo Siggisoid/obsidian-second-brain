@@ -173,9 +173,12 @@ def in_world(action: str, **args) -> str:
 
 @mcp.tool()
 def world_build(name: str, parts: list[Part] | None = None) -> str:
-    """Build a 3D object in Jarvis' workshop. There are finished plans for haus, auto, baum,
-    tannenbaum, roboter, rakete, schneemann, tisch, stuhl, katze, hund, flugzeug and burg: for
-    those give only the name. Everything else needs 6 to 25 parts that touch each other."""
+    """Build a 3D object in Jarvis' workshop. Finished plans, give only the name: haus, auto, baum,
+    tannenbaum, palme, blume, pilz, roboter, rakete, flugzeug, schiff, fahrrad, schneemann, tisch,
+    stuhl, sofa, bett, lampe, katze, hund, burg, leuchtturm, schwert, krone. Everything else needs
+    8 to 25 parts, from the bottom to the top. The ground is y=0, nothing lies below it. A part on
+    the ground has the centre y = height / 2, a part on another one y = its top + height / 2.
+    Every part touches another, left and right mirror each other in x."""
     return in_world("build", name=name, parts=[dict(p) for p in parts or []])
 
 

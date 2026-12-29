@@ -294,8 +294,10 @@ def test_wake_word_goodbye_and_spoken_approval():
     same(isGoodbye("Danke, und jetzt Musik"), false);
     same(verdict("Ja."), true); same(verdict("Ja, bitte erlauben!"), true);
     same(verdict("Nein, danke"), false); same(verdict("Ja, und wie wird das Wetter"), null);
+    for (const it of ["Bau mir ein Haus.", "Mal mir ein Herz", "Zeig mir den Weg von Berlin nach Hamburg", "Zeig mir ein Bild vom Eiffelturm"]) same(isForWorld(it), true);
+    for (const other of ["Erstelle einen Ordner", "Mal eine Frage", "Fahr den PC herunter", "Wo ist mein Handy?", "Zeig mir meine Bilder"]) same(isForWorld(other), false);
     """
-    script = f"import {{ calledFor, isGoodbye, verdict }} from {json.dumps(module)};{cases}"
+    script = f"import {{ calledFor, isForWorld, isGoodbye, verdict }} from {json.dumps(module)};{cases}"
     done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
 

@@ -36,7 +36,7 @@ class Assistant extends Emitter {
     const { build, change, map, draw, show } = this.jobs;
     let m;
     if ((m = /\b(?:route|weg|fahr\w*)\b.*?(?:von (.+?) )?(?:nach|zu[mr]?|bis) (.+)$/i.exec(text.replace(/[.?!]+$/, '')))) return map({ from: m[1], to: m[2] });
-    if ((m = /^(?:zeig\w* (?:mir )?(.+?) auf der (?:karte|map)|wo (?:ist|liegt) (.+))$/i.exec(text.replace(/[.?!]+$/, '')))) return map({ place: m[1] || m[2] });
+    if ((m = /^(?:zeig\w* (?:mir )?(.+?) auf der (?:karte|map)|wo liegt (.+))$/i.exec(text.replace(/[.?!]+$/, '')))) return map({ place: m[1] || m[2] });
     if ((m = /^zeig\w* mir (?:ein |mal ein )?(?:bild|foto) (?:von |vom )(?:einem |einer |der |dem )?(.+)$/i.exec(text.replace(/[.?!]+$/, '')))) return show({ topic: m[1] });
     if (/\b(mal|male|zeichne)\b/.test(n)) return draw({ text: n });
     const said = changeOf(n); // before building: "mach das Auto größer" is about the one that stands there
