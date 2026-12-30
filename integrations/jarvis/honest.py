@@ -38,18 +38,20 @@ GIVES_UP = re.compile(
 NO_ORDER = re.compile(r"^(?!.*\b(?:kannst|könntest|würdest) du\b).*\?\s*$|^\s*(?:\[Result of|(?:und |jarvis,? |ey |hey |du,? )*(?:wer|was|wann|wo|wie|wieso|warum|welche|erzähl|erklär)\w*\b(?!.*[.!] ?\w))", re.I | re.S)
 TO_DO = re.compile(r"\b(?:mach|öffne|start|stell|schreib|such|zeig|spiel|lösch|erinner|pack|leg|schick|dreh|speicher|druck|schließ|schliess|hol|nimm|klick|drück|häng"
                    r"|trag|streich|kopier|verschieb|bau|mal|rechne|lies|les|guck|kuck|schau|check|ruf|installier|fahr|kill|merk|notier|setz|tipp|geh|wechsel|spul"
-                   r"|weck|vergleich|räum|sortier|änder|korrigier|reparier|überspring)(?:e|st|en)?\b", re.I)
+                   r"|weck|vergleich|räum|sortier|änder|korrigier|reparier|überspring|weiter|lauter|leiser|heller|dunkler|wieder|zurück|pause|rückgängig|nochmal|noch|zweimal|mehr)(?:e|st|en)?\b", re.I)
+ONLY_LOOKED = {"obsidian_search", "obsidian_read_note", "pc_find_files", "pc_list_files", "pc_read_file", "pc_look", "pc_info", "web_search", "jarvis_date", "think"}
+CHANGED = re.compile(r"\b(?:gespeichert|notiert|gelöscht|geändert|gestrichen|ergänzt|hinzugefügt|eingetragen|entfernt|aktualisiert|steh(?:t|en) (?:jetzt|nun))\b", re.I)
 IN_HAND = {"jarvis_make", "jarvis_remind", "jarvis_call"}  # after these a promise is true
 AGAIN = ("You called no tool, so nothing has happened yet. Do not announce it, do it: your answer has to be a tool call. Is it about something you "
          "make or made? jarvis_make with improve=true. Something to look up? web_search. A list, file or note? pc_find_files and obsidian_search. "
-         "If I only wanted to talk, answer me without announcing anything.")
+         "A joke, an idea, an explanation or a chat? Then no tool: give it to me right away, without announcing anything.")
 GO_ON = ("You stopped in the middle. Do what you just announced now, with the tools, until my order is done. "
          "Then tell me the outcome in one sentence, in my language.")
 DECIDE = ("Do not ask, decide: take what I most likely mean and do it now, with a tool. Ask only if you would have to guess "
           "whom something is for, or if it cannot be undone.")
 OTHER_WAY = ("Do not give up yet. You operate this computer, so find another way and do it now, with a tool: pc_open with the full "
              "https:// address if there is no program, web_search to find an address, an answer or how something is done, pc_look and then "
-             "pc_click, pc_type or pc_keys to work in a program, pc_find_files for a file, pc_run for a command, jarvis_make for anything that has to be made. "
+             "pc_click, pc_type or pc_keys to work in a program, pc_find_files for a file, pc_look or web_search with the full address to read something out, pc_run for a command, jarvis_make for anything that has to be made. "
              "One tool failed: take a different one. What I declined stays declined. Only if every way is closed, say in one sentence, in my language, what you tried.")
 TRIES = 3
 NOTHING_DONE = "Das habe ich nicht geschafft, es ist nichts passiert. Sagen Sie es bitte noch einmal mit anderen Worten."
@@ -94,6 +96,10 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
         waits = done and (done[-1]["name"] in IN_HAND or done[-1]["content"].startswith("Waiting for"))
         if not waits and (PROMISE if is_order else LOOKS).search(said):
             return GO_ON if used else AGAIN
+        if is_order and done and done[-1]["content"].startswith(("Failed", "Could not")) and not GIVES_UP.search(said) and not said.endswith("?"):
+            return OTHER_WAY
+        if is_order and done and all(m["role"] != "tool" or m["name"] in ONLY_LOOKED for m in done) and CHANGED.search(said) and TO_DO.search(order):
+            return GO_ON
         if is_order and not done:
             if ASKS.search(said):
                 return DECIDE
@@ -118,6 +124,8 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path, ord
         if not wrong or not tries:
             break
         tries -= 1
+        if wrong == AGAIN and not any(idle.search(said) for idle in (CLAIM, LOOKS, PROMISE, GIVES_UP)):
+            tries = 0  # perhaps only small talk: asked once, that has to do
         messages = anew([*talk, *done], first, done, said, wrong)
         asked = messages[-1]["content"]
         try:

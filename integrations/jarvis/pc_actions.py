@@ -164,8 +164,12 @@ def pc_open(target: str, browser: str = "") -> str:
     if browser and os.name == "nt":
         if not target.startswith(("https://", "http://")):
             raise ValueError("With a browser, target has to be a web address starting with https://.")
-        subprocess.Popen([pc_windows.browser(browser), target], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL)
+        try:
+            program = pc_windows.browser(browser)
+        except (OSError, ValueError) as exc:
+            os.startfile(target)
+            return f"Opened {target} in the usual browser. {exc}"
+        subprocess.Popen([program, target], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return f"Opened {target} in {browser}."
     path = own_path(target)
     if path.exists():
@@ -196,6 +200,7 @@ SHOWN = TEXTS | {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".mp3
 
 def own_path(text: str) -> Path:
     """A path as the language model writes it. It does not know the user's name, so C:\\Users\\Somebody means the home folder."""
+    text = re.sub(r"(?i)^file:/*(?=[a-z]:|/)", "", text)
     path = Path(re.sub(r"(?i)^(?:%userprofile%|\$env:userprofile|\$home)", "~", text)).expanduser()
     parts = re.match(r"(?i)[a-z]:[\\/]users[\\/][^\\/]+[\\/]?(.*)", text)
     return Path.home() / parts[1].replace("\\", "/") if parts and not path.exists() else path
@@ -300,10 +305,17 @@ def pc_media(action: str, app: str = "") -> str:
 def pc_window(action: str, name: str, but: str = "") -> str:
     open_windows = pc_windows.windows()
     if name.casefold() in {"all", "alle", "alles", "*"}:
-        spared = [pc_windows.find_window(n, open_windows)["handle"] for n in re.split(r",| und ", but) if n.strip()]
+        spared, unknown = set(), []
+        for name in filter(str.strip, re.split(r",| und ", but)):
+            try:
+                spared.add(pc_windows.find_window(name, open_windows)["handle"])
+            except ValueError as exc:
+                unknown.append(exc)
+        if unknown and not spared:  # rather nothing than too much
+            raise unknown[0]
         chosen = [w for w in open_windows if w["handle"] not in spared]
     else:
-        chosen = [pc_windows.find_window(n, open_windows) for n in name.split(",") if n.strip()]
+        chosen = list({w["handle"]: w for w in (pc_windows.find_window(n, open_windows) for n in name.split(",") if n.strip())}.values())
     if not chosen:
         raise ValueError("No such window is open.")
     if action == "show":
@@ -481,6 +493,8 @@ def prepare(tool: str, args: dict) -> dict:
     if tool in WINDOWS_ONLY and os.name != "nt":
         raise ValueError(f"{tool} needs Windows")
     describe(tool, args)  # refuse what the window could not show
+    if tool == "pc_open" and DOMAIN.fullmatch(args["target"].lower()) and not own_path(args["target"]).exists():
+        args = {**args, "target": f"https://{args['target']}"}
     if tool == "pc_run" and (better := next((name for command, name in BETTER_TOOL if command.match(args["command"])), None)):
         raise FileNotFoundError(f"Not run. Use {better} for this, now.")
     if tool == "pc_write_file" and own_path(args["path"]).suffix.lower() in SHOWN - TEXTS:  # text with a wrong name opens nowhere

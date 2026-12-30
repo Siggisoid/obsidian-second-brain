@@ -82,7 +82,30 @@ def dates_in(text: str) -> list[str]:
         days = (when.date() - date.today()).days
         weekends = sum((date.today() + timedelta(days=i)).weekday() == 5 for i in range(1, days + 1))
         found[f"{day}. {MONTHS[month - 1]}"] = f"{told(when)}, that is {days // 7} weeks and {days % 7} days, {weekends} weekends; one week before is {told(when - timedelta(days=7))}"
+    if not found and (hit := re.search("|".join(DAYS), text, re.I)):
+        name = hit[0].capitalize()
+        found[f"next {name}"] = told(datetime.now() + timedelta(days=(DAYS.index(name) - date.today().weekday()) % 7))
     return [f"{name}: {what}" for name, what in found.items()]
+
+
+CLOCK = re.compile(rf"\b(?:erinner|weck|ruf|timer|wecker)\w*\b.*?\bum (?P<half>halb )?(?P<hour>\d{{1,2}}|{'|'.join(UNITS)})\b(?! ?(?:minuten|stunden|:|uhr \d))", re.I)
+
+
+def clock_time(text: str, now: datetime | None = None) -> str | None:
+    """"Erinner mich morgen um fünf": the moment, for jarvis_remind. Without morning or evening the hour people are awake."""
+    hit, now = CLOCK.search(text), now or datetime.now()
+    if not hit:
+        return None
+    hour = int(hit["hour"]) if hit["hour"].isdecimal() else UNITS.index(hit["hour"].casefold())
+    if hour > 24:
+        return None
+    due = datetime(now.year, now.month, now.day) + timedelta(hours=hour, minutes=-30 if hit["half"] else 0)
+    tomorrow, early = re.search(r"\bmorgen\b", text, re.I), re.search(r"\bweck|\bfrüh|\bmorgens\b", text, re.I)
+    if tomorrow:
+        due += timedelta(days=1)
+    if hour <= 12 and not early and (due.hour < 7 or not tomorrow and due <= now or re.search(r"abend|nachmittag", text, re.I)):
+        due += timedelta(hours=12)
+    return f"{due if due > now else due + timedelta(days=1):%Y-%m-%dT%H:%M}"
 
 
 def calculated(left: str, sign: str, right: str) -> str:

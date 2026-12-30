@@ -736,3 +736,24 @@ def test_a_word_file_is_not_written_as_text():
     with pytest.raises(FileNotFoundError, match="jarvis_make"):
         pc_actions.prepare("pc_write_file", {"path": "~/Desktop/x.docx", "content": "# x"})
     assert pc_actions.prepare("pc_write_file", {"path": "~/Desktop/x.txt", "content": "x"})
+
+
+def test_a_spoken_hour_is_a_time_of_day():
+    from datetime import datetime
+
+    from commands import clock_time
+
+    night, noon = datetime(2026, 12, 30, 2, 20), datetime(2026, 12, 30, 12, 5)
+    for text, now, due in [("Und erinner mich um fünf dran einzukaufen.", night, "2026-12-30T17:00"), ("erinner mich morgen um fünf an Mathe", night, "2026-12-31T17:00"),
+                           ("Weck mich um halb sieben", night, "2026-12-30T06:30"), ("weck mich um 6", noon, "2026-12-31T06:00"), ("erinner mich um neun", noon, "2026-12-30T21:00"),
+                           ("Erinner mich morgen um neun", noon, "2026-12-31T09:00"), ("erinner mich um 20 Uhr", noon, "2026-12-30T20:00"),
+                           ("erinner mich morgen Abend um acht", noon, "2026-12-31T20:00"), ("erinner mich um zwölf", night, "2026-12-30T12:00")]:
+        assert clock_time(text, now) == due, text
+    assert clock_time("erinner mich in fünf Minuten") is clock_time("Stell den Timer um fünf Minuten vor") is clock_time("Wie wird es um fünf?") is None
+
+
+def test_who_only_looked_has_changed_nothing(mind):
+    assert mind("Häng Butter an die Liste", ("Butter steht jetzt drauf.", "pc_read_file"), ("Butter steht drauf.", "pc_write_file")) == ("Butter steht drauf.", 2)
+    assert mind("Such die Liste", ("Milch und Eier, Sir.", "pc_read_file")) == ("Milch und Eier, Sir.", 1)
+    # Small talk that sounds like an order is asked once, not three times.
+    assert mind("Zeig mal Charme", ("Aber gern, Sir.", ""), ("Immer doch, Sir.", "")) == ("Immer doch, Sir.", 2)

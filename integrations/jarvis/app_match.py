@@ -17,6 +17,7 @@ ALIASES = [
     ["rechner", "calculator", "taschenrechner"], ["editor", "notepad"],
     ["task manager", "taskmanager", "taskmgr", "task manager leistung"], ["paint", "mspaint"], ["eingabeaufforderung", "cmd", "command prompt"],
     ["systemsteuerung", "control panel", "control"],
+    ["fortnite", "epic games launcher"], ["minecraft", "minecraft launcher"],  # games that only their launcher starts
     ["einstellungen", "settings"], ["word", "microsoft word"],
     ["vs code", "vscode", "visual studio code"]]
 

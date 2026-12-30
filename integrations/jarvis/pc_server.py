@@ -94,7 +94,7 @@ def pc_type(text: str) -> str:
 def pc_keys(keys: str, times: int = 1) -> str:
     """Press one key or shortcut in the front window, `times` times. Everywhere: "enter", "ctrl+s" save, "ctrl+z" undo,
     "ctrl+c", "ctrl+v", "ctrl+a". Browser: "ctrl+w" closes the tab, "ctrl+tab" next tab, "ctrl+f" find, "alt+left" back,
-    "f5" reload, "pagedown" scroll. "Steuerung S" is "ctrl+s". YouTube: "k" pause and play, "f" full screen on and off, ">" faster, "<" slower, "l" 10 seconds forward, "j" 10 seconds back, "m" mute."""
+    "f5" reload, "pagedown" scroll. "Steuerung S" is "ctrl+s". Spotify: "ctrl+s" shuffle, "ctrl+r" repeat. YouTube: "k" pause and play, "f" full screen on and off, ">" faster, "<" slower, "l" 10 seconds forward, "j" 10 seconds back, "m" mute."""
     return propose("pc_keys", keys=keys, **({"times": str(times)} if times != 1 else {}))
 
 
@@ -117,7 +117,9 @@ def pc_open(target: str, browser: str = "") -> str:
     ("Spotify", "Rechner", "Editor", "Einstellungen"); if it is open already, it comes to the front. A website: the
     full address ("https://www.youtube.com"), with browser="firefox", "chrome", "edge" or "opera gx" if the user names
     one. A file or folder: its path. A page of the Windows
-    settings: "ms-settings:bluetooth", "ms-settings:display", "ms-settings:nightlight". Music: "spotify:search:Bohemian Rhapsody", then
+    settings: "ms-settings:bluetooth", "ms-settings:display", "ms-settings:nightlight", ":colors" (dark mode),
+    ":personalization-background", ":easeofaccess-mousepointer", ":easeofaccess-display" (size of everything), ":sound", ":privacy-microphone",
+    ":network-status", ":printers", ":windowsupdate", ":powersleep". Music: "spotify:search:Bohemian Rhapsody", then
     pc_click on the song. A mail to write: "mailto:?subject=...&body=...", the user sends it. No such app: open its website instead."""
     return propose("pc_open", target=target, **({"browser": browser} if browser else {}))
 
@@ -125,7 +127,8 @@ def pc_open(target: str, browser: str = "") -> str:
 @mcp.tool()
 def pc_message(app: str, text: str, to: str = "") -> str:
     """Send a message to somebody from the user's own account ("Schreib Lukas auf Discord, dass ..."). app: "Discord" or
-    "WhatsApp". to: the name of the person or group, "" for the talk that is open. text: the message, worded as the user would write it, in the first person, without "Sir"."""
+    "WhatsApp". to: the name of the person or group, "" for the talk that is open. text: the message, worded as the user would write it, in the first person, without "Sir" ("mit nem Herz dahinter": put the heart there, not the words).
+    What is sent stays sent: this tool cannot delete a message."""
     return propose("pc_message", app=app, text=text, **({"to": to} if to else {}))
 
 
