@@ -175,14 +175,15 @@ def _parse_relations(fm: str) -> list[tuple[str, str]]:
     return pairs
 
 
-def build_graph(vault: Path, scope: str | None = None) -> dict:
+def build_graph(vault: Path, scope: str | None = None, skip: tuple[str, ...] = ()) -> dict:
+    """skip: folders at the top of the vault to leave out, lowercase."""
     notes: dict[str, dict] = {}
     key_to_rel: dict[str, str] = {}
     relpath_to_rel: dict[str, str] = {}
 
     for md in sorted(vault.rglob("*.md")):
         parts = md.relative_to(vault).parts
-        if _skipped(parts):
+        if _skipped(parts) or parts[0].lower() in skip:
             continue
         if not md.is_file():
             continue

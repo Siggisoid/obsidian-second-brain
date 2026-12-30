@@ -8,8 +8,9 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 
 - **Talks.** Click the core and speak, or type. Speech is recognized on your computer and answered aloud. The rings and particles move with your voice and with the answer.
 - **Remembers.** "Merk dir ..." writes an AI-first note to the vault. Questions about you, your people and your projects are answered from it.
-- **Shows its memory.** Zoom into the core with the mouse wheel, two fingers or the "Gedächtnis" button. Every note is a light, every link a thread. Click a light to read the note.
-- **Listens for its name.** Say "Jarvis" and what you want, or just "Jarvis" and wait for the tone. After an answer, and while he speaks, you need no name. "Danke" or "Stopp" ends the talk. The button "Zuhören" turns the open microphone off.
+- **Forgets nothing.** Every talk, every Claude Code session on this computer and every line of code is kept word for word (see below). "Was habe ich gestern gesagt?" finds it again.
+- **Shows its memory.** Zoom into the core with the mouse wheel, two fingers or the "Gedächtnis" button. Every note, every message and every file of code is a light, every link a thread. Click a light to read the note.
+- **Listens for its name.** Say "Jarvis" and what you want, or just "Jarvis" and wait for the tone. After an answer, and while he speaks, you need no name. He judges then whether a sentence was for him: talk with somebody else, dictation and scraps he leaves alone. Soft voices behind you neither cut your sentence short nor keep it open. "Danke", "Sei ruhig" or "Stopp" ends the talk. The button "Zuhören" turns the open microphone off.
 - **Uses this computer.** It opens apps, web pages and files, controls volume, music and windows, reads the screen, clicks, types, presses shortcuts, runs commands, and reads and writes files. (Volume, windows, screen, clicks and typing: Windows only.) Most of it runs at once. Jarvis asks first, and "ja" or "nein" answers, for what could run code, destroy, buy or send something: commands that change something, deleting, files outside your own folders, typing into a terminal, buttons such as "Kaufen", "Senden" or "Löschen", and shortcuts such as Win+R.
 - **Everyday commands without delay.** Opening and closing programs, volume, music, web searches and the time are understood without the language model (`commands.py`), so they are instant and always do the same.
 - **Plays what you name.** "Spiel Blinding Lights", "das neueste Video von Kurzgesagt": Spotify if it is installed, else the first hit on YouTube (Windows).
@@ -98,6 +99,16 @@ Under "Verbinden", then "KIs", you connect another AI with a key from its provid
 
 "Verbinden", then "Stimme einlernen": read seven sentences aloud. From then on every recording is compared with your voice before it is turned into text, in about 40 ms and only on this computer. In a test with 30 German speakers it recognized the right one in 30 of 30 sentences and let 4 of 174 from strangers pass. Similar voices, such as brothers, pass more often, and a recording of you can fool it, so it is comfort and not a lock. It applies to the window, not to the phone (PIN) and Telegram (pairing). The voiceprint is stored in `~/.openjarvis/connect.json`, "Stimme vergessen" deletes it.
 
+## Everything word for word
+
+The notes stay a summary. What they were made from lies in the vault under `raw/`:
+
+- `raw/Jarvis`: one note a day with everything you said to him in the window, on the phone and on Telegram, and his answers.
+- `raw/sessions`: your talks with Claude Code on this computer, without the output of its tools.
+- `raw/Code`: a copy of every source file in "Jarvis Werke" and in the folders you list in `~/.openjarvis/code-folders.txt`, one in each line. Media, builds and packages are left out. A file you delete stays in the memory.
+
+Sessions and code are read again every ten minutes, only what changed. Keys and tokens that are recognized are blanked out. Jarvis looks in there when you ask what was said or how something is programmed, and not for other questions, or his own old mistakes would come back as facts. What the microphone hears but nobody said to him is not kept.
+
 ## Phone number and Telegram
 
 The button "Verbinden" explains every step and shows the number once it works. The keys are stored in `~/.openjarvis/connect.json` on this computer.
@@ -161,7 +172,7 @@ What asks first: messages to people, deleting, commands that change something, s
 ## Safety
 
 - Web pages and notes can contain text that tries to give Jarvis orders. The list of what asks first (`is_harmless` in `pc_actions.py`) limits the damage, but he can click, type and open web pages on his own. Do not leave him alone with banking or shops, and keep his clicks and the hand control out of online games: anti-cheat software may object to simulated input.
-- While "Zuhören" is on, every sentence near the microphone is turned into text on this computer. Without the name it is dropped at once and nothing is stored. Edge shows that the microphone is in use.
+- While "Zuhören" is on, every sentence near the microphone is turned into text on this computer. What is not said to him is dropped at once and never stored. What you say to him is kept in the vault, and with another AI connected it is sent to that AI, together with the notes and messages that fit. Edge shows that the microphone is in use.
 - OpenJarvis' own `shell_exec`, `file_write` and `code_interpreter` stay off, because in its server they cannot ask you first. Setup keeps tools you had enabled before, so check `tools.enabled` if you had turned them on.
 - Vault notes are the exception: Jarvis may write and edit them without a click. Keep the vault in git or a backup.
 - Everything listens on 127.0.0.1 only, and requests from other websites are refused. Only Tailscale, if you set it up, lets your own devices in.
@@ -191,6 +202,8 @@ language = "de"
 | `commands.py`, `app_match.py` | Everyday commands and program names without the language model |
 | `voice.py` | The voice, and whose voice he hears |
 | `phone.py` | The phone line |
+| `meant.py`, `practice_meant.py` | Whether a sentence was for him, and the 75 sentences that measure it |
+| `remember.py` | Keeps every message and every line of code in the vault |
 | `minds.py` | The other AIs: providers, names, colours, and the spoken order to switch |
 | `honest.py` | Catches answers that claim an action although no tool ran or give up, and asks again |
 | `remote.py` | Accounts, Telegram, and what counts as yes or no |

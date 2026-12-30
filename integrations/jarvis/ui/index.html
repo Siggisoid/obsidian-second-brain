@@ -103,6 +103,11 @@ dialog pre { max-height: 40vh; overflow: auto; margin: 0 0 20px; padding: 12px; 
 dialog div { display: flex; gap: 8px; justify-content: flex-end; }
 #yes { color: #1c130a; background: var(--gold); border: 0; border-radius: 8px; padding: 10px 18px; }
 #text { font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#text code { font: 13px/1.5 Consolas, ui-monospace, monospace; }
+.message { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--gold) 5%, transparent); }
+.message.mine { margin-left: 28px; background: color-mix(in srgb, var(--gold) 13%, transparent); }
+.message.wanted { outline: 1px solid var(--gold); }
+.message small { display: block; margin-bottom: 4px; color: var(--dim); }
 #text b { color: var(--gold); font-weight: 600; }
 #text button { background: none; border: 0; padding: 0; color: var(--gold); text-decoration: underline; text-align: left; }
 [hidden] { display: none !important; }
@@ -774,7 +779,19 @@ async function openNote(note) {
     }
   } catch { body = "Diese Notiz lässt sich nicht lesen."; }
   if ($("#note .path").textContent !== note.path) return; // another note was opened meanwhile
-  $("#text").replaceChildren(...render(body.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim()));
+  body = body.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+  if (note.type === "code") return $("#text").replaceChildren(Object.assign(document.createElement("code"), { textContent: body.replace(/^[\s\S]*?\n(`{3,})\S*\n([\s\S]*)\n\1$/, "$2") }));
+  const parts = body.split(/^(?=\*\*(?:User|Agent|Jarvis)\*\* \([^)\n]*\))/m); // a talk: every message for itself
+  if (parts.length < 2) return $("#text").replaceChildren(...render(body));
+  const messages = parts.slice(/^\*\*(?:User|Agent|Jarvis)\*\* \(/.test(parts[0]) ? 0 : 1).map((part) => {
+    const [, who, when, words] = part.match(/^\*\*(\w+)\*\* \(([^)\n]*)\)[^\n]*\n+([\s\S]*)$/) || [, "", "", part];
+    const box = Object.assign(document.createElement("div"), { className: who === "User" ? "message mine" : "message" });
+    box.append(Object.assign(document.createElement("small"), { textContent: `${{ User: "Du", Agent: "Claude" }[who] || who}, ${when}` }), words.trim());
+    return box;
+  });
+  $("#text").replaceChildren(...messages);
+  const wanted = messages[Number(note.path.split(".md#")[1])];
+  wanted?.classList.add("wanted"); wanted?.scrollIntoView({ block: "center" });
 }
 // Headings and links only, built as DOM nodes so note text can never run as HTML.
 function render(text) {
@@ -1043,7 +1060,7 @@ placeMenu();
 async function countThings() {
   const get = (path) => fetch(path).then((r) => r.json()).catch(() => null);
   const [works, open] = await Promise.all([get("/works"), get("/tasks")]);
-  if (memory) $("#memory").dataset.info = `${memory.nodes.length} Notizen`;
+  if (memory) $("#memory").dataset.info = `${memory.nodes.length.toLocaleString(lang)} Einträge`;
   if (works) $("#works").dataset.info = works.works.length === 1 ? "1 Stück" : `${works.works.length} Stück`;
   if (open) $("#tasks").dataset.info = `${open.tasks.length + open.reminders.length} offen`;
 }

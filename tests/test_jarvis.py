@@ -14,6 +14,7 @@ import urllib.request
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
@@ -27,6 +28,7 @@ import minds  # noqa: E402
 import pc_actions  # noqa: E402
 import pc_hand  # noqa: E402
 import pc_windows  # noqa: E402
+import remember  # noqa: E402
 import remote  # noqa: E402
 import setup_jarvis  # noqa: E402
 import start  # noqa: E402
@@ -743,7 +745,7 @@ def test_a_garbled_tool_call_gets_a_second_try(monkeypatch):
 
 def test_only_fitting_notes_come_with_a_question(monkeypatch):
     notes = [{"path": "People/Mia.md", "snippet": "Mia hat am 14. Februar Geburtstag."}, {"path": "Health/Health Dashboard.md", "snippet": "Sleep"}]
-    monkeypatch.setattr(start.vault_ops, "search", lambda text, limit: notes)
+    monkeypatch.setattr(start.vault_ops, "search", lambda text, limit, **_: notes)
     asked = start.with_notes("Wann hat Mia Geburtstag?")
     assert "14. Februar" in asked and "Dashboard" not in asked
     assert start.with_notes("Was hab ich gerade alles offen?") == "Was hab ich gerade alles offen?"
@@ -1423,3 +1425,42 @@ def test_he_knows_when_he_is_not_meant(face, monkeypatch):
     monkeypatch.setattr(start, "ollama", lambda path, data: (_ for _ in ()).throw(OSError()))
     assert face("/meant", said, Origin=OWN)[1] == {"meant": True}
     assert start.GREETING.fullmatch("Hallo, Jarvis!") and not start.GREETING.fullmatch("Hallo, öffne Spotify")
+
+
+def test_every_word_and_every_line_is_remembered(face, tmp_path, monkeypatch):
+    vault, code, claude = tmp_path / "vault", tmp_path / "Projekte", tmp_path / "claude"
+    vault.mkdir()
+    (vault / "Mia.md").write_text("# Mia\n- [ ] Geschenk kaufen", encoding="utf-8")
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(vault))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(claude))
+    (code / "Spiel" / "node_modules").mkdir(parents=True)
+    source = "".join(f"zeile_{i} = {i}  # - [ ] ```\n" for i in range(9000))
+    (code / "Spiel" / "main.py").write_text(source, encoding="utf-8")
+    (code / "Spiel" / "node_modules" / "x.js").write_text("no", encoding="utf-8")
+    (claude / "projects" / "p").mkdir(parents=True)
+    lines = [{"type": role, "uuid": str(i), "sessionId": "abcdefgh-1", "timestamp": "2026-12-30T10:00:00Z", "message": {"content": text}}
+             for i, (role, text) in enumerate([("user", "Bau mir einen Turm."), ("assistant", "Steht.")])]
+    (claude / "projects" / "p" / "abcdefgh-1.jsonl").write_text("\n".join(map(json.dumps, lines)), encoding="utf-8")
+
+    start.keep("phone", "Mein Schlüssel ist sk-ant-" + "a" * 30, "<think>hm</think>Verstanden, Sir.")
+    start.keep("Fenster", "Zweite Frage", "Zweite Antwort")
+    for _ in range(2):  # the second time there is nothing to do
+        remember.sync(vault, [code])
+    talk = next((vault / "raw" / "Jarvis").glob("*.md")).read_text(encoding="utf-8")
+    assert "Zweite Frage" in talk and "Telefon)" in talk and "sk-ant" not in talk and "hm" not in talk and talk.count("---") == 2
+    parts = [(vault / "raw" / "Code" / "Projekte" / "Spiel" / name).read_text(encoding="utf-8") for name in ("main.py.md", "main.py part 2.md", "main.py part 3.md")]
+    assert "".join(p.split("````py\n")[1].split("````")[0] for p in parts) == source
+    assert not list(vault.rglob("x.js*")) and len(list((vault / "raw" / "sessions").glob("*.md"))) == 1
+
+    graph = face("/memory")[1]
+    titles = {n["title"]: n for n in graph["nodes"]}
+    assert {"Mia", "Du: Zweite Frage", "Jarvis: Zweite Antwort", "Du: Bau mir einen Turm.", "Claude: Steht.", "main.py", "main.py part 2"} <= set(titles)
+    assert titles["main.py"]["folder"] == "Code Spiel" and {"from": titles["Du: Zweite Frage"]["path"], "to": titles["Jarvis: Zweite Antwort"]["path"]} in graph["edges"]
+    assert "Zweite Frage" in face(f"/note?path={quote(titles['Du: Zweite Frage']['path'])}")[1]["content"]
+    assert [t["text"] for t in face("/tasks")[1]["tasks"]] == ["Geschenk kaufen"]  # no boxes out of the code
+    assert "raw/Jarvis" not in start.with_notes("Was ist die zweite Antwort?") and "Zweite Frage" in start.with_notes("Was habe ich zur zweiten Frage gesagt?")
+    assert "Verstanden" in start.with_notes("Was haben wir heute besprochen?") and "Verstanden" not in start.with_notes("Was haben wir gestern besprochen?")
+    assert "zeile_8765 = 8765" in start.with_notes("In welcher Datei steht der Code mit zeile_8765?")
+    (code / "Spiel" / "main.py").unlink()
+    remember.sync(vault, [code, vault.parent])  # a folder around the vault itself is left alone
+    assert (vault / "raw" / "Code" / "Projekte" / "Spiel" / "main.py.md").is_file() and not (vault / "raw" / "Code" / tmp_path.name).exists()

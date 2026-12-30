@@ -28,7 +28,7 @@ from collections import OrderedDict
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from threading import Lock
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 _VAULT_ENV = "OBSIDIAN_VAULT_PATH"
 
@@ -804,7 +804,7 @@ def _report_semantic_fallback(
 def search(
     query: str, *, limit: int = 6, semantic: Optional[bool] = None,
     on_semantic_fallback: Optional[Callable[[str], None]] = None,
-    with_scores: bool = False,
+    with_scores: bool = False, skip: Tuple[str, ...] = (),
 ) -> List[Dict[str, Any]]:
     """Bounded keyword search over vault markdown, fused with local semantic search
     when an embedding index + Ollama are available (else pure lexical).
@@ -818,7 +818,9 @@ def search(
     "lexical" (raw term score) or "fused" (RRF score, plus "semantic_score", the
     note's best-chunk cosine). Off by default, so the MCP output is unchanged.
     The eval harness turns it on to judge no-answer cases against a threshold.
-    Ranking is identical either way."""
+    Ranking is identical either way.
+
+    skip: path prefixes to leave out, such as ("raw/",). They are not read at all."""
     vault = resolve_vault()
     terms = _query_terms(query)
     if not terms:
@@ -846,6 +848,8 @@ def search(
             truncated = True
             break
         seen.append(md.relative_to(vault).as_posix())
+        if seen[-1].startswith(skip or "\0"):
+            continue
         entry = _scan_entry(md, vault)
         if entry is None:
             continue
