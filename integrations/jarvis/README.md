@@ -104,7 +104,7 @@ Under "Verbinden", then "KIs", you connect another AI with a key from its provid
 The notes stay a summary. What they were made from lies in the vault under `raw/`:
 
 - `raw/Jarvis`: one note a day with everything you said to him in the window, on the phone and on Telegram, his answers, and every tool he used with its result.
-- `raw/Claude`: your talks with Claude Code on this computer with every thought, command and output. Talks in the cloud are not on this computer and therefore missing.
+- `raw/Claude`: your talks with Claude Code on this computer with every thought, command and output. Talks in the cloud are not on this computer: ask Claude there for a file and put it into this folder.
 - `raw/Code`: a copy of every source and text file in "Jarvis Werke" and in the folders you list in `~/.openjarvis/code-folders.txt`, one in each line. Media, builds, packages and data files over 2 MB are left out. A file you delete stays in the memory.
 
 Sessions and code are looked at again every minute, and only what changed is read. Keys and tokens that are recognized are blanked out. Jarvis looks in there when you ask what was said or how something is programmed, and not for other questions, or his own old mistakes would come back as facts. What the microphone hears but nobody said to him is not kept.

@@ -1450,6 +1450,8 @@ def test_every_word_and_every_line_is_remembered(face, tmp_path, monkeypatch):
     lines = [{"type": role, "uuid": str(i), "sessionId": "abcdefgh-1", "timestamp": "2026-12-30T10:00:00Z", "message": {"content": text}}
              for i, (role, text) in enumerate([("user", "Bau mir einen Turm."), ("assistant", [{"type": "thinking", "thinking": "Hoch oder breit?"}, {"type": "tool_use", "name": "Bash", "input": {"command": "ls turm"}}]),
                                                ("user", [{"type": "tool_result", "content": [{"type": "text", "text": "turm.obj"}]}]), ("assistant", [{"type": "text", "text": "Steht."}])])]
+    lines.append({"type": "attachment", "timestamp": "2026-12-30T10:01:00Z", "attachment": {"type": "queued_command", "prompt": "Und schneller!", "source_uuid": "1", "origin": {"kind": "human"}}})
+    lines.append(lines[-1])
     (claude / "projects" / "p" / "abcdefgh-1.jsonl").write_text("\n".join(map(json.dumps, lines)), encoding="utf-8")
 
     start.keep("phone", "Mein Schlüssel ist sk-ant-" + "a" * 30, "<think>hm</think>Verstanden, Sir.")
@@ -1465,11 +1467,12 @@ def test_every_word_and_every_line_is_remembered(face, tmp_path, monkeypatch):
     assert "".join(p.split("````py\n")[1].split("````")[0] for p in parts) == source
     assert not list(vault.rglob("x.js*")) and len(list((vault / "raw" / "Claude").glob("*.md"))) == 1
 
+    assert next((vault / "raw" / "Claude").glob("*.md")).read_text(encoding="utf-8").count("Und schneller!") == 1
     settings = (vault / "raw" / "Code" / "Projekte" / "Spiel" / "server.ini.md").read_text(encoding="utf-8")
     assert "geheim12345" not in settings and "port=80" in settings
     graph = face("/memory")[1]
     titles = {n["title"]: n for n in graph["nodes"]}
-    assert {"Mia", "Du: Zweite Frage", 'Getan: pc_open {"target": "discord"}', "Ergebnis: Discord is open now", "Du: Danke, Jarvis", "Gedanke: Hoch oder breit?", "Getan: Bash command: ls turm", "Ergebnis: turm.obj", "Jarvis: Zweite Antwort", "Du: Bau mir einen Turm.", "Claude: Steht.", "main.py", "main.py part 2"} <= set(titles)
+    assert {"Mia", "Du: Zweite Frage", 'Getan: pc_open {"target": "discord"}', "Ergebnis: Discord is open now", "Du: Danke, Jarvis", "Gedanke: Hoch oder breit?", "Getan: Bash command: ls turm", "Ergebnis: turm.obj", "Jarvis: Zweite Antwort", "Du: Bau mir einen Turm.", "Du: Und schneller!", "Claude: Steht.", "main.py", "main.py part 2"} <= set(titles)
     assert titles["main.py"]["folder"] == "Code Spiel" and {"from": titles["Du: Zweite Frage"]["path"], "to": titles['Getan: pc_open {"target": "discord"}']["path"]} in graph["edges"]
     assert "Zweite Frage" in face(f"/note?path={quote(titles['Du: Zweite Frage']['path'])}")[1]["content"]
     assert [t["text"] for t in face("/tasks")[1]["tasks"]] == ["Geschenk kaufen"]  # no boxes out of the code

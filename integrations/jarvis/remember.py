@@ -58,13 +58,21 @@ def talk(vault: Path, channel: str, said: str, answer: str, tools: list[dict] = 
 
 def steps(transcript: Path):
     """Every step in a transcript of Claude Code: who, when, what."""
+    told = set()
     with transcript.open(encoding="utf-8", errors="ignore") as lines:
         for line in lines:
             try:
                 entry = json.loads(line)
             except ValueError:
                 continue  # half written
-            content = (entry.get("message") or {}).get("content") if isinstance(entry, dict) and entry.get("type") in {"user", "assistant"} else None
+            if not isinstance(entry, dict):
+                continue
+            content = (entry.get("message") or {}).get("content") if entry.get("type") in {"user", "assistant"} else None
+            if (extra := entry.get("attachment") or {}).get("type") == "queued_command" and (extra.get("origin") or {}).get("kind", "human") == "human":
+                if (mark := extra.get("source_uuid") or line) in told:
+                    continue  # handed over again after a restart
+                told.add(mark)
+                entry["type"], content = "user", extra.get("prompt")  # written while Claude was at work
             when = str(entry.get("timestamp") or "")[:19].replace("T", " ") if content else ""
             for part in [{"type": "text", "text": content}] if isinstance(content, str) else content or ():
                 kind = part.get("type") if isinstance(part, dict) else None
