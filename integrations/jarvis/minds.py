@@ -15,6 +15,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -34,8 +35,16 @@ KNOWN = {
     "mistral": ("Mistral", "https://api.mistral.ai/v1", [r"mistral-medium-latest", r"mistral-large-latest"], {}),
     "deepseek": ("DeepSeek", "https://api.deepseek.com/v1", [r"deepseek-chat", r"deepseek-v[\d.]+-flash"], {}),
     "grok": ("Grok", "https://api.x.ai/v1", [r"grok-[\d.-]+-fast-non-reasoning", r"grok-[\d.-]+"], {}),
+    "groq": ("Groq", "https://api.groq.com/openai/v1", [r"openai/gpt-oss-120b", r"llama-[\d.]+-70b-versatile"], {}),
     "openrouter": ("OpenRouter", "https://openrouter.ai/api/v1", [r"openrouter/auto"], {}),
 }
+# How the keys of each provider begin, the special ones first.
+KEYS = {"anthropic": r"sk-ant-[\w-]{20,}", "openrouter": r"sk-or-[\w-]{20,}", "gemini": r"(?:AIza|AQ\.)[\w.-]{20,}", "grok": r"xai-\w{20,}", "groq": r"gsk_\w{20,}",
+        "deepseek": r"sk-[0-9a-f]{32}", "chatgpt": r"sk-[\w-]{30,}"}
+CHATS = {"chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "gemini.google.com": "Gemini", "claude.ai": "Claude", "chat.mistral.ai": "Mistral", "chat.deepseek.com": "DeepSeek",
+         "grok.com": "Grok", "copilot.microsoft.com": "Copilot", "character.ai": "Character.AI", "poe.com": "Poe", "www.perplexity.ai": "Perplexity"}
+# Programs that run an AI on the own computer, by their port.
+NEAR = {1234: "LM Studio", 1337: "Jan", 4891: "GPT4All", 5000: "Text Generation WebUI", 5001: "KoboldCpp", 8080: "llama.cpp", 11434: "Ollama"}
 HEARD = {  # the speech recognition writes them by ear
     "chatgpt": r"(?:chat|tsch[äa]tt?|jet) ?(?:g ?p ?t|gbt|gpd)|gpt|open ?ai", "gemini": r"[gj]emini|d?schemini", CLAUDE: r"claude?|cloude?|klaude?|klode?|clode?",
     "mistral": r"mistrale?", "deepseek": r"deep ?s[ei]+[ck]k?|diep ?s[ie]+k", "grok": r"gr[oa]c?[kq]|krock?", "openrouter": r"open ?(?:router|ruter)",
@@ -198,8 +207,54 @@ def try_out(mind: dict, patterns: list[str], is_own: bool) -> None:
     mind["only_talks"] = not ask("", mind, question, quick=False)["choices"][0]["message"].get("tool_calls")
 
 
+def read(text: str) -> dict:
+    """What somebody pasted: a key, an address, both, or a whole example with curl or Python."""
+    text, found = text.strip(), {}
+    if model := re.search(r"""\bmodel(?:l|_name|_id)?["']?\s*[:=]\s*["']?([\w./:@-]+)""", text, re.I):
+        found["model"] = model[1]
+        text = text.replace(model[0], " ")
+    if url := re.search(r"https?://[^\s\"'<>\\,]+", text) or re.search(r"(?<![\w@.-])(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d{2,5})?(?:/[\w./-]*)?(?![\w-])", text, re.I):
+        found["url"] = url[0].rstrip(".;)")
+        text = text.replace(url[0], " ")
+    for kind, pattern in KEYS.items():
+        if key := re.search(rf"(?<![\w-]){pattern}(?![\w-])", text):
+            found.update(kind=kind, key=key[0])
+            break
+    else:
+        key = re.search(r"""(?:bearer|api[_ -]?key|schlüssel|token|key)["']?\s*[:= ]\s*["']?([\w.+/=-]{6,})""", text, re.I) or re.search(r"(?<![\w-])([\w.+/=-]{16,})(?![\w-])", text)
+        if key:
+            found["key"] = key[1]
+    if "url" in found:
+        host = urlsplit(found["url"] if "://" in found["url"] else f"//{found['url']}").hostname or ""
+        if host in CHATS:
+            raise ValueError(f"Das ist die Seite, auf der du mit {CHATS[host]} schreibst. Jarvis braucht stattdessen einen API-Schlüssel. Tipp unten auf den Anbieter, dort holst du ihn.")
+        found["kind"] = next((kind for kind, known in KNOWN.items() if urlsplit(known[1]).hostname == host), "")
+    return found
+
+
+def near(but: str = "") -> list[dict]:
+    """The AIs that run on this computer right now. but: the model that is Jarvis' own."""
+    def look(port: int) -> list[dict]:
+        place = f"http://127.0.0.1:{port}"
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"{place}/{'api/tags' if port == 11434 else 'v1/models'}", timeout=1.5) as res:
+                listed = json.load(res)
+            models = [m["name"] for m in listed["models"] if m.get("size", 0) < 24e9] if port == 11434 else [m["id"] for m in listed["data"]]  # shortcut: bigger ones freeze a home computer, compare with its memory when that is wrong
+        except (OSError, KeyError, TypeError, ValueError):
+            return []
+        return [{"name": NEAR[port], "url": f"{place}/v1", "model": m} for m in models if m != but and "embed" not in m][:8]
+
+    with ThreadPoolExecutor(len(NEAR)) as pool:
+        return [one for found in pool.map(look, NEAR) for one in found]
+
+
 def connect(given: dict) -> tuple[str, dict]:
     """A new AI from the form, tried out."""
+    if text := str(given.get("text", "")):
+        given = {**read(text), **{key: value for key, value in given.items() if value}}
+        if not given.get("url") and not given.get("kind"):
+            raise ValueError("Ich erkenne nicht, zu wem dieser Schlüssel gehört. Tipp unten den Anbieter an, oder füge die Adresse deiner KI dazu ein." if given.get("key")
+                             else "Darin finde ich weder einen Schlüssel noch eine Adresse.")
     kind, key = str(given.get("kind", "")), str(given.get("key", "")).strip()
     called, is_own = " ".join(str(given.get("name", "")).split())[:30], kind not in KNOWN
     if not is_own:
@@ -227,7 +282,7 @@ def connect(given: dict) -> tuple[str, dict]:
             try_out(mind, patterns, is_own)
             return kind, {**mind, **({"called": called} if called and called != name else {})}
         except (KeyError, IndexError, TypeError, AttributeError, json.JSONDecodeError):
-            problem = "antwortet nicht so, wie es sein soll. Stimmt die Adresse? Sie muss das Format von OpenAI sprechen"
+            problem = "antwortet, aber nicht wie eine KI für Programme. Die Adresse gehört wohl zu einer Webseite. Frag den Anbieter oder wer sie gebaut hat nach der Adresse der API im Format von OpenAI, sie endet meist auf /v1"
         except OSError as exc:
             problem = reason(exc)[0]
             if is_own and getattr(exc, "code", 0) in {400, 404, 405, 422}:
@@ -334,6 +389,14 @@ def written_call(text: str, tools: list[dict]) -> dict | None:
     return None
 
 
+def from_ollama(message: dict) -> dict:
+    """An answer of Ollama in the OpenAI format."""
+    for i, one in enumerate(message.get("tool_calls") or []):
+        one.update(id=one.get("id") or f"own_{time.time_ns()}_{i}", type="function")
+        one["function"]["arguments"] = json.dumps(one["function"]["arguments"])
+    return {"model": MODEL, "choices": [{"index": 0, "message": message, "finish_reason": "stop"}], "usage": {}}
+
+
 def ask(key: str, mind: dict, request: dict, quick: bool = True) -> dict:
     """The answer of another AI, in the OpenAI format."""
     # No temperature and no limit: several models refuse a question that comes with one.
@@ -343,7 +406,12 @@ def ask(key: str, mind: dict, request: dict, quick: bool = True) -> dict:
     if mind.get("plain"):
         given.pop("tools", None)
         given["messages"] = in_words(given["messages"], tools)
-    answer = call(mind, "chat/completions", given, 60 if quick else 600)
+    if ":11434/" in mind["url"]:  # by the other door Ollama forgets the beginning of a long talk
+        told = [{**as_ollama(m), **({"images": m["images"]} if m.get("images") else {})} for m in request["messages"]]
+        answer = from_ollama(call({**mind, "url": mind["url"].removesuffix("/v1")}, "api/chat", {"model": mind["model"], "messages": told, "tools": given.get("tools", []), "stream": False,
+                                  "think": False, "options": {"num_ctx": 32768}}, 300)["message"])
+    else:
+        answer = call(mind, "chat/completions", given, 60 if quick else 600)
     message = answer["choices"][0]["message"]
     if isinstance(message.get("content"), str):
         message["content"] = re.sub(r"(?s)^.*?</think>\s*", "", message["content"])  # nobody wants to hear that

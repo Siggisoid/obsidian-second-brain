@@ -51,6 +51,15 @@ MEDIA = [
     (r"(?:vorheriges|voriges|letztes) (?:lied|song|titel)", "previous", "Das vorige."),
     (r"(?:mach |stopp |stoppe |pausier |pausiere |halt )?(?:die |das )?(?:musik|lied|video|wiedergabe)(?: (?:aus|an|weiter|pause|pausieren|stoppen|anhalten|abspielen))|(?:pausiere?|stoppe?|spiele?) (?:die |das )?(?:musik|lied|video|wiedergabe)(?: weiter| ab)?", "play_pause", "Okay."),
 ]
+KARTE = r"(?:die karte|auf der karte|es|das)"
+VIEWS = [(rf"(?:zoom\w* )?(?:{KARTE} )?(?:mal |bitte |noch |etwas |ein bisschen )*(?:näher(?: ran| heran| rein| dran)?|ran|rein|größer)(?: zoomen| gehen)?|geh (?:mal |bitte |noch )*näher (?:ran|heran|rein|dran)", "closer"),
+         (rf"(?:zoom\w* )?(?:{KARTE} )?(?:mal |bitte |noch |etwas |ein bisschen )*(?:weiter )?(?:raus|weg|heraus)(?: zoomen| gehen)?|geh (?:mal |bitte |noch )*weiter (?:raus|weg)", "farther"),
+         (r"(?:zeig\w* |mach\w* )?(?:mir )?(?:die karte |das |es )?(?:als |auf |im |von |die |das )?(?:satellit(?:enbild|enansicht|en)?|luftbild|satellitenkarte)(?: an| zeigen)?", "satellite"),
+         (r"(?:zeig\w* |mach\w* )?(?:mir )?(?:wieder )?(?:die |als )?normale karte(?: an| zeigen)?", "map"),
+         (r"(?:zeig\w* |mach\w* )?(?:mir )?(?:die karte |das |es )?in (?:3d|3 d|drei d)(?: an| zeigen)?", "3d"), (r"(?:zeig\w* |mach\w* )?(?:mir )?(?:die karte |das |es )?(?:von oben|flach|in 2d)(?: an| zeigen)?", "flat"),
+         (r"dreh\w* (?:mal |bitte )*(?:die karte|sie)(?: um| mal)?", "turn"), (r"(?:zeig\w* )?(?:mir )?(?:wieder )?den ganzen weg(?: an| zeigen)?", "whole"),
+         (r"folge? mir|(?:starte?|beginne?) (?:die )?navigation|navigation (?:starten|an)|los geht s|bleib\w* bei mir", "follow"),
+         (r"(?:mach\w* |schließ\w* |nimm )(?:mal |bitte )*(?:die )?karte(?: wieder)?(?: zu| weg| aus)?|karte (?:zu|weg|aus|schließen)|(?:beende|stopp\w*) (?:die )?navigation|navigation (?:beenden|aus|stopp)|weg beenden", "close")]
 OPEN = [rf"(?:öffne|öffnen|starte|start|öffner) {THING}", rf"(?:mach|mache) {THING} (?:auf|an)",
         rf"(?:geh|gehe) (?:auf|zu) {THING}", rf"{THING} (?:öffnen|starten|aufmachen|anmachen)"]
 BROWSERS = r"firefox|(?:google )?chrome|(?:microsoft )?edge|opera(?: gx)?|brave|vivaldi"
@@ -244,6 +253,27 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         return "improve", {"task": text}, ""
     if MAKE.fullmatch(said):
         return "make", {"task": text}, ""
+    if hit := re.fullmatch(r"(?:zeige? mir |zeig |such mir |ich will |ich möchte )(?:mal |bitte )*(?:ein |ein paar |das |die )?(?:bild(?:er)?|fotos?) (?:von |vom |über |zu |zum )(?:der |dem |den |einem |einer |einen )?(.+?)(?: sehen| an)?"
+                           r"|wie sieht (?:eigentlich )?(?:ein |eine |der |die |das )?(.+?) (?:eigentlich |denn )?aus", said):
+        if not re.search(r"\b(?:mein\w*|dein\w*|es|sie|er|du|wetter|plan|woche|tag|morgen|pc|bildschirm|desktop|ordner)\b", hit[1] or hit[2]):
+            return "show_pictures", {"what": (hit[1] or hit[2]).title()}, ""
+    if re.fullmatch(r"wo (?:bin ich|sind wir)(?: hier| gerade| eigentlich| jetzt| denn)*", said):
+        return "show_place", {}, ""
+    for pattern, view in VIEWS:
+        if re.fullmatch(pattern, said):
+            return "change_view", {"view": view}, ""
+    if hit := re.fullmatch(r"(?:zeige?|such|finde?) (?:mir )?(?:mal |bitte )*(.+?) auf (?:der|einer) karte(?: an)?|wo (?:ist|liegt) (?:gerade )?(?:mein |das |der |die )?(ipad|iphone|handy|smartphone|android)(?: gerade| jetzt)?"
+                           r"|(?:zeige?|such|finde?) (?:mir )?(?:mal |bitte )*(?:alle |die )?(.+? (?:hier )?in (?:der|meiner) (?:nähe|umgebung))|(?:welche|was für) (\w+ )(?:gibt es|sind) (?:hier|in der nähe)(?: in der nähe)?", said):
+        what = next(filter(None, hit.groups())).strip()
+        return "show_place", {"what": re.sub(r"^(?:den|die|das|der) ", "", what), "many": bool(hit[3] or hit[4])}, ""
+    if hit := re.fullmatch(r"(?:(?:wie|wo) (?:komme|komm|gehe|geh|fahre|fahr|laufe|lauf) ich (?:am (?:besten|schnellsten) |von hier (?:aus )?|jetzt |hier )*|(?:zeige?|beschreibe?|sag|erkläre?) mir (?:bitte |mal )?den weg |führe? mich |navigiere? (?:mich )?|bring mich |route )"
+                           r"(?P<how1>zu fuss |mit dem (?:rad|fahrrad|auto) )?(?P<to>(?:zu[mr]? |nach )(?!mehr |ruhe|geld|den einstellungen).+?)(?P<how2> zu fuss| mit dem (?:rad|fahrrad|auto))?(?: hin)?", said):
+        by = f"{hit['how1']}{hit['how2']}"
+        return "show_way", {"to": hit["to"], "how": "car" if "auto" in by else "bike" if "rad" in by else "foot"}, ""
+    if hit := re.fullmatch(r"(?:öffne|starte?|mache?|zeige?) (?:mir )?(?:mal |bitte )?(.+?)(?: auf| an)? auf (?:dem |meinem |mein |das )?(ipad|iphone|tablet|android|handy|smartphone)(?: auf| an)?", said):
+        return "device", {"action": "open", "what": hit[1], "on": {"ipad": "ipad", "iphone": "ipad", "android": "android"}.get(hit[2], "any")}, f"{hit[1].title()} kommt auf Ihr Gerät, Sir."
+    if hit := re.fullmatch(r"(?:starte?|führe?|öffne) (?:den |meinen )?kurzbefehl (.+?)(?: aus)?", said):
+        return "device", {"action": "open", "what": hit[1], "on": "ipad"}, "Der Kurzbefehl läuft, Sir."
     for patterns, kind in ((OPEN, "open"), (CLOSE, "close")):
         for pattern in patterns:
             hit = re.fullmatch(pattern, said)

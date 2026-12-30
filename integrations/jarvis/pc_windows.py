@@ -285,6 +285,21 @@ def place(chosen: list[dict], where: str) -> None:
         focus(window["handle"])
 
 
+def hung() -> list[str]:
+    """Programs that do not answer any more."""
+    return [w["title"].rsplit(" - ", 1)[-1][:40] for w in windows() if user32().IsHungAppWindow(w["handle"])]
+
+
+def toast(title: str, text: str) -> None:
+    """A message in the corner of the screen."""
+    script = """[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime] > $null
+$x=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+$t=$x.GetElementsByTagName('text'); $t.Item(0).AppendChild($x.CreateTextNode($env:JARVIS_TITLE)) > $null; $t.Item(1).AppendChild($x.CreateTextNode($env:JARVIS_TEXT)) > $null
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($x))"""
+    subprocess.Popen(["powershell", "-NoProfile", "-Command", script], env={**os.environ, "JARVIS_TITLE": title, "JARVIS_TEXT": text},
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
+
+
 def windows() -> list[dict]:
     """The user's open windows, the frontmost first."""
     import ctypes

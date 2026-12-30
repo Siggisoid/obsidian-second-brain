@@ -42,7 +42,40 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .callouts #connect { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 47' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2l18.5 10.700v21.600L22 45 3.5 34.300V12.700z' stroke-width='1.3'/%3E%3Cpath d='M20 26a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1 1M24 21a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1-1'/%3E%3C/svg%3E"); }
 .callouts #tasks { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 47' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2l18.5 10.700v21.600L22 45 3.5 34.300V12.700z' stroke-width='1.3'/%3E%3Cpath d='M13.5 17l1.6 1.6 2.7-3M13.5 24l1.6 1.6 2.7-3M21 17.500h9.500M21 24.500h9.500M21 31h9.500M14 31h3'/%3E%3C/svg%3E"); }
 .callouts #memory { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 47' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2l18.5 10.700v21.600L22 45 3.5 34.300V12.700z' stroke-width='1.3'/%3E%3Ccircle cx='22' cy='23.5' r='2.8'/%3E%3Ccircle cx='14.5' cy='17' r='2'/%3E%3Ccircle cx='29.5' cy='17' r='2'/%3E%3Ccircle cx='15.5' cy='31' r='2'/%3E%3Ccircle cx='29' cy='30' r='2'/%3E%3Cpath d='M19.9 21.700L16 18.300M24.1 21.700l3.9-3.400M20.1 25.500l-3.2 4M24.2 25.300l3.3 3.3'/%3E%3C/svg%3E"); }
+.callouts #place { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 47' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2l18.5 10.700v21.600L22 45 3.5 34.300V12.700z' stroke-width='1.3'/%3E%3Cpath d='M22 34s-7.500-7-7.500-13a7.500 7.500 0 1 1 15 0c0 6-7.500 13-7.500 13z'/%3E%3Ccircle cx='22' cy='21' r='2.500'/%3E%3C/svg%3E"); }
 @media (prefers-reduced-motion: reduce) { .callouts #top button::before { transition: none; } }
+#top, #hud, #bar, #number, #load { transition: opacity 1.1s; } .waking :is(#top, #hud, #bar, #number, #load) { opacity: 0; }
+#boot { position: fixed; left: 50%; bottom: 158px; translate: -50%; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 0; list-style: none;
+  font-size: 14px; color: var(--dim); transition: opacity 1.2s; pointer-events: none; }
+#boot li::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; border: 1px solid var(--gold); animation: blink 1s infinite alternate; }
+#boot li.on { color: var(--text); } #boot li.on::before { background: var(--gold); box-shadow: 0 0 10px var(--gold); animation: none; }
+#boot.done { opacity: 0; } @keyframes blink { to { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { #boot li::before { animation: none; } }
+#text figure { margin: 0 0 14px; } #text figure img { display: block; width: 100%; border-radius: 10px; background: #0b0b0c; } #text figcaption { margin-top: 4px; font-size: 13px; color: var(--dim); }
+#text a { color: var(--gold); overflow-wrap: anywhere; } #text a.go { display: block; padding: 14px; border-radius: 10px; background: var(--gold); color: #1c130a; text-align: center; text-decoration: none; font-weight: 600; }
+#map { position: fixed; inset: 0; background: #dfe3e6; } #ground { position: absolute; inset: 0; } #ground.maplibregl-map { font: inherit; }
+#map .maplibregl-ctrl-bottom-right { right: auto; left: 0; } #map .maplibregl-ctrl-attrib { font-size: 11px; } #map .maplibregl-ctrl-attrib a { color: #333; }
+#card { position: absolute; top: 20px; left: 20px; width: min(340px, 100% - 40px); max-height: calc(100% - 240px); overflow-y: auto; padding: 18px 20px; border-radius: 14px; background: rgb(16 17 20 / .93); border: 1px solid var(--line); box-shadow: 0 8px 30px rgb(0 0 0 / .35); }
+#card h2 { margin: 0 40px 2px 0; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; } #card p { margin: 0; padding-right: 34px; color: var(--dim); font-size: 14px; } #card .big { font-size: 24px; font-weight: 600; color: var(--gold); }
+#card ol { margin: 12px 0 0; padding: 0; list-style: none; font-size: 15px; } #card li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } #card li small { display: block; color: var(--dim); font-size: 13px; }
+#card li.now { color: var(--gold); font-weight: 600; } #card li b { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; background: #d93025; color: #fff; font-size: 13px; }
+#unmap { position: absolute; top: 14px; right: 14px; padding: 4px 11px; }
+#turn[hidden] { display: none; } #card #turn { color: var(--text); padding-right: 40px; font-size: 18px; }
+.mapped #talk { background: rgb(16 17 20 / .93); border: 1px solid var(--line); border-radius: 14px; padding: 10px 16px; margin-bottom: 10px; box-shadow: 0 8px 30px rgb(0 0 0 / .35); } .mapped #boot { display: none; }
+#turn { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; font-size: 18px; font-weight: 600; } #turn svg { flex: none; width: 40px; height: 40px; fill: none; stroke: var(--gold); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.pin { display: grid; place-items: center; width: 30px; height: 30px; color: #fff; font: 600 14px/1 system-ui, sans-serif; filter: drop-shadow(0 3px 4px rgb(0 0 0 / .4)); isolation: isolate; margin-top: -6px; }
+.pin::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #d93025; border: 2px solid #fff; border-radius: 50% 50% 50% 0; rotate: -45deg; } .pin:empty::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+.dot { padding-top: 26px; color: #174ea6; font: 600 12px/1 system-ui, sans-serif; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; transform-origin: 50% 13px; margin-top: 10px; }
+.dot::before { content: ""; position: absolute; top: 2px; left: 50%; width: 16px; height: 16px; translate: -50%; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 8px rgb(26 115 232 / .22), 0 1px 5px rgb(0 0 0 / .4); }
+@media (max-width: 700px) { .mapped #top { display: none; } .mapped #core, .mapped #stage { width: 84px; height: 84px; inset: 10px 8px auto auto; } .mapped #talk { max-height: 17vh; }
+  #card { top: 10px; left: 10px; width: calc(100% - 120px); max-height: 34vh; padding: 12px 14px; } #card.going ol { display: none; } #map .maplibregl-ctrl-attrib { font-size: 9px; } }
+#shot { position: relative; justify-self: center; margin-bottom: 8px; } #shot img { display: block; max-height: 110px; max-width: 200px; border-radius: 10px; border: 1px solid var(--line); }
+#shot button { position: absolute; top: -8px; right: -8px; padding: 2px 9px; border-radius: 50%; }
+#ask #snap { padding: 0 11px; } #snap svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dropping #bar { outline: 2px dashed var(--gold); outline-offset: -8px; }
+#links textarea { width: 100%; min-height: 76px; resize: vertical; font: 15px/1.4 ui-monospace, monospace; color: var(--text); background: #111215; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+#links .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; margin: 0 0 14px; } #links .chips:empty { display: none; }
+#links .chips button { padding: 7px 12px; } #links .chips [aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 #top input { width: min(280px, 50vw); flex: none; }
 .quiet { background: #111215; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
 #note { position: fixed; top: 76px; right: 16px; bottom: 16px; width: min(420px, 100% - 32px); overflow-y: auto;
@@ -125,8 +158,9 @@ input::placeholder { color: var(--dim); }
 input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 </style>
 </head>
-<body>
+<body class="waking">
 <div id="viewer" hidden><h2></h2></div>
+<div id="map" hidden><div id="ground" role="img" aria-label="Karte"></div><section id="card" aria-live="polite"><p id="turn" hidden></p><h2></h2><p class="big"></p><p class="more"></p><ol></ol><button id="unmap" class="quiet" type="button" aria-label="Karte schließen">&times;</button></section></div>
 <canvas id="core" aria-hidden="true"></canvas>
 <canvas id="stage" aria-hidden="true"></canvas>
 <div id="top">
@@ -135,6 +169,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
   <button id="ear" class="quiet" type="button" aria-pressed="false" data-info="Aus">Zuhören</button>
   <button id="overlay" class="quiet" type="button" aria-pressed="false" data-info="Kleines Fenster" hidden>Overlay</button>
   <button id="hand" class="quiet" type="button" aria-pressed="false" data-info="Kamera aus" hidden>Hand</button>
+  <button id="place" class="quiet" type="button" aria-pressed="false" data-info="Aus">Standort</button>
   <button id="works" class="quiet" type="button">Werke</button>
   <button id="connect" class="quiet" type="button">Verbinden</button>
   <button id="tasks" class="quiet" type="button">Aufgaben</button>
@@ -149,24 +184,25 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 <div id="hud"><time></time><p></p><p id="mind"></p></div>
 <a id="number" hidden></a>
 <p id="load"></p>
+<ul id="boot" aria-label="Start"><li data-part="core">Kern</li><li data-part="memory">Gedächtnis</li><li data-part="voice">Stimme</li><li data-part="model">Sprachmodell</li></ul>
 <dialog id="links" aria-labelledby="linksTitle">
   <button class="quiet x" type="button" aria-label="Schließen">&times;</button>
   <h2 id="linksTitle">Jarvis einrichten</h2>
   <section id="minds" aria-labelledby="t5"><h3 id="t5">KIs</h3>
     <p>Wer für Jarvis denkt. Am schnellsten wechselst du mit der Stimme, auch am Telefon: "Jarvis, wechsel zu Gemini", "Mach Gemini grün", "Nenn Gemini Friday", "Zurück zu deiner eigenen KI".</p>
     <ul></ul>
-    <details><summary>Eigene KI oder Anbieter verbinden</summary>
-    <form><label>Welche KI<select name="kind">
-        <option value="">Meine eigene KI (Adresse und Schlüssel)</option>
-        <option value="gemini">Gemini (Google)</option><option value="chatgpt">ChatGPT (OpenAI)</option><option value="anthropic">Claude (mit API-Schlüssel, auch zum Reden)</option>
-        <option value="mistral">Mistral</option><option value="deepseek">DeepSeek</option><option value="grok">Grok (xAI)</option><option value="openrouter">OpenRouter (viele Modelle)</option></select></label>
-      <p class="how"></p>
-      <label class="other" hidden>Adresse (URL)<input name="url" inputmode="url" spellcheck="false" placeholder="https://meine-ki.de/v1" autocomplete="off"></label>
-      <label><span>API-Schlüssel</span><input name="key" type="password" autocomplete="off"></label>
-      <label><span>Wie soll sie heißen? (freiwillig)</span><input name="name" autocomplete="off" maxlength="30"></label>
-      <label>Modell (freiwillig, sonst sucht Jarvis das passende)<input name="model" autocomplete="off"></label>
-      <p><b>Was dabei nach draußen geht:</b> Solange diese KI denkt, bekommt ihr Betreiber, was du sagst, die Notizen, die Jarvis dafür nachschlägt, und die Namen deiner offenen Fenster. Der Schlüssel bleibt auf diesem PC.</p>
-      <p class="problem" role="alert"></p><button>Verbinden und benutzen</button></form></details></section>
+    <h3>Neue KI verbinden</h3>
+    <form>
+      <div class="here" hidden><p>Auf diesem PC gefunden, ein Klick genügt:</p><div class="chips"></div></div>
+      <label>Schlüssel oder Adresse hier einfügen<textarea name="text" spellcheck="false" autocomplete="off" placeholder="Zum Beispiel AIza..., sk-..., https://meine-ki.de/v1, oder gleich das ganze Beispiel vom Anbieter"></textarea></label>
+      <p>Mehr brauchst du nicht. Jarvis erkennt selbst, welche KI das ist, sucht das Modell aus und probiert sie. Noch kein Schlüssel? Tipp auf einen Anbieter:</p>
+      <div class="chips who"></div>
+      <p class="how" hidden></p>
+      <details><summary>Name oder Modell selbst festlegen</summary>
+        <label>Wie soll sie heißen?<input name="name" autocomplete="off" maxlength="30"></label>
+        <label>Modell<input name="model" autocomplete="off"></label></details>
+      <p class="problem" role="alert"></p><button>Verbinden und benutzen</button>
+      <p><b>Was dabei nach draußen geht:</b> Solange diese KI denkt, bekommt ihr Betreiber, was du sagst, deine Bilder, die Notizen, die Jarvis dafür nachschlägt, die Namen deiner offenen Fenster und, wenn du nach etwas in deiner Nähe fragst, wo du bist. Der Schlüssel bleibt auf diesem PC. Eine KI auf diesem PC schickt nichts weg.</p></form></section>
   <section data-account="voice" aria-labelledby="t0"><h3 id="t0">Nur auf deine Stimme hören</h3>
     <div class="on" hidden><p>Jarvis kennt deine Stimme und beachtet nur noch dich. Mit einer guten Aufnahme von dir ließe er sich täuschen.</p><button class="quiet off" type="button">Stimme vergessen</button></div>
     <form class="setup"><p>Lies sieben kurze Sätze vor, so wie du sonst mit ihm sprichst. Danach beachtet er andere Stimmen, Fernseher und Musik nicht mehr. Deine Stimme bleibt auf diesem PC.</p>
@@ -192,6 +228,23 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
       <label>PIN<input name="pin" type="password" inputmode="numeric" autocomplete="new-password" required></label>
       <p class="problem" role="alert"></p><button>Nummer verbinden</button></form></section>
 
+  <section data-account="android" aria-labelledby="t6"><h3 id="t6">Android steuern</h3>
+    <div class="on" hidden><p class="state"></p><p>Sag zum Beispiel "Öffne YouTube auf dem Handy" oder "Lies vor, was auf dem Handy steht". Nach einem Neustart des Handys verbindest du es neu.</p><button class="quiet off" type="button">Handy trennen</button></div>
+    <form class="setup"><p>Jarvis öffnet Apps, tippt, schreibt und liest den Bildschirm, wenn du es sagst. Vor dem Senden, Kaufen und Löschen fragt er.</p>
+      <ol><li>Am Handy: Einstellungen, Über das Telefon, siebenmal auf <b>Build-Nummer</b> tippen.</li><li>Dann unter Entwickleroptionen <b>USB-Debugging</b> einschalten.</li>
+        <li>Steck das Handy mit dem Kabel an diesen PC und tipp am Handy auf <b>Zulassen</b>. Danach geht es ohne Kabel weiter, solange beide im selben WLAN sind.</li></ol>
+      <details><summary>Ohne Kabel (ab Android 11)</summary><p>Entwickleroptionen, Debugging über WLAN, Gerät mit Kopplungscode koppeln. Trag ein, was dort steht.</p>
+        <label>IP-Adresse und Port<input name="address" autocomplete="off" placeholder="192.168.178.20:37123"></label><label>Kopplungscode<input name="code" inputmode="numeric" autocomplete="off"></label></details>
+      <p class="problem" role="alert"></p><button>Android verbinden</button></form>
+    <p><b>iPad und iPhone:</b> Apple lässt kein Programm dort tippen oder klicken. Ist das Fenster von Jarvis auf dem Gerät offen, kann er aber Apps öffnen und deine Kurzbefehle starten: "Öffne Spotify auf dem iPad", "Starte den Kurzbefehl Gute Nacht".</p></section>
+
+  <section aria-labelledby="t7"><h3 id="t7">Standort von jedem Gerät</h3>
+    <p><b>Solange das Fenster von Jarvis offen ist,</b> schickt jedes Gerät seinen Standort von selbst. Beim ersten Mal fragt es, ob es das darf: Tipp auf Erlauben. Mit dem Knopf Standort schaltest du es ab.</p>
+    <p><b>Auch in der Tasche, mit jedem Handy:</b> Verbinde unten Telegram. Schick deinem Bot dann über die Büroklammer Standort, Live-Standort teilen.</p>
+    <p><b>iPhone und iPad ohne Telegram:</b> App Kurzbefehle, Automation, neue Automation, zum Beispiel Uhrzeit oder "App wird geöffnet", Sofort ausführen. Zwei Aktionen: <b>Aktuellen Standort abrufen</b>, dann <b>Inhalte von URL abrufen</b> mit <b class="here-url"></b>, Methode POST, Hauptteil JSON, drei Textfelder: <b>device</b> = iPhone, <b>lat</b> = Breitengrad und <b>lon</b> = Längengrad des Standorts.</p>
+    <p><b>Android:</b> Ist es unten unter Android steuern verbunden, fragt Jarvis es selbst, auch wenn alles geschlossen ist.</p>
+    <p>Der Standort bleibt auf diesem PC und wird nie gespeichert. Nur für eine Karte, einen Weg oder Orte in der Nähe geht er ohne deinen Namen an freie Kartendienste.</p></section>
+
   <section data-account="telegram" aria-labelledby="t2"><h3 id="t2">Schreiben und Sprachnachrichten</h3>
     <div class="on" hidden><p class="state" role="status"></p><p class="link"></p><button class="quiet off" type="button">Telegram trennen</button></div>
     <form class="setup"><p>Das läuft über Telegram, kostenlos. Deine Nachrichten gehen dabei über die Server von Telegram.</p>
@@ -216,8 +269,11 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 </dialog>
 <div id="bar">
   <div id="talk"><p id="you"></p><p id="answer" role="status">Tippe auf den Kern und sprich, oder schreib unten. Zoom hinein, um das Gedächtnis zu sehen.</p></div>
+  <div id="shot" hidden><img alt="Bild für Jarvis"><button class="quiet" type="button" aria-label="Bild entfernen">&times;</button></div>
   <form id="ask">
     <button id="mic" class="quiet" type="button">Sprechen</button>
+    <button id="snap" class="quiet" type="button" aria-label="Bild schicken" title="Bild schicken"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.500"/><circle cx="8.500" cy="10" r="1.700"/><path d="M4 17l5-4.500 3.500 3 3-2.500L20 17"/></svg></button>
+    <input id="photo" type="file" accept="image/*" hidden>
     <input name="q" autocomplete="off" placeholder="Nachricht an Jarvis" aria-label="Nachricht an Jarvis"><button>Senden</button>
   </form>
 </div>
@@ -225,6 +281,8 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 <script type="module">
 import { openEar } from "./ear.js";
 import { createOrb, layoutMemory } from "./orb.js";
+import { along, createGuide, createWatch } from "./way.js";
+import { createMap } from "./map.js";
 import { afterNo, setName, calledFor, isEcho, isGoodbye, isNoise, verdict, isUnfinished } from "./wake.js";
 
 const HISTORY = 20;
@@ -250,8 +308,9 @@ function show(you, answer) {
   $("#you").textContent = you; $("#answer").textContent = answer; $("#talk").scrollTop = 0;
 }
 
-async function api(path, options) {
-  const res = await fetch(path, options).catch((err) => {
+const myDevice = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? "iPad" : /Android/.test(navigator.userAgent) ? "Android" : "PC";
+async function api(path, options = {}) {
+  const res = await fetch(path, { ...options, headers: { ...options.headers, "X-Jarvis-Device": myDevice } }).catch((err) => {
     if (err.name === "AbortError") throw err;
     throw new Error("Jarvis ist nicht erreichbar. Läuft er auf deinem Computer?");
   });
@@ -279,6 +338,7 @@ async function openViewer(name) {
   $("#viewer").hidden = false;
   $("#note").hidden = true;
   orb.leave();
+  closeMap();
   document.body.classList.add("showing");
   $("#works").textContent = "Zurück";
 }
@@ -711,6 +771,7 @@ async function loadMemory() {
     memory = layoutMemory(await res.json());
   } catch { return; } // the talk still works without the picture of the memory
   orb.setMemory(memory);
+  isUp("memory");
   countThings();
   $("#titles").replaceChildren(...memory.nodes.map((n) => new Option("", n.title)));
 }
@@ -846,6 +907,8 @@ async function showLinks() {
     call.querySelector(".big").textContent = phone.number;
     call.querySelector(".state").textContent = phone.state;
   }
+  $("#links .here-url").textContent = address ? `${address}/here` : "der Adresse von Jarvis, die nach dem Verbinden von Tailscale hier steht";
+  if (accounts.android) $("#links [data-account=android] .state").textContent = `${accounts.android.name} ist verbunden.`;
   if (telegram) {
     const url = `https://t.me/${telegram.name}${telegram.linked ? "" : `?start=${telegram.code}`}`;
     write.querySelector(".state").textContent = telegram.linked ? "Verbunden. Schreib oder sprich mit Jarvis in diesem Chat:"
@@ -885,6 +948,7 @@ function showMinds(minds) {
   }));
 }
 const HOW = {
+  groq: ["https://console.groq.com/keys", "Sehr schnell, mit einem kostenlosen Kontingent."],
   gemini: ["https://aistudio.google.com/apikey", "Es gibt ein kostenloses Kontingent mit Tageslimit. Lies dort nach, was Google dann mit deinen Daten macht."],
   chatgpt: ["https://platform.openai.com/api-keys", "Kostet pro Nutzung. Ein ChatGPT-Abo gilt hier nicht."],
   anthropic: ["https://console.anthropic.com/settings/keys", "Kostet pro Nutzung. Für dein Claude-Abo nimm den Punkt weiter unten."],
@@ -892,27 +956,44 @@ const HOW = {
   grok: ["https://console.x.ai", "Kostet pro Nutzung."], openrouter: ["https://openrouter.ai/settings/keys", "Ein Schlüssel für viele Modelle. Kostet pro Nutzung."],
 };
 const mindForm = $("#minds form");
-mindForm.kind.onchange = () => {
-  const how = HOW[mindForm.kind.value], text = mindForm.querySelector(".how");
-  text.replaceChildren(...(how ? ["Schlüssel holen: ", Object.assign(document.createElement("a"), { href: how[0], target: "_blank", rel: "noreferrer", textContent: new URL(how[0]).host }), `. ${how[1]}`]
-    : ["Jede KI, die das Format von OpenAI spricht: auf deinem Server, bei einem Anbieter oder auf diesem PC, zum Beispiel mit LM Studio. Ohne Schlüssel lässt du das Feld leer."]));
-  mindForm.querySelector(".other").hidden = Boolean(how);
-  mindForm.key.required = Boolean(how); mindForm.url.required = !how;
-};
-mindForm.kind.onchange();
-mindForm.onsubmit = async (e) => {
-  e.preventDefault();
-  const problem = mindForm.querySelector(".problem"), button = mindForm.querySelector("button");
+let who = ""; // the provider that was picked, only needed for a key nobody recognises
+const chip = (text, onclick, props = {}) => Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: text, onclick, ...props });
+const PROVIDERS = { gemini: "Gemini (kostenlos möglich)", groq: "Groq (kostenlos möglich)", chatgpt: "ChatGPT", anthropic: "Claude", mistral: "Mistral", deepseek: "DeepSeek", grok: "Grok", openrouter: "OpenRouter" };
+mindForm.querySelector(".who").replaceChildren(...Object.entries(PROVIDERS).map(([id, name]) => chip(name, (e) => {
+  who = who === id ? "" : id;
+  for (const other of mindForm.querySelectorAll(".who button")) other.setAttribute("aria-pressed", String(Boolean(who) && other === e.target));
+  const how = mindForm.querySelector(".how");
+  how.hidden = !who;
+  if (!who) return;
+  how.replaceChildren("1. Öffne ", Object.assign(document.createElement("a"), { href: HOW[id][0], target: "_blank", rel: "noreferrer", textContent: new URL(HOW[id][0]).host }),
+    " und melde dich an. 2. Erstell dort einen Schlüssel (API key) und kopier ihn. 3. Füge ihn oben ein. ", HOW[id][1]);
+  mindForm.text.focus();
+})));
+async function connectMind(given) {
+  const problem = mindForm.querySelector(".problem"), button = mindForm.querySelector("form > button, .problem + button");
   problem.textContent = ""; button.disabled = true; button.textContent = "Ich probiere sie aus";
   try {
-    await sendMind({ new: Object.fromEntries(new FormData(mindForm)) });
-    mindForm.reset(); mindForm.kind.onchange(); $("#minds details").open = false;
+    await sendMind({ new: given });
+    mindForm.reset(); who = ""; mindForm.querySelector(".how").hidden = true;
+    for (const other of mindForm.querySelectorAll(".who button")) other.setAttribute("aria-pressed", "false");
+    $("#minds ul").scrollIntoView({ block: "center" });
   } catch (err) { problem.textContent = err.message; }
   button.disabled = false; button.textContent = "Verbinden und benutzen";
   showLinks().catch(() => {});
+}
+mindForm.onsubmit = (e) => {
+  e.preventDefault();
+  if (!mindForm.text.value.trim()) { mindForm.querySelector(".problem").textContent = "Füge oben zuerst einen Schlüssel oder eine Adresse ein."; return; }
+  connectMind({ ...Object.fromEntries(new FormData(mindForm)), kind: who });
 };
+async function findMinds() {
+  const { minds } = await (await fetch("/near")).json();
+  mindForm.querySelector(".here").hidden = !minds.length;
+  mindForm.querySelector(".here .chips").replaceChildren(...minds.map(({ name, url, model }) => chip(`${model} (${name})`, () => connectMind({ url, model, name: model.split("/").pop().split(":")[0].slice(0, 30) }))));
+}
 $("#connect").onclick = () => {
   showLinks().catch(() => {});
+  findMinds().catch(() => {});
   $("#links").showModal();
   linksTimer = setInterval(() => showLinks().catch(() => {}), 2000);
 };
@@ -939,6 +1020,203 @@ document.querySelectorAll("#links [data-account]").forEach((section) => {
   section.querySelector(".off").onclick = () => send(null).catch(() => {}).then(showLinks);
 });
 showLinks().catch(() => {});
+
+// The start: what is loaded lights up, and he says when he can think. Only said when somebody saw him load.
+const parts = { core: false, memory: false, voice: false, model: false };
+const HELLO = "Ich bin bereit, Sir.";
+let sawLoading = false;
+function isUp(part) {
+  if (parts[part]) return;
+  parts[part] = true;
+  $(`#boot [data-part=${part}]`).classList.add("on");
+  if (part === "model" && sawLoading) queue(() => { chime(660, 880, 1320); show("", "Das Sprachmodell ist bereit. Sag Jarvis und was du möchtest."); speak(HELLO); });
+  if (Object.values(parts).every(Boolean)) setTimeout(() => $("#boot").classList.add("done"), 2500);
+}
+setTimeout(() => { document.body.classList.remove("waking"); isUp("core"); }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 2900);
+setTimeout(() => { sawLoading = !parts.model; }, 1500);
+(async () => { while (!await fetchVoice(HELLO).then(() => true, () => false)) await new Promise((r) => setTimeout(r, 2000)); isUp("voice"); })();
+/** He asks something by himself and listens to the answer. The question belongs to the talk, so that "ja" has a meaning. */
+function askBack(text) {
+  history.push({ role: "assistant", content: text });
+  show("", text);
+  speak(text, Boolean(ear));
+}
+
+// Pictures for him: picked, pasted or dropped. Made small here, a phone takes far larger ones than he needs.
+let picture = "";
+async function takePicture(file) {
+  if (!file?.type.startsWith("image/")) return;
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }), k = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bitmap.width * k), height: Math.round(bitmap.height * k) }), ink = canvas.getContext("2d");
+    ink.fillStyle = "#fff"; ink.fillRect(0, 0, canvas.width, canvas.height); ink.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    picture = canvas.toDataURL("image/jpeg", 0.85);
+  } catch { return show("", "Dieses Bild lässt sich nicht öffnen."); }
+  $("#shot img").src = picture; $("#shot").hidden = false;
+  $("#ask").q.placeholder = "Was möchtest du dazu wissen?"; $("#ask").q.focus();
+}
+function dropPicture() { picture = ""; $("#shot").hidden = true; $("#ask").q.placeholder = "Nachricht an Jarvis"; $("#photo").value = ""; }
+$("#snap").onclick = () => $("#photo").click();
+$("#photo").onchange = (e) => takePicture(e.target.files[0]);
+$("#shot button").onclick = dropPicture;
+addEventListener("paste", (e) => { const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/")); if (file) { e.preventDefault(); takePicture(file); } });
+addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dropping"); });
+addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dropping"); });
+addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.remove("dropping"); takePicture(e.dataTransfer.files[0]); });
+async function askAbout(text, spoken = Boolean(ear)) {
+  hush();
+  const sent = picture, words = text || "Was siehst du auf dem Bild?";
+  setState("think"); show(words, "");
+  const mine = abort = new AbortController();
+  try {
+    const { answer } = await api("/see", { method: "POST", body: JSON.stringify({ text: words, picture: sent.split(",")[1] }), signal: mine.signal });
+    if (mine !== abort) return;
+    dropPicture();
+    remember(`[I sent you a picture] ${words}`, answer);
+    show(words, answer);
+    speak(answer, spoken);
+  } catch (err) {
+    if (mine !== abort) return;
+    show(words, err.name === "AbortError" ? "Abgebrochen." : err.message);
+    setState("idle");
+  }
+}
+
+// What he shows: pictures, a way, a link. Everything is built from nodes, so nothing from outside can run here.
+const shownCards = new Set();
+const make = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };
+const link = (href, text, className = "") => make("a", { href, textContent: text, className, target: "_blank", rel: "noreferrer" });
+const isAtPC = ["127.0.0.1", "localhost"].includes(location.hostname);
+function showCard(card) {
+  if (card.kind === "pictures") {
+    openList(card.title, [card.text, ...card.pictures.filter((p) => /^https:/.test(p.src)).map((p) => {
+      const image = make("img", { src: p.src, alt: p.title, loading: "lazy", referrerPolicy: "no-referrer" });
+      image.onerror = () => image.closest("figure").remove();
+      return make("figure", {}, image, make("figcaption", {}, link(p.page, p.title)));
+    })].filter(Boolean));
+  } else if (guide && card.by !== myDevice && card.device !== myDevice) return; // somebody at home may not take the map from the one who is on the way
+  else if (card.kind === "way") startWay(card);
+  else if (card.kind === "places") showPlaces(card.places);
+  else if (card.kind === "view") changeView(card.view);
+  else if (card.kind === "link" && !isAtPC && /^(?!javascript|data)[a-z][\w-]*:/i.test(card.url)) {
+    openList(card.title, [make("a", { href: card.url, className: "go", textContent: `${card.title} öffnen` })]);
+    location.href = card.url; // some devices want the tap on the button
+  }
+}
+
+// The map. Jarvis moves it (commands.py, jarvis_map), the user only closes it.
+let mapping = null, seenSpots = {}, walk = null, guide = null, awake = null;
+const small = () => innerWidth <= 700;
+function openMap() {
+  if (!$("#viewer").hidden) closeViewer();
+  $("#note").hidden = true; $("#map").hidden = false;
+  orb.leave();
+  document.body.classList.add("showing", "mapped");
+  mapping ??= createMap($("#ground"), () => (small() ? { top: $("#card").offsetTop + $("#card").offsetHeight, right: 10, bottom: 180, left: 10 } : { top: 70, right: 40, bottom: 170, left: 370 }))
+    .catch((err) => { mapping = null; $("#card .more").textContent += " Die Karte lädt gerade nicht, ich sage Ihnen den Weg trotzdem."; throw err; });
+  mapping.then((m) => { m.resize(); m.spots(seenSpots); }, () => {});
+  return mapping;
+}
+function closeMap() {
+  if ($("#map").hidden) return;
+  endWay(); $("#map").hidden = true;
+  document.body.classList.remove("showing", "mapped");
+}
+$("#unmap").onclick = closeMap;
+const far = (m) => (m >= 950 ? `${(m / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`);
+function fillCard(title, big, more, rows) {
+  $("#card h2").textContent = title; $("#card .big").textContent = big; $("#card .more").textContent = more;
+  $("#card ol").replaceChildren(...rows); $("#card").scrollTop = 0;
+}
+function showPlaces(places) {
+  endWay();
+  const facts = (p) => [p.address !== p.name && p.address, p.hours, p.phone].filter(Boolean).join(", "), [one] = places;
+  if (places.length === 1) fillCard(one.name, one.meters < 1e5 ? far(one.meters) : "", facts(one), []);
+  else fillCard(`${places.length} Orte`, "", "Sag die Nummer, dann zeige ich dir den Weg.", places.map((p, i) => make("li", {}, make("b", { textContent: i + 1 }), p.name, p.meters < 1e5 ? ` (${far(p.meters)})` : "", make("small", { textContent: facts(p) }))));
+  openMap().then((m) => m.places(places)).catch(() => {});
+}
+function changeView(view) {
+  if (view === "close") return closeMap();
+  if (!$("#map").hidden) openMap().then((m) => { m.view(view); drawWay(); }).catch(() => {});
+}
+
+// A way. The device it starts from speaks at every turn, all others show where it is.
+let step = "";
+const sayStep = (text) => { step = text; queue(() => { if (step === text) { show("", text); speak(text); } }); }; // while he talks a newer turn replaces an older one
+function startWay(way) {
+  endWay();
+  walk = { ...way, now: 0, start: null };
+  if (way.device === myDevice) {
+    guide = createGuide(way, {
+      onStep(text) { walk.now = Math.max(walk.now, way.steps.findIndex((s, i) => i > walk.now && s.text === text)); drawWay(); sayStep(text); },
+      onArrive(text) { sayStep(`${text}, Sir.`); endWay(); $("#turn").hidden = true; $("#card .big").textContent = "Angekommen"; },
+      onLost() { fetch("/way", { method: "POST", body: JSON.stringify({ device: myDevice, lat: me.lat, lon: me.lon }) }).catch(() => {}); },
+    });
+    if (way.again) sayStep(`Neuer Weg: ${way.steps[0].text}.`);
+    navigator.wakeLock?.request("screen").then((lock) => { awake = lock; }).catch(() => {}); // a dark phone tells no place
+  }
+  drawWay();
+  const mine = walk;
+  openMap().then((m) => { if (walk !== mine) return; m.way(way); if (way.again) m.view("follow"); drawWay(); }).catch(() => {});
+}
+function endWay() { guide = null; walk = null; $("#card").classList.remove("going"); $("#turn").hidden = true; awake?.release().catch(() => {}); awake = null; }
+const ARROWS = [[/scharf links/, -135], [/scharf rechts/, 135], [/leicht links/, -45], [/leicht rechts/, 45], [/links/, -90], [/rechts/, 90], [/umkehren/, 180]];
+async function drawWay() {
+  if (!walk) return;
+  const m = await mapping?.catch(() => null), { to, how, steps, line, device } = walk || {};
+  if (!walk) return;
+  const at = seenSpots[device], state = m?.spots(seenSpots, device) || (at && along(at, line)) || { left: walk.meters, off: 0 };
+  if (at && !walk.start) walk.start = at;
+  if (walk.start && at && walk.meters - state.left > 25 && !walk.isGoing) { walk.isGoing = true; m?.view("follow"); m?.spots(seenSpots, device); } // on the move: he stays with the user by himself
+  if (device !== myDevice) { // seen from another screen: the first turn that is still ahead
+    while (walk.now < steps.length - 2 && along({ lat: steps[walk.now + 1].lat, lon: steps[walk.now + 1].lon }, line).left > state.left + 5) walk.now++;
+  }
+  const minutes = Math.max(1, Math.round(walk.minutes * state.left / Math.max(1, walk.meters))), next = steps[walk.now + 1];
+  fillCard(to.name, `${minutes} min`, `${far(state.left)}, Ankunft ${new Date(Date.now() + minutes * 60000).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })}, ${{ foot: "zu Fuß", bike: "mit dem Rad", car: "mit dem Auto" }[how]}`,
+    steps.slice(walk.now).map((s, i, all) => make("li", { className: i ? "" : "now" }, s.text, i < all.length - 1 ? make("small", { textContent: far(s.meters) }) : "")));
+  $("#card").classList.toggle("going", Boolean(walk.isGoing));
+  $("#turn").hidden = !walk.isGoing || !next;
+  if (walk.isGoing && next) {
+    const until = Math.max(0, state.left - along({ lat: next.lat, lon: next.lon }, line).left), angle = ARROWS.find(([words]) => words.test(next.text))?.[1] ?? 0;
+    $("#turn").innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true"><path transform="rotate(${angle} 20 20)" d="M20 34V7M9 18L20 7l11 11"/></svg>`;
+    $("#turn").append(`In ${far(until)} ${next.text}`);
+  }
+}
+
+// Where the user is. Every device with this window tells it by itself, so that he always knows; the button switches it off.
+let placeWatch = null, me = null, sentAt = 0;
+const newWatch = () => createWatch({ onStop: (minutes) => queue(() => {
+  const question = `Alles in Ordnung, Sir? Sie stehen seit ${minutes} Minuten.`;
+  keep("", question); askBack(question);
+}) });
+let stands = newWatch();
+const sendPlace = () => { sentAt = Date.now(); return fetch("/here", { method: "POST", body: JSON.stringify({ device: myDevice, ...me }) }).catch(() => {}); };
+function setPlace(on) {
+  if (placeWatch !== null) navigator.geolocation.clearWatch(placeWatch);
+  placeWatch = null;
+  localStorage.setItem("place", on ? "on" : "off");
+  $("#place").setAttribute("aria-pressed", String(on));
+  $("#place").dataset.info = on ? "Suche ..." : "Aus";
+  if (!on) { me = guide = null; stands = newWatch(); sendPlace(); return; }
+  placeWatch = navigator.geolocation.watchPosition(({ coords }) => {
+    const isFirst = !me;
+    me = { lat: coords.latitude, lon: coords.longitude, accuracy: Math.round(coords.accuracy) };
+    if (me.accuracy <= 2000) seenSpots[myDevice] = me;
+    $("#place").dataset.info = coords.accuracy > 2000 ? "Nur ungefähr" : `Auf ${Math.max(5, me.accuracy)} m genau`;
+    if (isFirst || Date.now() - sentAt > 5000) sendPlace();
+    guide?.(me); stands(me, Date.now() / 1000); drawWay();
+  }, (err) => {
+    $("#place").dataset.info = err.code === 1 ? "Nicht erlaubt" : "Kein Signal";
+    if (err.code === 1) $("#place").setAttribute("aria-pressed", "false");
+  }, { enableHighAccuracy: true, maximumAge: 5000 });
+}
+setInterval(() => { if (!me) return; stands(me, Date.now() / 1000); if (Date.now() - sentAt > 60000) sendPlace(); }, 15000);
+$("#place").hidden = !navigator.geolocation;
+$("#place").onclick = () => {
+  if ($("#place").dataset.info === "Nicht erlaubt") show("", "Dein Browser gibt den Standort nicht frei. Erlaube ihn in den Einstellungen für diese Seite, am PC auch unter Windows, Datenschutz, Position.");
+  setPlace(placeWatch === null || $("#place").dataset.info === "Nicht erlaubt");
+};
+if (navigator.geolocation && localStorage.getItem("place") !== "off") setPlace(true);
 
 // Approvals and reminders. Whatever needs Jarvis' voice waits until he is free.
 const jobs = [];
@@ -992,14 +1270,19 @@ function wear({ id, name, color, hud }) {
 
 async function checkEvents() {
   try {
-    const { actions, reminders, work, mind } = await (await fetch("/events")).json();
+    const { actions, reminders, work, mind, ready, cards, spots } = await (await fetch("/events")).json();
     wear(mind);
-    for (const { text, due, made } of reminders) {
+    if (ready) isUp("model");
+    seenSpots = me?.accuracy <= 2000 ? { ...spots, [myDevice]: me } : spots;
+    if (!$("#map").hidden) { if (walk) drawWay(); else mapping?.then((m) => m.spots(seenSpots), () => {}); }
+    for (const card of cards) if (!shownCards.has(card.id)) { shownCards.add(card.id); showCard(card); }
+    for (const { text, due, made, ask: wantsAnswer } of reminders) {
       const key = `${due} ${text}`; // handed out for a few seconds, so every device gets it
       if (reminded.has(key)) continue;
       reminded.add(key);
       queue(() => {
         if (made) openViewer(made);
+        if (wantsAnswer) return askBack(text);
         show(made === undefined ? "Erinnerung" : "", text);
         speak(text);
       });
@@ -1032,7 +1315,7 @@ poll();
 $("#work button").onclick = () => ask("Brich die Arbeit ab", undefined, false);
 
 // The menu around the core. Without the room for it, or while something else is shown, it stays a row at the top.
-const LEFT = ["ear", "overlay", "hand"], RIGHT = ["works", "connect", "tasks", "memory"];
+const LEFT = ["ear", "place", "overlay", "hand"], RIGHT = ["works", "connect", "tasks", "memory"];
 const PANEL = { w: 196, h: 58 };
 let placed = "";
 function placeMenu() {
@@ -1083,8 +1366,9 @@ tick();
 $("#ask").onsubmit = (e) => {
   e.preventDefault();
   const text = e.target.q.value.trim();
-  if (!text || state === "think") return;
-  e.target.reset();
+  if (!text && !picture || state === "think") return;
+  e.target.q.value = "";
+  if (picture) return askAbout(text);
   ask(text, text, false);
 };
 speechSynthesis.getVoices(); // Chrome loads the list on first use

@@ -19,6 +19,9 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 - **Makes things, however long it takes.** "Bau mir ein Haus", "Mach mir eine 3D-Hand", "Programmiere mir ein Spiel". He works in the background for minutes or hours, checks his own result, opens it and says "Sir, ich bin fertig" (see below).
 - **Knows your voice.** Read seven sentences to him under "Verbinden" and he ignores everybody else (see below).
 - **Lets you interrupt him.** He falls silent the moment you speak. If it was only noise or his own echo he goes on.
+- **Shows pictures and looks at yours.** "Zeig mir ein Bild vom Eiffelturm." Pick, paste or drop a picture into the talk and ask about it; the model has to be able to see, like `qwen3.5:9b`.
+- **Knows where you are and shows the way** on a large map that he alone moves (see below).
+- **Speaks up by himself** when a program hangs, the disk is nearly full, or you stop on the way for three minutes ("Alles in Ordnung, Sir?"), and suggests what to do.
 - **Has a phone number and Telegram.** You call him, he calls you, or you write to him (see below).
 - **Stays in sight.** The button "Overlay" puts the core in a small window above all others.
 - **Reminds you.** "Erinnere mich in 20 Minuten an den Tee." "Erinnere mich jeden Montag um sechs ans Training" repeats. Reminders survive a restart and are spoken while the window is open.
@@ -85,7 +88,7 @@ The Python code he writes for this runs through `guard.py`: it can write only in
 
 ## Other AIs
 
-Under "Verbinden", then "KIs", you connect another AI with a key from its provider: ChatGPT, Gemini, Claude, Mistral, DeepSeek, Grok or OpenRouter. "Meine eigene KI" takes the address and the key of your own AI, on your server or on this computer (LM Studio, vLLM, llama.cpp and so on). It has to speak the OpenAI format. It needs no list of models and no slot for tools: then Jarvis describes the tools to it in words. Jarvis tries it out before he saves it, picks a suitable model, and then lets it think for him: in the window, on Telegram and on the phone.
+Under "Verbinden", then "KIs", there is one field. Paste a key, an address or a whole example from the provider: Jarvis recognizes ChatGPT, Gemini, Claude, Groq, Mistral, DeepSeek, Grok and OpenRouter by it. AIs that run on this computer are found and need one click. It also takes the address and the key of your own AI, on your server or on this computer (LM Studio, vLLM, llama.cpp and so on). It has to speak the OpenAI format. It needs no list of models and no slot for tools: then Jarvis describes the tools to it in words. Jarvis tries it out before he saves it, picks a suitable model, and then lets it think for him: in the window, on Telegram and on the phone.
 
 - **Switch by voice**, also in a phone call: "Wechsel zu Gemini", "Zurück zu deiner eigenen KI", "Welche KI benutzt du?"
 - **Name and colour:** "Nenn Gemini Friday", "Mach Friday grün", or in the list. Jarvis himself is gold, Claude is blue, every other AI is red and orange. The name works for waking him, too. While Claude Code works on a job the window is blue.
@@ -149,6 +152,16 @@ Talking, the memory, tasks and approvals work there as on the computer, and appr
 
 "Aufgaben" lists the reminders and every open `- [ ]` checkbox in the vault.
 
+## Places, ways and your devices
+
+- **Where you are.** Every device with the window open tells Jarvis by itself; the browser asks you once. With the window closed: a live location to your Telegram bot, an Apple Shortcut that posts `device`, `lat` and `lon` to `https://<your address>/here`, or a connected Android phone, which Jarvis asks himself. The steps are under "Verbinden". Asked on a device, he uses its place; otherwise that of the device you carry. A computer without Wi-Fi often only knows the city, that place is not used.
+- **The map** is his: "Zeig mir Restaurants in der Nähe", "Führ mich zu Nummer 2", "Wie komme ich mit dem Rad zum Bahnhof?", "Näher ran", "In 3D", "Als Satellit", "Wo ist mein iPad?", "Karte zu". On the way he tells every turn on the device you carry and finds a new way when you leave it. All screens show it. This needs the window open and the screen on.
+- **What it cannot do:** no traffic, no reviews, no Street View. The satellite picture is good for landscapes and towns, not for single houses. For the rest say "Öffne das in Google Maps".
+- **Android** (under "Verbinden"): Jarvis opens apps, taps, types and reads the screen through Google's `adb`. The phone has to be on the same network; after a restart of the phone you connect it again.
+- **iPhone and iPad:** Apple lets no program tap or type there. With the window open Jarvis opens apps and runs your Shortcuts: "Starte den Kurzbefehl Gute Nacht".
+
+Free services without an account: Photon (search), OSRM on routing.openstreetmap.de (ways), Overpass (opening hours), OpenFreeMap (map), EOX Sentinel-2 cloudless (satellite), Wikipedia and Wikimedia Commons (pictures). Map data by OpenStreetMap contributors.
+
 ## Home Assistant
 
 In Home Assistant, add the integration "Model Context Protocol Server", choose which devices it exposes, and create a long-lived access token in your profile. Then:
@@ -178,6 +191,7 @@ What asks first: messages to people, deleting, commands that change something, s
 - Everything listens on 127.0.0.1 only, and requests from other websites are refused. Only Tailscale, if you set it up, lets your own devices in.
 - Setup turns off OpenJarvis' filter for personal data (`security.pii_scanner`), or Jarvis could not tell you your own IP address or a phone number from your notes. The filter for keys and passwords stays on. Turn it on again if you use a cloud model.
 - Telegram and your phone provider carry what you say there, and the answers. Caller numbers can be forged, therefore the PIN. 
+- Your devices' places stay in the memory of `start.py` and are never saved. For a map, a way or places nearby the coordinates go to the map services above, without your name; the AI that thinks gets the address when your question is about where you are. Pictures you show him are kept in `raw/Jarvis/pictures/`.
 - Web searches leave your computer, with the words Jarvis searches for.
 
 ### Faster and better speech recognition with an NVIDIA card
@@ -205,6 +219,8 @@ language = "de"
 | `meant.py`, `practice_meant.py` | Whether a sentence was for him, and the 75 sentences that measure it |
 | `remember.py` | Keeps every message and every line of code in the vault |
 | `minds.py` | The other AIs: providers, names, colours, and the spoken order to switch |
+| `places.py` | Pictures, places, ways, opening hours, and where the devices are |
+| `mobile.py` | Steers Android by `adb`, and opens apps and Shortcuts on iPhone and iPad |
 | `honest.py` | Catches answers that claim an action although no tool ran or give up, and asks again |
 | `remote.py` | Accounts, Telegram, and what counts as yes or no |
 | `work.py`, `make.py` | The queue of long jobs, and the maker that works on one |
@@ -212,6 +228,6 @@ language = "de"
 | `pc_actions.py` | Decides what is harmless and runs actions |
 | `pc_windows.py` | Windows, keys, clicks and media keys on Windows |
 | `pc_hand.py` | Moves the Windows mouse for the hand control |
-| `ui/` | The window: `orb.js` draws the core and the memory, `gestures.js` and `hands.worker.js` read the hand, `index.html` is the rest |
+| `ui/` | The window: `orb.js` draws the core and the memory, `map.js` the map, `way.js` follows a way and notices a stop, `gestures.js` and `hands.worker.js` read the hand, `index.html` is the rest |
 | `practice.py`, `practice_orders.json` | The training ground: 360 talks written by 42 agents, on a pretended computer |
 | `SOUL.md` | The persona that setup installs |

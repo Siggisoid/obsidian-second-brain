@@ -140,6 +140,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   // Gold is how everything is drawn. Another colour is laid over it: accent and shadow, how much of them, and the busier instruments.
   let look = { accent: [255, 217, 147], deep: [255, 160, 60], tint: 0, hud: 0 }, wanted = look;
   let title = "";
+  let wake = calm.matches ? 1 : 0; // the start: 0 is dark, 1 is there
   const rgba = (r, g, b, a) => {
     if (look.tint > 0.004) {
       const k = Math.min(1, Math.max(0, (g / Math.max(r, 1) - 0.45) / 0.5));
@@ -249,6 +250,32 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
       for (const { x, y, near } of dots) { const size = 1.7 * px * near; ctx.rect(x - size / 2, y - size / 2, size, size); }
       ctx.fill();
     });
+  }
+
+  // The start: a spark, a line of light, then broken rings that turn in from outside and lock around the core.
+  function drawWake() {
+    const spark = smooth(0, 0.08, wake) * (1 - smooth(0.2, 0.42, wake)), line = smooth(0.05, 0.22, wake), fade = 1 - smooth(0.82, 1, wake);
+    const shine = ctx.createRadialGradient(CX, CY, 0, CX, CY, 260);
+    shine.addColorStop(0, rgba(255,236,200,spark)); shine.addColorStop(0.15, rgba(255,190,110,spark * 0.5)); shine.addColorStop(1, rgba(255,150,70,0));
+    ctx.fillStyle = shine; ctx.fillRect(CX - 260, CY - 260, 520, 520);
+    ctx.fillStyle = rgba(255,214,150,0.9 * line * (1 - smooth(0.24, 0.42, wake)));
+    ctx.fillRect(CX - 1500 * line, CY - 1.2, 3000 * line, 2.4);
+    ctx.lineCap = "butt";
+    for (let i = 0; i < 7; i++) {
+      const come = smooth(0.12 + i * 0.05, 0.5 + i * 0.05, wake);
+      if (!come) continue;
+      const r = BEZEL * (0.5 + i * 0.115) * (1 + 1.6 * (1 - come)), turn = (i % 2 ? -1 : 1) * (1 - come) * (3 + i * 0.7) + i, parts = 3 + i % 3;
+      ctx.lineWidth = i % 3 === 0 ? 9 : 2.5;
+      ctx.strokeStyle = rgba(255,196,120,fade * come * (i % 3 === 0 ? 0.35 : 0.75));
+      for (let k = 0; k < parts; k++) {
+        ctx.beginPath(); ctx.arc(CX, CY, r, turn + k * TAU / parts, turn + (k + 0.35 + 0.6 * come) * TAU / parts); ctx.stroke();
+      }
+    }
+    const pulse = (wake - 0.7) / 0.3;
+    if (pulse > 0) { // the last ring locks and sends a wave outwards
+      ctx.lineWidth = 14 * (1 - pulse); ctx.strokeStyle = rgba(255,224,170,0.7 * (1 - pulse));
+      ctx.beginPath(); ctx.arc(CX, CY, BEZEL * (1 + pulse * 1.7), 0, TAU); ctx.stroke();
+    }
   }
 
   // The instruments around the core. In them: how busy the computer is.
@@ -377,7 +404,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   function frame() {
     const now = performance.now(); // each window counts its own frame time
     // Leave the graphics card to games: full speed only while something happens.
-    const resting = Math.abs(look.tint - wanted.tint) + Math.abs(look.hud - wanted.hud) + Math.abs(look.accent[0] - wanted.accent[0]) < 0.5 && state === "idle" && mood[1] < 0.12 && level < 0.02 && Math.abs(view.z - goal.z) < 0.01;
+    const resting = Math.abs(look.tint - wanted.tint) + Math.abs(look.hud - wanted.hud) + Math.abs(look.accent[0] - wanted.accent[0]) < 0.5 && wake === 1 && state === "idle" && mood[1] < 0.12 && level < 0.02 && Math.abs(view.z - goal.z) < 0.01;
     if (now - last < (!resting ? 12 : canvas.ownerDocument.hasFocus() ? 30 : 95)) return run();
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
@@ -397,6 +424,9 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     view.z *= (goal.z / view.z) ** glide;
     view.x += (goal.x - view.x) * glide; view.y += (goal.y - view.y) * glide;
 
+    if (wake < 1) wake = Math.min(1, wake + dt / 3.6);
+    const grown = smooth(0.14, 0.72, wake), out = smooth(0.7, 1, wake); // the core opens, then everything around it lights up
+    if (wake < 1 && wake > 0.7 && wake - dt / 3.6 <= 0.7) beat = 1;
     const inside = memory ? smooth(1.35, 2, view.z) : 0;
     if (inside > 0) {
       if (!hover && !open && !fingers.size) yaw += dt * 0.16 * speed * Math.min(1, 2.6 / view.z);
@@ -412,16 +442,17 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     ctx.setTransform(s, 0, 0, s, fx * dpr - view.x * s, fy * dpr - view.y * s);
     tilt.forEach((v, i) => { tilt[i] = v + (lean[i] * speed - v) * (1 - Math.exp(-dt * 3)); });
     drawCore?.({
-      uCenter: [fx * dpr + (CX - view.x) * s, fy * dpr + (CY - view.y) * s], uRadius: BEZEL * s, uTilt: tilt,
-      uTime: t * speed % 3600, uFlow: flow, uSpin: angle, uLevel: level, uBeat: beat,
-      uPower: mood[1], uThink: mood[2], uInside: inside,
+      uCenter: [fx * dpr + (CX - view.x) * s, fy * dpr + (CY - view.y) * s], uRadius: Math.max(1, BEZEL * s * (0.02 + 0.98 * grown + 0.07 * Math.sin(grown * Math.PI))), uTilt: tilt,
+      uTime: t * speed % 3600, uFlow: flow, uSpin: angle + 7 * (1 - wake) ** 2, uLevel: level, uBeat: beat,
+      uPower: Math.max(mood[1], grown * (1 - out)), uThink: mood[2], uInside: inside,
       uTint: look.tint, uAccent: look.accent.map((v) => v / 255), uDeep: look.deep.map((v) => v / 255),
     });
     ctx.globalCompositeOperation = "lighter";
     if (inside > 0) drawMemory(t, inside);
-    if (inside < 1 && !isSmall() && w > 700) drawInstruments(t, 1 - inside);
-    if (inside < 1 && look.hud > 0.01) drawHud(t, (1 - inside) * look.hud);
-    if (inside < 1 && panels.length) drawPanels(t, 1 - inside);
+    if (wake < 1) drawWake();
+    if (inside < 1 && !isSmall() && w > 700) drawInstruments(t, (1 - inside) * out);
+    if (inside < 1 && look.hud > 0.01) drawHud(t, (1 - inside) * look.hud * out);
+    if (inside < 1 && panels.length) drawPanels(t, (1 - inside) * out);
     ctx.globalCompositeOperation = "source-over";
     run();
   }

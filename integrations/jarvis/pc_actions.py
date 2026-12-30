@@ -22,8 +22,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, quote_plus, unquote
 
+import mobile
 import pc_windows
 from app_match import JUNK, best_app, norm
+from setup_jarvis import openjarvis_home
 
 from commands import SITES
 
@@ -479,6 +481,16 @@ def pc_play(what: str, app: str = "", which: str = "1") -> str:
     return f"Spotify showed no play button. {on_youtube()}"
 
 
+def steer_device(action: str, what: str, on: str) -> str:
+    def account() -> dict | None:
+        try:
+            return json.loads((openjarvis_home() / "connect.json").read_text(encoding="utf-8")).get("android")
+        except (OSError, ValueError):
+            return None
+
+    return mobile.device(action, what, on, account)
+
+
 NO_SUCH_APP = ("There is no app or file called {}. Do not give up: is it a website? Then call pc_open with its full address, "
                "starting with https://. You do not know the address: find it with web_search. Files: pc_list_files shows what is there.")
 MAX_FREE_URL = 200
@@ -503,6 +515,7 @@ ACTIONS = {
     "pc_keys": (pc_keys, "Tasten drücken", ["keys"]),
     "pc_message": (pc_message, "Nachricht senden", ["app", "to", "text"]),
     "pc_run": (pc_run, "Befehl ausführen", ["command"]),
+    "device": (steer_device, "Handy oder Tablet steuern", ["action", "what", "on"]),
     "pc_open": (pc_open, "Öffnen", ["target"]),
     "pc_info": (pc_info, "PC-Werte ansehen", []),
     "pc_find_files": (pc_find_files, "Dateien suchen", ["words"]),
@@ -528,6 +541,11 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
     because web pages and notes can talk the language model into things."""
     if tool == "pc_play":
         return len(args["what"]) <= 100  # a long search could carry a note out
+    if tool == "device":
+        what = args["what"]
+        if args["action"] == "open" and args["on"] != "android" and not what.startswith("https://") and what.casefold() not in mobile.LINKS:
+            return False  # one of the user's own Shortcuts, which may do anything
+        return len(what) <= MAX_FREE_URL and not (args["action"] == "tap" and RISKY_LABEL.search(what))
     if tool in {"pc_media", "pc_window", "pc_look", "pc_info", "pc_find_files", "pc_restore_file"}:
         return True
     if tool == "pc_run":

@@ -25,9 +25,11 @@ sys.path.insert(0, str(REPO_ROOT / "integrations" / "jarvis"))
 import honest  # noqa: E402
 import meant  # noqa: E402
 import minds  # noqa: E402
+import mobile  # noqa: E402
 import pc_actions  # noqa: E402
 import pc_hand  # noqa: E402
 import pc_windows  # noqa: E402
+import places  # noqa: E402
 import remember  # noqa: E402
 import remote  # noqa: E402
 import setup_jarvis  # noqa: E402
@@ -1503,3 +1505,183 @@ def test_every_word_and_every_line_is_remembered(face, tmp_path, monkeypatch):
     (code / "Spiel" / "main.py").unlink()
     remember.sync(vault, [code, vault.parent])  # a folder around the vault itself is left alone
     assert (vault / "raw" / "Code" / "Projekte" / "Spiel" / "main.py.md").is_file() and not (vault / "raw" / "Code" / tmp_path.name).exists()
+
+
+@pytest.mark.parametrize("text, found", [
+    ("AIzaSy" + "b" * 33, ("gemini", None, None)), ("  sk-ant-" + "c" * 40 + "\n", ("anthropic", None, None)), ("sk-proj-" + "d" * 40, ("chatgpt", None, None)),
+    ("sk-" + "0a" * 16, ("deepseek", None, None)), ("gsk_" + "e" * 40, ("groq", None, None)), ("https://api.mistral.ai/v1 " + "F" * 32, ("mistral", "https://api.mistral.ai/v1", None)),
+    ("192.168.178.20:1234", ("", "192.168.178.20:1234", None)), ("localhost:8080/v1", ("", "localhost:8080/v1", None)),
+    ('curl https://ki.example.de/v1/chat/completions -H "Authorization: Bearer abcdef123456" -d \'{"model": "mein-modell", "messages": []}\'', ("", "https://ki.example.de/v1/chat/completions", "mein-modell")),
+])
+def test_what_is_pasted_is_recognised(text, found):
+    given = minds.read(text)
+    assert (given.get("kind", ""), given.get("url"), given.get("model")) == found
+    if "Bearer" in text:
+        assert given["key"] == "abcdef123456"
+
+
+def test_connecting_says_what_is_missing():
+    for text, why in (("https://chatgpt.com/g/abc", "Seite, auf der du mit ChatGPT schreibst"), ("Q" * 40, "Tipp unten den Anbieter an"), ("hallo", "weder einen Schlüssel noch eine Adresse")):
+        with pytest.raises(ValueError, match=why):
+            minds.connect({"text": text})
+
+
+def test_opening_hours_at_this_moment():
+    wednesday = datetime(2026, 12, 30, 13, 0)
+    usual = "Mo-Fr 08:00-12:00,14:00-18:30; Sa 09:00-13:00; PH off"
+    assert places.hours(usual, wednesday) == "geschlossen, öffnet um 14:00"
+    assert places.hours(usual, wednesday.replace(hour=15)) == "geöffnet bis 18:30" and places.hours(usual, wednesday.replace(hour=20)) == "geschlossen"
+    assert places.hours(usual, datetime(2027, 1, 3, 12)) == "heute geschlossen"
+    assert places.hours("We-Mo 18:00-02:00", datetime(2026, 12, 31, 1)) == "geöffnet bis 2:00"  # still the evening before
+    assert places.hours("Mo-Fr 08:00-12:00, Sa 09:00-14:00", datetime(2027, 1, 2, 13)) == "geöffnet bis 14:00"
+    assert places.hours("24/7", wednesday).startswith("rund") and places.hours("nach Absprache", wednesday) == "" == places.hours("", wednesday)
+
+
+@pytest.fixture
+def world(monkeypatch):
+    """The map services, without the network. Every request is in the list."""
+    asked = []
+
+    def feature(name, lat, lon, number):
+        return {"geometry": {"coordinates": [lon, lat]}, "properties": {"osm_type": "N", "osm_id": number, "name": name, "street": "Weg", "housenumber": "1", "city": "Berlin"}}
+
+    def fetch(url, **query):
+        asked.append((url, query))
+        if "overpass" in url:
+            return {"elements": [{"type": "node", "id": 1, "tags": {"opening_hours": "24/7", "phone": "030 1"}}]}
+        if "routing" in url:
+            step = {"maneuver": {"type": "turn", "modifier": "left", "location": [13.41, 52.52]}, "name": "Allee", "distance": 300}
+            return {"routes": [{"distance": 700, "duration": 500, "geometry": {"coordinates": [[13.4, 52.52], [13.41, 52.52]]},
+                                "legs": [{"steps": [{"maneuver": {"type": "depart", "location": [13.4, 52.52], "bearing_after": 90}, "distance": 400}, step]}]}]}
+        return {"features": [feature("Weit", 52.53, 13.4, 2), feature("Nah", 52.521, 13.4, 1)][-query.get("limit", 1):]}
+
+    monkeypatch.setattr(places, "fetch", fetch)
+    monkeypatch.setattr(places, "spots", {})
+    monkeypatch.setattr(places, "shown", [])
+    monkeypatch.setattr(start, "cards", [])
+    monkeypatch.setattr(start, "on_way", {})
+    monkeypatch.setitem(start.on_map, "open", False)
+    monkeypatch.setitem(start.talks, "device", "")
+    return asked
+
+
+def test_every_device_can_say_where_it_is(face, accounts, world):
+    assert start.show_place() == start.NO_PLACE == start.show_way("Bahnhof") and start.show_place("Apotheken") == start.NO_PLACE
+    assert face("/here", {"device": "PC", "lat": 50, "lon": 8, "accuracy": 25000}, Origin=OWN)[0] == 200
+    assert places.locate("PC") is None  # only guessed from the internet line
+    face("/here", {"device": "PC", "lat": 52, "lon": 13, "accuracy": 30}, Origin=OWN)
+    assert face("/here", {"device": "iPhone", "lat": "52,52", "lon": "13,4"})[0] == 200  # a Shortcut, in German
+    assert face("/here", {"device": "x", "lat": 1, "lon": 1}, Origin="https://evil.example")[0] == 403
+    assert set(face("/events")[1]["spots"]) == {"PC", "iPhone"}
+    assert places.locate("PC")["device"] == "PC" and places.locate("Phone")["device"] == "iPhone"  # on the phone line: the one in the pocket
+    places.spots["iPhone"]["at"] -= 3600
+    assert places.locate("Phone")["device"] == "PC"
+    del places.spots["PC"]
+    assert places.locate("PC")["is_now"] is False and "vor 60 Minuten" in start.show_place("handy")
+    face("/here", {"device": "iPhone"}, Origin=OWN)
+    assert places.spots == {}
+
+
+def test_jarvis_moves_the_map(face, accounts, world):
+    with pytest.raises(ValueError):
+        start.change_view("closer")  # nothing is open, so the words mean something else
+    places.put("iPhone", 52.52, 13.4)
+    said = start.show_place("restaurants in der nähe")
+    assert said.startswith("Ich habe 2 gefunden. Nummer eins: Nah, 110 Meter, rund um die Uhr geöffnet") and world[0][1]["osm_tag"] == "amenity:restaurant"
+    assert places.find("Nummer 2", None)[0]["name"] == "Weit" == places.find("zum zweiten", None)[0]["name"] and places.find("die erste", None)[0]["name"] == "Nah"
+    assert start.change_view("satellite") and start.show_way("nummer 1", "bike").startswith("Nah in Weg 1, Berlin: 700 Meter, mit dem Rad etwa 8 Minuten. Zuerst Richtung Osten losfahren, dann nach 400 Meter links")
+    assert [c["kind"] for c in face("/events")[1]["cards"]] == ["places", "view", "way"]
+    assert face("/way", {"device": "iPhone", "lat": 52.6, "lon": 13.5}, Origin=OWN)[0] == 200 and start.cards[-1]["again"] and "13.5,52.6;13.4,52.521" in world[-1][0]
+    assert face("/way", {"device": "iPhone", "lat": 1, "lon": 1})[0] == 403
+    said = face("/show", {"kind": "map", "what": "", "how": "close"})[1]["result"]
+    assert "Die Karte ist weg" in said and not start.on_map["open"]
+
+
+@pytest.mark.parametrize("text, tool, args", [
+    ("Zeig mir Restaurants in der Nähe", "show_place", {"what": "restaurants in der nähe", "many": True}),
+    ("Zeig mir Berlin auf der Karte", "show_place", {"what": "berlin", "many": False}),
+    ("Wo ist mein iPad?", "show_place", {"what": "ipad", "many": False}), ("Wo bin ich gerade?", "show_place", {}),
+    ("Zoom näher ran", "change_view", {"view": "closer"}), ("Geh mal weiter raus", "change_view", {"view": "farther"}), ("Zeig es als Satellit", "change_view", {"view": "satellite"}),
+    ("Mach die Karte in 3D", "change_view", {"view": "3d"}), ("Schließ die Karte", "change_view", {"view": "close"}), ("Starte die Navigation", "change_view", {"view": "follow"}),
+    ("Wie komme ich zum Hauptbahnhof?", "show_way", {"to": "zum hauptbahnhof", "how": "foot"}), ("Führ mich mit dem Auto nach Köln", "show_way", {"to": "nach köln", "how": "car"}),
+    ("Führ mich zu Nummer 2", "show_way", {"to": "zu nummer 2", "how": "foot"}), ("Zeig mir ein Bild vom Eiffelturm", "show_pictures", {"what": "Eiffelturm"}),
+    ("Öffne YouTube auf dem iPad", "device", {"action": "open", "what": "youtube", "on": "ipad"}),
+])
+def test_places_pictures_and_devices_need_no_model(text, tool, args):
+    assert understand(text)[:2] == (tool, args)
+
+
+@pytest.mark.parametrize("text", ["Wo ist mein Ordner?", "Wie sieht mein Tag aus?", "Zeig mir das Wetter", "Wie komme ich an mehr Geld?", "Wie komme ich in die Einstellungen?", "Zeig mir meine Bilder"])
+def test_other_questions_open_no_map(text):
+    assert (understand(text) or ("",))[0] not in {"show_place", "show_way", "show_pictures", "change_view"}
+
+
+def test_an_android_phone_is_steered_and_found(monkeypatch):
+    sent = []
+
+    def adb(*args, timeout=20):
+        sent.append(args)
+        if args == ("devices",):
+            return "List of devices attached\nemulator-5554\tdevice\n192.168.1.5:5555\tdevice\n"
+        if "uiautomator" in " ".join(args) or args[2] == "exec-out":
+            return '<hierarchy><node text="Senden" clickable="true" bounds="[10,20][110,60]" /><node text="Hallo" clickable="false" bounds="[0,0][50,10]" /></hierarchy>'
+        if "location" in args:
+            return "last location=Location[gps 52.510000,13.390000 hAcc=12.0 et=+1d1h0m0s0ms alt=1.0]\n last=Location[network 52.500000,13.300000 hAcc=900.0 et=+2h0m0s0ms]"
+        return "90600.5 1.0" if "/proc/uptime" in args else ""
+
+    monkeypatch.setattr(mobile, "adb", adb)
+    phone = {"address": "192.168.1.5:5555", "name": "Handy"}
+    assert "Tapped Senden" in mobile.device("tap", "senden", "android", lambda: phone) and sent[-1][-2:] == ("60", "40") and sent[-1][1] == "192.168.1.5:5555"
+    mobile.device("type", "a; reboot", "android", lambda: phone)
+    assert "'" in sent[-1][-1]  # the phone's own shell gets it as one word
+    lat, lon, accuracy, at = mobile.android_place(phone)
+    assert (lat, lon, accuracy) == (52.51, 13.39, 12.0) and 590 < time.time() - at < 610
+    with pytest.raises(ValueError):
+        mobile.device("open", "youtube", "android", lambda: None)
+    assert pc_actions.is_harmless("device", {"action": "open", "what": "youtube", "on": "ipad"}) and not pc_actions.is_harmless("device", {"action": "tap", "what": "Senden", "on": "android"})
+    assert not pc_actions.is_harmless("device", {"action": "open", "what": "Haus aufschließen", "on": "ipad"})
+
+
+def test_a_picture_is_looked_at_and_kept(face, accounts, tmp_path, monkeypatch):
+    monkeypatch.setenv("OBSIDIAN_VAULT_PATH", str(tmp_path))
+    monkeypatch.setattr(start, "see", lambda text, picture: "<think>hm</think>Ein Turm, Sir.")
+    picture = start.base64.b64encode(b"\xff\xd8\xff rest").decode()
+    assert face("/see", {"text": "Was ist das?", "picture": picture}, Origin=OWN)[1] == {"answer": "Ein Turm, Sir."}
+    assert len(list((tmp_path / "raw" / "Jarvis" / "pictures").glob("*.jpg"))) == 1
+    assert face("/see", {"text": "x", "picture": start.base64.b64encode(b"<svg>").decode()}, Origin=OWN)[0] == 400 and face("/see", {"text": "x", "picture": picture})[0] == 403
+
+
+def test_he_says_once_when_something_hangs(monkeypatch):
+    said, rounds = [], iter([{}, {"Spiel": "Es hängt."}, {"Spiel": "Es hängt."}, {"Spiel": "Es hängt."}])
+    monkeypatch.setattr(start, "tell", lambda text, **more: said.append((text, more)))
+    monkeypatch.setattr(start, "troubles", lambda: next(rounds))
+    monkeypatch.setattr(start.time, "sleep", lambda seconds: None)
+    with pytest.raises(StopIteration):  # the rounds are over
+        start.watch()
+    assert said == [("Es hängt.", {"ask": True})]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_on_the_way():
+    script = f"""
+import assert from "node:assert";
+import {{ along, createGuide, createWatch }} from {json.dumps((Path(start.__file__).parent / "ui" / "way.js").as_uri())};
+const line = [[52.52, 13.4], [52.52, 13.403], [52.522, 13.403]], said = [];
+const half = along({{ lat: 52.52, lon: 13.4015 }}, line);
+assert(half.off < 1 && Math.abs(half.left - 324) < 8 && Math.abs(half.bearing - 90) < 1 && half.rest.length === 3, JSON.stringify(half));
+assert(along({{ lat: 52.521, lon: 13.4 }}, line).off > 100);
+const steps = [{{ text: "los", lat: 52.52, lon: 13.4 }}, {{ text: "links", lat: 52.52, lon: 13.403 }}, {{ text: "da", lat: 52.522, lon: 13.403 }}];
+const guide = () => createGuide({{ line, steps, how: "foot" }}, {{ onStep: (t) => said.push(t), onArrive: (t) => said.push("Ziel " + t), onLost: () => said.push("lost") }});
+let go = guide();
+for (const [lat, lon] of [[52.52, 13.401], [52.52, 13.4029], [52.521, 13.403], [52.5219, 13.403], [52.522, 13.403]]) go({{ lat, lon }});
+go = guide();
+for (let i = 0; i < 5; i++) go({{ lat: 52.525, lon: 13.4 }});
+assert.deepEqual(said, ["links", "Ziel da", "lost"]);
+const stops = [], watch = createWatch({{ onStop: (m) => stops.push(m) }});
+for (let t = 0; t < 900; t += 15) watch({{ lat: 52.52, lon: 13.4 }}, t); // at home, never on the way
+for (let i = 1; i < 8; i++) watch({{ lat: 52.52, lon: 13.4 + i * 0.001 }}, 900 + i * 60);
+for (let t = 0; t < 900; t += 15) watch({{ lat: 52.52, lon: 13.407 }}, 1400 + t);
+assert.deepEqual(stops, [3]);
+"""
+    done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

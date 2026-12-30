@@ -291,6 +291,43 @@ def jarvis_send(text: str, file: str = "") -> str:
 
 
 @mcp.tool()
+def jarvis_show(what: str) -> str:
+    """Show pictures of something in the talk: a place, an animal, a person, a thing ("Zeig mir ein Bild vom Eiffelturm", "Wie sieht ein Tapir aus?").
+    Also use it on your own when a picture explains more than words. what: its name, one to four words."""
+    return shown("pictures", what)
+
+
+@mcp.tool()
+def jarvis_way(to: str, how: str = "foot") -> str:
+    """The way from where the user is right now, on a map and step by step. to: an address, a place or a kind of place ("Hauptbahnhof",
+    "nächste Apotheke", "Nummer 2" of the places on the map). how: "foot", "bike" or "car"."""
+    return shown("way", to, how)
+
+
+@mcp.tool()
+def jarvis_map(what: str = "", view: str = "") -> str:
+    """The big map next to the talk. Only you can move it, the user tells you how. what: a place, an address, a city, "Restaurants in der Nähe" (with distance and
+    opening hours), one of the devices ("iPad", "Handy"), or empty for where the user is. view, for the map that is open: "closer", "farther", "satellite", "map",
+    "3d", "flat", "turn", "whole" (the whole way), "follow" (stay with the user) or "close"."""
+    return shown("map", what, view)
+
+
+def shown(kind: str, what: str, how: str = "") -> str:
+    try:
+        return call_face("/show", {"kind": kind, "what": what, "how": how})["result"]
+    except (OSError, KeyError):
+        return NO_WINDOW
+
+
+@mcp.tool()
+def jarvis_device(action: str, what: str = "", on: str = "android") -> str:
+    """Steer the user's OTHER devices, never this computer. on: "android" or "ipad" (also iPhone). action: "open" an app or address, "tap" what is called `what`,
+    "type" the text `what`, "look" reads the screen, "back", "home", "enter", "scroll_down", "scroll_up", "volume_up", "volume_down", "play_pause", "next", "lock", "wake".
+    Several steps: open, look, tap, type. iPad and iPhone only know "open": an app, an address, or one of the user's own Shortcuts by its name."""
+    return propose("device", action=action, what=what, on=on)
+
+
+@mcp.tool()
 def jarvis_call(message: str) -> str:
     """Call the user on their phone right now and tell them `message`. Only the user's own
     number can be called, never anybody else."""

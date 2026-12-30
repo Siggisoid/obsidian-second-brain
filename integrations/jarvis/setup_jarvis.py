@@ -60,7 +60,7 @@ VAULT_TOOLS = [
 PC_TOOLS = [
     "pc_run", "pc_open", "pc_list_files", "pc_read_file", "pc_write_file", "pc_media", "pc_play",
     "pc_window", "pc_look", "pc_click", "pc_type", "pc_keys", "pc_info", "pc_find_files", "pc_move_file", "pc_new_folder", "pc_delete_file", "pc_restore_file", "pc_message",
-    "jarvis_remind", "jarvis_reminders", "jarvis_date", "jarvis_send", "jarvis_call", "jarvis_make",
+    "jarvis_remind", "jarvis_reminders", "jarvis_date", "jarvis_send", "jarvis_call", "jarvis_make", "jarvis_show", "jarvis_way", "jarvis_map", "jarvis_device",
 ]
 HAND_DOWNLOADS = [
     ("https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-1.4.0.tgz",
@@ -69,13 +69,17 @@ HAND_DOWNLOADS = [
      "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"),
     ("https://registry.npmjs.org/@google/model-viewer/-/model-viewer-4.4.0.tgz",
      "8b621bd58da86cfa9908aaedf5a263d49770d08fc9e04ca661e3019616565f02"),
+    ("https://registry.npmjs.org/maplibre-gl/-/maplibre-gl-5.24.2.tgz",
+     "9acd4870b0f816917054f45f2a8bf9525712a04bd3c1f75ed1c48a8ec0d1c00b"),
 ]
-HAND_FILES = {  # file name: its place in the package, None for the model
-    "vision_bundle.mjs": "package/vision_bundle.mjs",
-    "vision_wasm_internal.js": "package/wasm/vision_wasm_internal.js",
-    "vision_wasm_internal.wasm": "package/wasm/vision_wasm_internal.wasm",
-    "hand_landmarker.task": None,
-    "model-viewer.min.js": "package/dist/model-viewer.min.js",
+HAND_FILES = {  # file name: which download, and its place in the package, None for the model
+    "vision_bundle.mjs": (0, "package/vision_bundle.mjs"),
+    "vision_wasm_internal.js": (0, "package/wasm/vision_wasm_internal.js"),
+    "vision_wasm_internal.wasm": (0, "package/wasm/vision_wasm_internal.wasm"),
+    "hand_landmarker.task": (1, None),
+    "model-viewer.min.js": (2, "package/dist/model-viewer.min.js"),
+    "maplibre-gl.js": (3, "package/dist/maplibre-gl.js"),
+    "maplibre-gl.css": (3, "package/dist/maplibre-gl.css"),
 }
 # The tools of Home Assistant's own MCP server.
 HOME_TOOLS = [
@@ -143,22 +147,24 @@ def openjarvis_home() -> Path:
 
 
 def fetch_hand_files(folder: Path) -> None:
-    """MediaPipe with its hand model, and the 3D viewer (both Apache 2.0), too big for this repo."""
-    if all((folder / name).exists() for name in HAND_FILES):
-        return
-    downloads = []
-    for url, digest in HAND_DOWNLOADS:
+    """MediaPipe with its hand model, the 3D viewer (Apache 2.0) and the map (BSD), too big for this repo."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for number, (url, digest) in enumerate(HAND_DOWNLOADS):
+        files = {name: member for name, (source, member) in HAND_FILES.items() if source == number and not (folder / name).exists()}
+        if not files:
+            continue
         print(f"Downloading {url}")
         with urllib.request.urlopen(url, timeout=60) as res:
-            downloads.append(res.read())
-        if hashlib.sha256(downloads[-1]).hexdigest() != digest:
+            data = res.read()
+        if hashlib.sha256(data).hexdigest() != digest:
             sys.exit(f"Unexpected content from {url}")
-    package, model, viewer = downloads
-    folder.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(fileobj=io.BytesIO(package)) as hands, tarfile.open(fileobj=io.BytesIO(viewer)) as view:
-        for name, member in HAND_FILES.items():
-            tar = view if name == "model-viewer.min.js" else hands
-            (folder / name).write_bytes(tar.extractfile(member).read() if member else model)
+        for name, member in files.items():
+            if member:
+                with tarfile.open(fileobj=io.BytesIO(data)) as package:
+                    data_of = package.extractfile(member).read()
+            else:
+                data_of = data
+            (folder / name).write_bytes(data_of)
 
 
 def main() -> int:

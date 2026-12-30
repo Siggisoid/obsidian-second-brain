@@ -66,6 +66,7 @@ class Accounts:
                 "name": telegram["name"], "code": telegram["code"], "linked": "chat" in telegram},
             "phone": phone and {"number": phone["number"], "mine": phone["mine"]},
             "claude": data.get("claude"),
+            "android": data.get("android"),
             "minds": [{"id": key, "active": key == minds.active(data), "given": key in data.get("minds", {}), **mind} for key, mind in minds.known(data).items()],
             "voice": bool(data.get("voice")),
         }
@@ -128,8 +129,8 @@ def telegram_account(token: str) -> dict:
 class Telegram:
     """Asks Telegram for new messages; nothing has to reach this computer from outside."""
 
-    def __init__(self, accounts: Accounts, answer, transcribe):
-        self.accounts, self.answer, self.transcribe = accounts, answer, transcribe
+    def __init__(self, accounts: Accounts, answer, transcribe, put_spot=lambda *spot: None):
+        self.accounts, self.answer, self.transcribe, self.put_spot = accounts, answer, transcribe, put_spot
 
     def send(self, text: str, file: Path | None = None) -> bool:
         """To the user's own phone and tablet. False while none is connected."""
@@ -159,6 +160,13 @@ class Telegram:
             return
         if chat != account["chat"]:
             return
+        if place := message.get("location"):  # a live location goes on with the phone in the pocket: Telegram edits its message
+            self.put_spot("Telegram", place["latitude"], place["longitude"], place.get("horizontal_accuracy", 0))
+            if "edit_date" not in message:
+                self.send("Danke, ich weiß jetzt, wo Sie sind, Sir.")
+            return
+        if "edit_date" in message:
+            return
         telegram_call(account["token"], "sendChatAction", chat_id=chat, action="typing")
         if voice := message.get("voice"):
             file = telegram_call(account["token"], "getFile", file_id=voice["file_id"])
@@ -176,10 +184,10 @@ class Telegram:
                 continue
             try:
                 for update in telegram_call(account["token"], "getUpdates", offset=offset, timeout=25,
-                                            allowed_updates=["message"]):
+                                            allowed_updates=["message", "edited_message"]):
                     offset = update["update_id"] + 1
-                    if "message" in update:
-                        self.handle(self.accounts.load().get("telegram") or account, update["message"])
+                    if message := update.get("message") or update.get("edited_message"):
+                        self.handle(self.accounts.load().get("telegram") or account, message)
             except (OSError, ValueError, KeyError) as exc:  # offline, or the key was withdrawn
                 print(f"Telegram: {type(exc).__name__}")  # not the text: it can hold the key
                 time.sleep(10)
