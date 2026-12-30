@@ -1437,6 +1437,7 @@ def test_every_word_and_every_line_is_remembered(face, tmp_path, monkeypatch):
     source = "".join(f"zeile_{i} = {i}  # - [ ] ```\n" for i in range(9000))
     (code / "Spiel" / "main.py").write_text(source, encoding="utf-8")
     (code / "Spiel" / "node_modules" / "x.js").write_text("no", encoding="utf-8")
+    (code / "Spiel" / "server.ini").write_text("password=geheim12345\nport=80", encoding="utf-8")
     (claude / "projects" / "p").mkdir(parents=True)
     lines = [{"type": role, "uuid": str(i), "sessionId": "abcdefgh-1", "timestamp": "2026-12-30T10:00:00Z", "message": {"content": text}}
              for i, (role, text) in enumerate([("user", "Bau mir einen Turm."), ("assistant", "Steht.")])]
@@ -1452,6 +1453,8 @@ def test_every_word_and_every_line_is_remembered(face, tmp_path, monkeypatch):
     assert "".join(p.split("````py\n")[1].split("````")[0] for p in parts) == source
     assert not list(vault.rglob("x.js*")) and len(list((vault / "raw" / "sessions").glob("*.md"))) == 1
 
+    settings = (vault / "raw" / "Code" / "Projekte" / "Spiel" / "server.ini.md").read_text(encoding="utf-8")
+    assert "geheim12345" not in settings and "port=80" in settings
     graph = face("/memory")[1]
     titles = {n["title"]: n for n in graph["nodes"]}
     assert {"Mia", "Du: Zweite Frage", "Jarvis: Zweite Antwort", "Du: Bau mir einen Turm.", "Claude: Steht.", "main.py", "main.py part 2"} <= set(titles)

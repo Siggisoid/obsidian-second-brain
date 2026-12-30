@@ -52,7 +52,7 @@ def code_note(file: Path, folder: Path, home: Path) -> None:
         return
     text = file.read_text(encoding="utf-8", errors="replace")
     for label, secret in session_archive._SECRETS:
-        if label not in {"env-secret", "config-secret"}:  # those also hit plain code such as password = ask()
+        if label not in {"env-secret", "config-secret"} or file.suffix.lower() in {".ini", ".toml", ".yml", ".yaml"}:  # in code they hit password = ask()
             text = secret.sub(f"[REDACTED:{label}]", text)
     parts, lines = [""], text.splitlines(keepends=True)
     for line in lines:
