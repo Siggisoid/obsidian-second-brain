@@ -891,7 +891,7 @@ def test_he_stays_in_the_language_of_the_order(mind):
 def test_the_right_page_of_the_settings():
     for asked, page in [("Mach meinen Mauszeiger riesig", "easeofaccess-mousepointer"), ("Internet ist weg, glaub ich", "network-status"),
                         ("Alles ist auf einmal riesig und verschwommen", "display"), ("die anderen hören mich nicht", "privacy-microphone")]:
-        assert f"ms-settings:{page}]" in start.with_facts(asked, asked, []), asked
+        assert f"ms-settings:{page}" in start.with_facts(asked, asked, []), asked
     assert "ms-settings" not in start.with_facts("Such im Internet nach Katzen", "Such im Internet nach Katzen", [])
 
 
@@ -1065,3 +1065,63 @@ def test_a_second_start_only_opens_the_window(monkeypatch):
     assert start.main() == 0 and opened == [f"http://127.0.0.1:{start.UI_PORT}/"]
     answer[0] = b"<html>something else</html>"
     assert not start.is_running()
+
+
+def test_a_daily_reminder_comes_back_the_next_day(face, monkeypatch):
+    monkeypatch.setitem(start.spoken, "words", "Erinner mich täglich an die Tablette")
+    due = face("/remind", {"text": "Tablette", "due": time.time() - 1})[1]["due"]
+    assert [i["text"] for i in face("/events")[1]["reminders"]] == ["Tablette"]
+    monkeypatch.setattr(start, "REMINDER_SECONDS", 0)
+    assert face("/events")[1]["reminders"] == []
+    kept, = json.loads((setup_jarvis.openjarvis_home() / "reminders.json").read_text(encoding="utf-8"))
+    assert round((kept["due"] - due) / 3600) in {23, 24, 25} and "every 1 days" in face("/reminders", {"cancel": ""})[1]["result"]
+
+
+def test_the_spoken_time_wins_over_the_one_the_model_worked_out(face, monkeypatch):
+    wrong = datetime.now().replace(hour=15, minute=15) + timedelta(days=4)
+    for words, minute, days in (("nee lieber viertel vor vier", 45, 4), ("übermorgen früh Geschenk kaufen", 0, 2)):
+        monkeypatch.setitem(start.spoken, "words", words)
+        due = datetime.fromtimestamp(face("/remind", {"text": "x", "due": wrong.timestamp()})[1]["due"])
+        assert (due.minute, (due.date() - datetime.now().date()).days) == (minute, days)
+    wednesday = datetime(2026, 12, 30, 12)
+    assert start.clock_time("nächste Woche Donnerstag um viertel nach drei", wednesday) == "2027-01-07T15:15"
+    assert start.clock_time("nee lieber viertel vor vier", wednesday, "erinner mich Donnerstag um halb vier") == "2026-12-31T15:45"
+
+
+def test_a_message_that_shall_wait_or_a_stopped_command_is_not_offered(face, monkeypatch):
+    start.waiting.clear()
+    message = {"tool": "pc_message", "args": {"app": "WhatsApp", "to": "Lena", "text": "Hallo"}}
+    monkeypatch.setitem(start.spoken, "words", "Warte, noch nicht abschicken")
+    monkeypatch.setattr(start, "prepare", lambda tool, args: {"tool": tool, "args": args})
+    assert start.honest.UNWANTED in face("/action", message)[1]["result"]
+    monkeypatch.setitem(start.spoken, "words", "Sag Lena, ich soll Brot kaufen")
+    assert face("/action", message)[1] == {"ok": True}
+    start.waiting.clear()
+    command = {"tool": "pc_run", "args": {"command": "Clear-RecycleBin -Force"}}
+    monkeypatch.setitem(start.spoken, "words", "Leer den Papierkorb")
+    assert face("/action", command)[1] == {"ok": True}
+    start.waiting.clear()
+    monkeypatch.setitem(start.spoken, "words", "Halt stopp, den bitte nicht leeren")
+    assert "stop" in face("/action", command)[1]["result"] and not start.waiting
+
+
+def test_something_for_others_does_not_go_to_the_own_phone(monkeypatch):
+    monkeypatch.setattr(start, "telegram", types.SimpleNamespace(send=lambda *a: True), raising=False)
+    for words, sent in (("Schick das der Mama über WhatsApp", False), ("Schick den an Mia", False), ("Schick mir das aufs Handy", True), ("Schick die Liste an mein Tablet", True)):
+        monkeypatch.setitem(start.spoken, "words", words)
+        assert start.send_to_phone("x", "").startswith("It is") is sent, words
+
+
+def test_help_with_trouble_is_at_hand():
+    for words, help_ in (("mein zweiter Monitor ist schwarz", "DisplaySwitch"), ("der Drucker tut einfach gar nichts, kein Papier", "Remove-PrintJob"),
+                         ("Blender hängt, da steht keine Rückmeldung", "two minutes"), ("auf C ist kein Platz mehr", "storagesense"),
+                         ("das Internet ist heute so lahm", "ping"), ("die im Discord sagen die hören mich nicht", "privacy-microphone"),
+                         ("aus den Kopfhörern kommt auch nix", "ms-settings:sound"), ("kopier das in die Zwischenablage", "Set-Clipboard")):
+        assert help_ in start.with_facts("", words, []), words
+    assert "DisplaySwitch" in start.with_facts("", "geht trotzdem nicht", [{"role": "user", "content": "mein zweiter Monitor ist schwarz"}])
+
+
+def test_the_clipboard_is_harmless_but_only_with_plain_text():
+    assert pc_actions.is_harmless("pc_run", {"command": "Set-Clipboard -Value 'Guten Tag; $x'"})
+    for command in ("Set-Clipboard -Value 'a'; calc 'b'", "Set-Clipboard -Value 'a\u2019; calc \u2018b'", "Set-Clipboard -Value $(calc)"):
+        assert not pc_actions.is_harmless("pc_run", {"command": command})

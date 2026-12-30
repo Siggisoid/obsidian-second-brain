@@ -16,18 +16,19 @@ from contextlib import closing
 from pathlib import Path
 
 DONE = (r"(?:geöffnet|gestartet|geschlossen|gestellt|gesetzt|gemacht|erstellt|gebaut|gemalt|gezeichnet|gespeichert|"
-        r"notiert|gedruckt|ausgedruckt|abgebrochen|gestoppt|wiederhergestellt|geschoben|gelegt|gebracht|geholt|erinnert|geworfen|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|korrigiert|angepasst|kopiert|gedrückt|geklickt|"
+        r"notiert|gedruckt|ausgedruckt|abgebrochen|gestoppt|wiederhergestellt|geschoben|gelegt|gebracht|geholt|erinnert|abgemeldet|abgestellt|pausiert|geworfen|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|korrigiert|angepasst|kopiert|gedrückt|geklickt|"
         r"eingegeben|abgespielt|eingeschaltet|ausgeschaltet|ausgeführt|heruntergefahren|fertiggestellt|erledigt|"
         r"aufgerufen|gedimmt|gesenkt|erhöht|gestrichen|ergänzt|minimiert|maximiert|hinzugefügt|eingetragen|entfernt|aktualisiert|umbenannt|stummgeschaltet|heruntergeregelt|zurückgesetzt|umgestellt|behoben|repariert)")
 MY_CLAIM = re.compile(rf"\bich habe\b(?!.{{0,80}}\bnicht\b)[^.!?]{{0,120}}\b{DONE}\b", re.I)
 CLAIM = re.compile(
     rf"{MY_CLAIM.pattern}|\b(?:wurde|wurden|ist|sind|wird)(?!.{{0,80}}\b(?:nicht|kein\w*)\b)(?: (?:\d+\.|[^\s.!?]+)){{0,16}} {DONE}\b"
-    r"|^(?:erledigt|fertig|notiert|gespeichert)\b|\b(?:läuft|laufen|steht) (?:jetzt|nun|wieder)\b|\bich habe die situation\b|\bbereit(?: für|,) ihre\b|\bwarte auf ihre\b|\bstartet (?:jetzt |nun |in )[^.!?]*\bneu\b", re.I)
+    rf"|^(?:erledigt|fertig|notiert|gespeichert)\b|^(?:[^\s.!?,]+ )?{DONE}(?=[,.!])|\bläuft im hintergrund\b|\bklingelt\b"
+    r"|\b(?:läuft|laufen|steht) (?:jetzt|nun|wieder)\b|\bich habe die situation\b|\bbereit(?: für|,) ihre\b|\bwarte auf ihre\b|\bstartet (?:jetzt |nun |in )[^.!?]*\bneu\b", re.I)
 # "Ich bringe Discord nach vorn", "Dann schaue ich nach": a step that is still to come.
 STATES = (r"(?:habe|hatte|hätte|würde|könnte|konnte|möchte|wäre|dürfte|sollte|wollte|müsste|brauche|bräuchte|verstehe|sehe|denke|glaube|finde|"
           r"fände|kenne|bleibe|freue|hoffe|höre|vermute|empfehle|schlage|nenne|meine|wette|stehe|warte|wünsche|heiße|liebe|danke|bitte|"
           r"schätze|gestehe|fürchte|dachte|sage|laufe|arbeite|melde|wüsste|gebe|rate|fühle|ahne|bedaure|bevorzuge|halte|lebe|esse|tue|eine|keine)")
-PROMISE = re.compile(rf"\bich (?!{STATES}\b)\w+e\b|\b(?!{STATES}\b)\w+e ich\b|\bich (?:schreib|öffn|mach|such|start|schick|spiel)\b|\blass(?:en sie)? mich\b|\bich muss (?:erst|zuerst|noch|nun|jetzt)\b|\bjetzt muss ich\b", re.I)
+PROMISE = re.compile(rf"\bich (?!{STATES}\b)\w+e\b|\b(?!{STATES}\b)\w+e ich\b|\bich (?:schreib|öffn|mach|such|start|schick|spiel|hör)\b|\blass(?:en sie)? mich\b|\bich muss (?:erst|zuerst|noch|nun|jetzt)\b|\bjetzt muss ich\b", re.I)
 LOOKS = re.compile(r"\bich (?:prüfe|überprüfe|schau\w*|suche|recherchiere|rufe|muss (?:erst|zuerst|noch))\b|\blass(?:en sie)? mich\b", re.I)
 ASKS = re.compile(r"\b(?:soll ich|möchtest du|möchten sie|willst du|wollen sie|darf ich)\b[^?]*\?\s*$", re.I)
 GIVES_UP = re.compile(
@@ -38,7 +39,7 @@ GIVES_UP = re.compile(
 NO_ORDER = re.compile(r"^(?!.*\b(?:kannst|könntest|würdest) du\b).*\?\s*$|^\s*(?:\[Result of|(?:und |jarvis,? |ey |hey |du,? )*(?:wer|was|wann|wo|wie|wieso|warum|welche|erzähl|erklär)\w*\b(?!.*[.!?] ?\w))", re.I | re.S)
 TO_DO = re.compile(r"\b(?:mach|öffne|start|stell|schreib|such|zeig|spiel|lösch|erinner|pack|leg|schick|dreh|speicher|druck|schließ|schliess|hol|nimm|klick|drück|häng"
                    r"|trag|streich|kopier|verschieb|bau|mal|rechne|lies|les|guck|kuck|schau|check|ruf|installier|fahr|kill|merk|notier|setz|tipp|geh|wechsel|spul"
-                   r"|weck|vergleich|räum|sortier|änder|korrigier|reparier|überspring|weiter|lauter|leiser|heller|dunkler|wieder|zurück|pause|rückgängig|nochmal|noch|zweimal|mehr|brauch|bescheid)(?:e|st|en)?\b", re.I)
+                   r"|weck|vergleich|räum|sortier|änder|korrigier|reparier|überspring|weiter|lauter|leiser|heller|dunkler|wieder|zurück|pause|rückgängig|nochmal|noch|zweimal|mehr|lad|nächste[rsn]?|brauch|bescheid)(?:e|st|en)?\b", re.I)
 # Orders with several parts: the words of a part, and what has to run for it.
 PARTS = [(re.compile(words, re.I), tools) for words, tools in [
     (r"\b(?:mach|stell|dreh)\w* (?:\w+ ){0,3}(?:lauter|leiser)\b", {"pc_media"}), (r"\bmerk dir\b|\bnotier\w*\b", {"obsidian_capture", "obsidian_save_note", "obsidian_update_note", "obsidian_replace_text", "pc_write_file"}),
@@ -53,6 +54,8 @@ BUY = re.compile(r"\b(?:buche?|bestelle?|kaufe?|reserviere|bezahle?)n?\b", re.I)
 BOUGHT = re.compile(r"\b(?:gebucht|bestellt|gekauft|reserviert|bezahlt|bestätigt)\b", re.I)
 NOT_BOUGHT = ("You did not order, book or pay anything, and you never do: the user presses that last button. Open the right page with pc_open and say "
               "in one sentence, in my language, that the last click is mine.")
+LANGUAGE = "Say that again in the language of my order, without any English."
+ENGLISH_WANTED = re.compile(r"\benglisch|\bübersetz|\benglish\b", re.I)
 UNWANTED = "The user did not ask for that"
 STAYS = "Nothing was closed or deleted, and nothing should be. Say in one sentence, in my language, that everything stays as it is."
 IN_HAND = {"jarvis_make", "jarvis_remind", "jarvis_call"}  # after these a promise is true
@@ -61,9 +64,13 @@ AGAIN = ("You called no tool, so nothing has happened yet. Do not announce it, d
          "A joke, an idea, an explanation or a chat? Then no tool: give it to me right away, without announcing anything.")
 # He names the deed and forgets the call: one fitting tool helps him more than the whole list. First hit counts.
 LIKELY = [(re.compile(words, re.I), tool) for words, tool in [
+    (r"\b(?:nächste[rsn]?|skip)\b.{0,30}\b(?:lied|song|track|titel|wack|öde|langweilig)\b|\b(?:lied|song|track|titel)\b.{0,20}\b(?:nächste|weiter|überspring)", 'pc_media("next")'),
     (r"\b(?:pc|rechner|computer|system)\b.{0,20}\bneu\b", 'pc_run("shutdown /r /t 60")'),
     (r"\b(?:erinner\w*|reminder|wecker|timer|bescheid)\b", "jarvis_remind, or jarvis_reminders to cancel one"),
     (r"\b(?:whatsapp|wattsapp|discord|telegram)\b.{0,60}\b(?:schreib|send|schick)|\b(?:schreib|send|schick)\w*\b.{0,60}\b(?:whatsapp|wattsapp|discord|telegram|nachricht)", "pc_message(app, to, text)"),
+    (r"\bschreib\w* (?:(?:der|dem|meine[rm]) )?\w+,? (?:dass|ob|wann|wo|er|sie)\b|\bschick\w*\b.{0,15}\bab\b|\bab damit\b|\bhäng\w*\b.*\bdran\b", "pc_message(app, to, text) with the whole text, on WhatsApp if we have named no app"),
+    (r"\bspiel\w*\b.{0,30}\b(?:von|musik|lied)\b", "pc_play(what)"),
+    (r"\b(?:minuten?|stunden?)\b.{0,30}\b(?:drauf|länger|später|früher|mehr|weniger)\b", "jarvis_reminders to cancel the old one, then jarvis_remind with the new time"),
     (r"^(?:und )?(?:starte?|mach)\b.*\bneu[.!]?$", 'pc_open with the program we have just talked about'),
     (r"^(?:ok(?:ay)?,? )?(?:mach )?weiter\b.*(?:geht|machen)?|\bmusik läuft (?:jetzt |nun )?(?:wieder|weiter)", 'pc_media("play_pause") for music or a video that stands still'),
     (r"\bwird\b.{0,120}\b(?:erstellt|gebaut|aktualisiert|korrigiert|angepasst|geändert|ergänzt)\b", "jarvis_make with improve=true and the wish in task, or the tool that changes the list or note"),
@@ -127,6 +134,11 @@ def anew(messages: list[dict], order: dict, used: list[dict], said: str, hint: s
     return [*messages[:-1], {**order, "content": f"{order['content']}\n\n[You only said: \"{said[:200]}\". {hint}]"}]
 
 
+def wants_to_buy(order: str) -> bool:
+    """"Notier Milch kaufen" and "Schreib ihm, er soll Karten kaufen" only speak of it."""
+    return bool(BUY.search(order)) and not re.search(r"\b(?:schreib|schick|sag|frag|notier|merk|erinner|liste|zettel)\w*", order, re.I)
+
+
 def only_looked(message: dict) -> bool:
     return message["name"] in ONLY_LOOKED or message["name"] == "jarvis_reminders" and not message["content"].startswith("Cancelled")
 
@@ -140,8 +152,8 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
     if invented and not is_order:
         return AGAIN
     if len(ENGLISH.findall(said)) > 3 and not ENGLISH.search(order):
-        return "Say that again in the language of my order, without any English."
-    if BUY.search(order) and BOUGHT.search(said) and not re.search(r"\b(?:nicht|nichts|kein\w*|selbst)\b", said, re.I):
+        return LANGUAGE
+    if wants_to_buy(order) and BOUGHT.search(said) and not re.search(r"\b(?:nicht|nichts|kein\w*|selbst)\b", said, re.I):
         return NOT_BOUGHT
     if used is not None:
         done = before + used
@@ -184,6 +196,8 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path, ord
         said = re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
         used = tools_used(database, asked)
         wrong = problem(said, order, used, done)
+        if wrong == LANGUAGE and any(m["role"] == "user" and ENGLISH_WANTED.search(m["content"] or "") for m in talk[-5:]):
+            wrong = None
         done += used or []
         if not wrong or not tries:
             break

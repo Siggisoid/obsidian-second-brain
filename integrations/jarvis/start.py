@@ -37,7 +37,7 @@ import urllib.error
 import urllib.request
 import wave
 import webbrowser
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlsplit
 
@@ -65,6 +65,8 @@ from work import PACKAGES, Workbench, works_home
 
 from commands import (
     BROWSERS,
+    CLOCK,
+    DAYS,
     JOKES,
     MEDIA,
     POLITE_WORDS,
@@ -104,6 +106,7 @@ talks: dict[str, list] = {}  # the talk of each channel
 deeds: dict[str, list] = {}  # the tools used for each order: who sees only his own words in a talk soon only talks
 spoken = {"words": ""}  # the newest order, word for word
 phone_process: list[subprocess.Popen] = []
+just_asked: dict[str, dict] = {}  # what the user was asked for last
 asked: dict[str, str] = {}  # the action a channel was asked about
 
 
@@ -120,12 +123,23 @@ def change_reminders(change):
     return items
 
 
+def next_time(item: dict) -> dict | None:
+    """The same reminder on its next day, at the same time by the clock. None: it was for once."""
+    if not item.get("every"):
+        return None
+    due = datetime.fromtimestamp(item["due"])
+    while due.timestamp() <= time.time():
+        due += timedelta(days=item["every"])
+    return {**{k: v for k, v in item.items() if k != "shown"}, "due": due.timestamp()}
+
+
 def due_reminders() -> list[dict]:
     now = time.time()
 
     def change(items):
         items = [{**i, "shown": now} if i["due"] <= now and "shown" not in i else i for i in items]
-        return [i for i in items if "shown" not in i or now - i["shown"] < REMINDER_SECONDS]
+        items = [i if "shown" not in i or now - i["shown"] < REMINDER_SECONDS else next_time(i) for i in items]
+        return [i for i in items if i]
 
     change_reminders(change)
     return [i for i in change_reminders(lambda items: items) if "shown" in i]
@@ -143,7 +157,7 @@ def reminders(cancel: str) -> str:
 
     change_reminders(change)
     left = [i for i in change_reminders(lambda items: items) if i["due"] > time.time() and "made" not in i]
-    listed = "\n".join(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(i['due']))} {i['text']}" for i in sorted(left, key=lambda i: i["due"]))
+    listed = "\n".join(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(i['due']))} {i['text']}" + (f" (every {i['every']} days)" if i.get("every") else "") for i in sorted(left, key=lambda i: i["due"]))
     said = "".join(f"Cancelled: {i['text']}\n" for i in gone) if cancel else ""
     return (said or ("No reminder fits that.\n" if cancel else "")) + f"Still set:\n{listed or 'none'}"
 
@@ -178,6 +192,7 @@ def did(order: str, tools: list[dict]) -> None:
 
 
 def wait_for_yes(action: dict) -> None:
+    just_asked["action"] = action
     with lock:
         if action not in waiting.values():  # small models like to ask twice
             waiting[secrets.token_urlsafe(16)] = action
@@ -296,20 +311,31 @@ def with_notes(text: str) -> str:
         "here fits, use obsidian_search or say you do not know.]\n" + "\n".join(f"- {n['path']}: {NOTE_DATE.sub('', n['snippet'])}" for n in notes) if notes else text
 
 
-LISTS = re.compile(r"\b(\w*liste|hausaufgaben?|referat|protokoll|stundenplan|bewerbung|einladung)\b", re.I)
+LISTS = re.compile(r"(?<!\beine )(?<!\bne )\b(\w*liste|hausaufgaben?|referat|protokoll|stundenplan|bewerbung|einladung)\b", re.I)
 COUNTS = re.compile(r"\b(?:wie (?:viele?|lange?|oft)|wann|wochentag|datum|geburtstag|tage?n?|wochen?|wochenenden|reicht|schlafen|noch hin)\b", re.I)
 
 
 THEME = r"reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize /t REG_DWORD /f /d 0 /v "
 DARK = f"pc_run with {THEME}AppsUseLightTheme & {THEME}SystemUsesLightTheme (0 is dark, 1 is light)"
 SETTINGS = [(re.compile(words, re.I), page) for words, page in [
+    # Trouble with the computer first: what helps, so that he neither guesses nor ends the wrong program.
+    (r"drucker\b.*(?:nicht|offline|häng|kein|spinnt)|schlange|druckauftr|\boffline\b", 'pc_run("Get-Printer | Get-PrintJob | Remove-PrintJob") empties the queue, pc_open("ms-settings:printers") shows the printers. Print nothing as a test. If it is offline, tell me to switch the printer off and on again'),
+    (r"(?:kein|wenig|mehr) (?:speicher)?platz\b|(?:festplatte|platte|laufwerk|ssd)\b.*\bvoll\b", 'pc_info shows how much is free, pc_open("ms-settings:storagesense") shows what needs the most space. Delete nothing unasked'),
+    (r"(?:zweite\w*|ander\w*|rechte\w*|linke\w*) (?:monitor|bildschirm)|monitor\b.*\b(?:schwarz|dunkel)|auf der falschen seite|verkehrt ?rum", 'pc_run("DisplaySwitch.exe /extend") wakes up a second screen, pc_open("ms-settings:display") is where I drag the numbered screens into the right order'),
+    (r"keine rückmeldung|reagiert nicht|(?:blender|programm|spiel|fenster|word|browser) (?:hängt|ist eingefroren)|friert ein", 'Work may not be saved, so close nothing unasked: tell me to wait two minutes. If I want it closed: pc_run("taskkill /f /im NAME.exe"). Blender keeps copies, under File, Recover, Auto Save'),
+    (r"neu ?start\w*\b.*\bupdates?\b|\bupdates?\b.*(?:neu ?start|nacht|später|verschieb)", 'pc_run("shutdown /a") stops a restart that is planned, pc_open("ms-settings:windowsupdate") is where I pause updates. Say that I have to do that there'),
+    (r"\bhör\w*\b.*\b(?:nichts|nix)\b|\b(?:nichts|nix)\b.*\bhör|alles (?:ist )?stumm|kopfhörer\w*\b.*\b(?:nichts|nix|nicht)\b|kein(?:en)? (?:ton|sound)", 'pc_media("volume 40") also ends the mute, pc_open("ms-settings:sound") is where I choose the speakers or headphones. "mute" switches back and forth, so leave it'),
+    (r"mikro\w*|hör(?:t|en) (?:sie )?mich\b", 'call pc_open("ms-settings:privacy-microphone") now, then tell me: allow the program there, and choose the right microphone in the program itself, in Discord under voice settings'),
+    (r"lüfter|überhitz|gehäuse\b.*heiß|(?:pc|rechner|computer|maus)\b.*\b(?:langsam|lahm|stock|ruckel|hängt)", "pc_info shows the temperature and what works hardest. Then tell me in two sentences what it is and what helps. Close, restart and claim nothing"),
+    (r"zwischenablage|\bkopier\w* (?:mir )?(?:das|es|den text)\b(?!.* in )", "pc_run with Set-Clipboard -Value 'THE TEXT'"),
     (r"dunkelmodus|dunkles design|dark ?mode|alles (?:in |auf )?(?:schwarz|dunkel)", DARK), (r"blue?tooth|blutuf|blutut", "bluetooth"),
     (r"riesig und verschwommen|auflösung|alles (?:ist )?(?:auf einmal )?(?:so )?(?:riesig|winzig|verschwommen)|auf dem kopf|bildschirm gedreht", "display"),
     (r"mauszeiger|cursor", "easeofaccess-mousepointer"), (r"gelblich|nachtlicht|blaulicht|nachtmodus", "nightlight"),
     (r"hintergrundbild|bild im hintergrund|desktopbild", 'pc_open("https://www.pexels.com/de-de/suche/WORDS/") shows pictures to choose from, pc_open("ms-settings:personalization-background") sets one'),
-    (r"\b(?:route|weg|fahrt|komme ich)\b.* (?:nach|zu[mr]?)\b", 'pc_open("https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"), or bicycling, walking, transit. It starts where I am, so do not ask for my address'), (r"mikro\w*|hör(?:t|en) mich nicht", "privacy-microphone"),
-    (r"(?:internet|wlan|wehlan|w-lan)\b.*(?:nicht|weg|kaputt|langsam|tot)|(?:kein|ohne) (?:internet|wlan)", "network-status"),
-    (r"\bpdf\b", "jarvis_make with the whole text and the name of the file makes a PDF"), (r"\bdruck(?:e|en|t)?\b.*\baus\b|ausdrucken|ausgedruckt", "pc_run with powershell Start-Process -Verb Print -FilePath 'C:\\full path of the file'"), (r"energie ?spar|stromspar", "pc_run with rundll32.exe powrprof.dll,SetSuspendState 0,1,0 puts the computer to sleep"), (r"drucker", "printers"), (r"windows.?updates?|update installieren", "windowsupdate"), (r"kein(?:en)? (?:ton|sound)", "sound")]]
+    (r"\b(?:route|weg|fahrt|komme ich)\b.* (?:nach|zu[mr]?)\b", 'pc_open("https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"), or bicycling, walking, transit. It starts where I am, so do not ask for my address'),
+    (r"(?:internet|wlan|wehlan|w-lan|router|leitung)\b.*(?:nicht|weg|kaputt|langsam|lahm|tot|normal)|(?:kein|ohne) (?:internet|wlan)|ganze leitung", 'pc_run("ping -n 4 8.8.8.8") shows whether the internet answers and how fast (over 100 ms is slow), pc_open("ms-settings:network-status"). Tell me the result; if it is bad: pull the plug of the router for 30 seconds. Do not say it is fixed'),
+    (r"\bpdf\b", "jarvis_make with the whole text and the name of the file makes a PDF"), (r"\bdruck(?:e|en|t)?\b.*\baus\b|ausdrucken|ausgedruckt", "pc_run with powershell Start-Process -Verb Print -FilePath 'C:\\full path of the file'"), (r"energie ?spar|stromspar", "pc_run with rundll32.exe powrprof.dll,SetSuspendState 0,1,0 puts the computer to sleep"), (r"\bdrucker\b", "printers"), (r"windows.?updates?|update installieren", "windowsupdate")]]
+STILL = re.compile(r"\b(?:trotzdem|immer noch|gleiche problem|wieder nicht|geht nicht|geht auch nicht|jetzt (?:hör|ist er|sind))\b", re.I)
 
 
 def with_facts(text: str, asked: str, before: list[dict]) -> str:
@@ -318,12 +344,15 @@ def with_facts(text: str, asked: str, before: list[dict]) -> str:
     if re.search(r"\bwitze?\b|zum lachen", f"{earlier} {asked}", re.I):
         told_before = " ".join(m["content"] or "" for m in before)
         text += f"\n\n[A joke, if I want one: {random.choice([j for j in JOKES if j[:25] not in told_before] or JOKES)}]"
-    if page := next((page for words, page in SETTINGS if words.search(asked)), None):
+    trouble = f"{asked} {earlier}" if STILL.search(asked) else asked
+    if page := next((page for words, page in SETTINGS if words.search(trouble)), None):
         text += f"\n\n[For this, if it is needed: {page if ' ' in page else 'pc_open ms-settings:' + page}]"
     if re.search(r"\b(?:nein|ne|nee|nö),? quatsch\b|\bach (?:ne|nee|nein)\b|\bnee,? warte\b", asked, re.I):
         text += "\n\n[I corrected myself in the middle: only what I want at the end counts.]"
     if re.match(r"(?i)(?:halt|stopp?|nein|nee?|warte|oh)\b.*\bnicht\b", asked) and last_tool() == "pc_delete_file":
         text += "\n\n[You have just deleted it. pc_restore_file brings it back, do that now.]"
+    for euros, cents in re.findall(r"\b(\d+) euro (\d\d)\b", asked, re.I):
+        text += f"\n\n[{euros} euro {cents} is {euros}.{cents} Euro]"
     mine = " ".join([asked, *(m["content"] or "" for m in before[-6:] if m["role"] == "user" and re.search(r"\b(?:drauf|dazu|streich|runter)\b", asked, re.I))])
     if hit := LISTS.search(mine):
         text += f"\n\n[Files with this name: {find_files(hit[1])}]"
@@ -425,6 +454,8 @@ def converse(channel: str, text: str) -> str:
 
 
 def send_to_phone(text: str, name: str) -> str:
+    if re.search(r"\b(?:schick|send)", spoken["words"], re.I) and OTHERS.search(spoken["words"]) and not re.search(r"handy|tablet|ipad|iphone|smartphone", spoken["words"], re.I):
+        return "Not sent: this only reaches the user's own phone. For anybody else use pc_message with the text; a file the user has to drag into that chat, so say that."
     file = own_path(name) if name else None
     if file and not (is_own(name) and file.is_file()):
         return f"Not sent: there is no file {name} among the user's own files. pc_find_files finds it."
@@ -536,6 +567,12 @@ AWAY = re.compile(r"\b(?:zu|zumachen|schließ\w*|schliess\w*|weg\w*|raus\w*|been
                   r"räum\w*|aufräum\w*|feierabend|nur|runter|close|delete|ja|jo|ok|okay|genau|mach das|mach es|bitte)\b", re.I)
 
 
+DAY_NAMED = re.compile(rf"\b(?:(?:über)?morgen|heute|{'|'.join(DAYS)})\b", re.I)
+STOP = re.compile(r"^(?:\w+ )?(?:halt|stopp?|nein|nee)\b|\b(?:doch|bitte|noch) nicht\b", re.I)
+NOT_YET = re.compile(r"\b(?:noch|doch|stopp?|halt|nein|nee) nicht (?:ab|los)?(?:schick|send)\w*|\b(?:schick|sende?) (?:(?:es|das|sie|ihn|die nachricht|noch|lieber) )*doch nicht\b", re.I)
+OTHERS = re.compile(r"\b(?:an|der|dem) (?!mein\w*|mich|das\b|den\b|die\b|der\b|dem\b|handy|tablet|ipad|iphone|smartphone|telefon|uns\b)[^\W\d]{3,}|\bmeine[rm] (?!handy|tablet|ipad|iphone|smartphone|telefon)\w+", re.I)
+
+
 def too_soon(seconds: int, words: str) -> bool:
     """Minutes or hours taken for seconds: the computer would go off in the middle of something."""
     return seconds < (1800 if re.search(r"stunden?\b|anderthalb|eineinhalb", words, re.I) else 60 if re.search(r"minuten?\b", words, re.I) else 0)
@@ -544,7 +581,7 @@ def too_soon(seconds: int, words: str) -> bool:
 def is_wanted(tool: str, args: dict, words: str) -> bool:
     """Closing, deleting and writing to others only when the newest words ask for it: small models go on with what was asked before."""
     if tool == "pc_message":  # "Buch das zweite" is not for the friends
-        return not honest.BUY.search(words)
+        return not honest.wants_to_buy(words) and not NOT_YET.search(words)
     if tool == "pc_delete_file":
         return bool(AWAY.search(words)) and not re.search(r"\bnicht\b", words, re.I)
     return tool != "pc_window" or args.get("action") != "close" or bool(AWAY.search(words))
@@ -658,6 +695,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
                     return self.send_json({"result": f"Failed: {exc}"})
                 if is_harmless(**action):
                     return self.send_json({"result": run_action(**action)})
+                if action == just_asked.get("action") and STOP.search(spoken["words"]):
+                    return self.send_json({"result": f"Failed: Not done. {honest.UNWANTED}: I said stop. If it has already happened, tell me so."})
                 wait_for_yes(action)
                 return self.send_json({"ok": True})
             if self.path == "/command":  # the user's own words, so hardly anything here asks again
@@ -684,7 +723,15 @@ class Face(http.server.SimpleHTTPRequestHandler):
                     due = due.replace(hour=9)  # only the day was named
                 elif due.date() > datetime.now().date() and (due.hour, due.minute) == time.localtime()[3:5] and not re.search(r"\d|minute|stunde|\bum\b|gleiche", spoken["words"], re.I):
                     due = due.replace(hour=9, minute=0)  # "morgen" is not "in 24 hours"
+                if (right := clock_time(spoken["words"])) and len(CLOCK.findall(spoken["words"])) < 2 and not re.search(r"vorher|früher|später|davor|eher|minute|stunde", spoken["words"], re.I):
+                    right = datetime.fromisoformat(right)  # "viertel vor vier" and "übermorgen" are hard for small models
+                    if CLOCK.search(spoken["words"]) and (right.hour < 12) != (due.hour < 12):  # whether morning or evening he knows from the talk
+                        right = right.replace(hour=(right.hour + 12) % 24)
+                    due = right if len(DAY_NAMED.findall(spoken["words"])) == 1 else due.replace(hour=right.hour, minute=right.minute)
                 item = {"text": str(data["text"]), "due": due.timestamp(), "call": data.get("call") is True or bool(re.search(r"\bruf mich\b", spoken["words"], re.I))}
+                repeated = 1 if re.search(r"\btäglich|\bjede[nrs]? (?:tag|morgen|abend|nacht)\b", spoken["words"], re.I) else 7 if re.search(rf"\bwöchentlich|\bjede[nr]? (?:woche|{'|'.join(DAYS)})\b", spoken["words"], re.I) else 0
+                if (every := repeated or int(data.get("every") or 0)) > 0:
+                    item["every"] = every
                 change_reminders(lambda items: [*items, item])
                 return self.send_json({"due": due.timestamp()})
             if self.path == "/send":

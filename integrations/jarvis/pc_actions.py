@@ -529,6 +529,8 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
             return True
         if re.fullmatch(r"(?i)\s*(?:tasklist(?: \| findstr (?:/i )?\"?[\w.]+\"?)?|nvidia-smi|ping (?:-n \d )?(?:google\.(?:com|de)|8\.8\.8\.8|1\.1\.1\.1|192\.168\.\d+\.\d+))\s*", args["command"]):
             return True
+        if re.fullmatch(r"(?i)Set-Clipboard -Value '[^'\u2018-\u201b]{1,4000}'", args["command"].strip()):  # PowerShell ends a text at these too
+            return True
         looks = ONLY_LOOKS.fullmatch(args["command"].strip())
         return bool(looks) and not re.search(r"\s-c(?!lass)", looks[1], re.I)  # -ComputerName, -CimSession: only this computer
     if tool in {"pc_list_files", "pc_read_file", "pc_new_folder"}:
@@ -566,7 +568,8 @@ BETTER_TOOL = [(re.compile(rf"^\s*(?:cd [^&]+&&? *)?(?:powershell(?:\.exe)?(?: -
     (r"ms-settings:|(?:explorer(?:\.exe)?|start|Start-Process|xdg-open)\b(?!.*-Verb Print)", "pc_open"), (r"echo\b", "words, not a command: say it"), (r"(?:type|cat|Get-Content)\b", "pc_read_file"),
     (r"(?:dir|ls|tree|find|where)\b", "pc_list_files or pc_find_files"),
     (r"(?!.*-Verb Print).*(?<!acrobat )\bpdf\b", "jarvis_make with the whole text of the document in task"),
-    (r"(?:wmic|systeminfo|hostname|uptime|ifconfig|ip)\b|ipconfig(?! */(?:ren|flush))", "pc_info")]]
+    (r"(?:wmic|systeminfo|hostname|uptime|ifconfig|ip)\b|ipconfig(?! */(?:ren|flush))", "pc_info"),
+    (r"(?:taskkill|Stop-Process)\b.*\bexplorer\b", "pc_info to see what works hardest (ending the explorer only takes the taskbar away)")]]
 
 
 def is_unknown(target: str) -> bool:

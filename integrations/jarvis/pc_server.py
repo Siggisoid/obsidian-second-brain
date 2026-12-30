@@ -204,15 +204,15 @@ def pc_write_file(path: str, content: str) -> str:
 
 
 @mcp.tool()
-def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = False) -> str:
+def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = False, every_days: int = 0) -> str:
     """Remind the user later: Jarvis only says `text` aloud, he does nothing else then.
     call=true also rings the user's phone ("ruf mich in 10 Minuten an").
-    To shut the computer down later use pc_run. Give either in_minutes,
+    every_days=1 repeats it every day, 7 every week. To shut the computer down later use pc_run. Give either in_minutes,
     or `at` as local time like 2026-01-31T14:30."""
-    if re.search(r"(?i)herunterfahr|runterfahr|fährt\b.*runter|ausschalt|shut ?down|neu ?start", text):
+    if re.search(r"(?i)herunterfahr|runterfahr|f[aä]hr\w*\b.*\brunter|ausschalt|shut ?down|neu ?start", text):
         return "Not saved: a reminder only speaks, it switches nothing off. Use pc_run with shutdown /s /t SECONDS, or shutdown /r /t SECONDS to restart, now."
     if not at and in_minutes <= 0:
-        return "Not saved: when? Give at or in_minutes. For a birthday or another known day obsidian_search finds the date, then at=that day, 09:00. To remember a fact, write it into the notes: obsidian_search, then obsidian_update_note."
+        return "Not saved: when? Give at or in_minutes. To rename one or move it, jarvis_reminders shows its time and cancels it. For a birthday or another known day obsidian_search finds the date, then at=that day, 09:00. To remember a fact, write it into the notes: obsidian_search, then obsidian_update_note."
     try:
         due = datetime.fromisoformat(at) if at else datetime.now() + timedelta(minutes=in_minutes)
         due = due.astimezone()
@@ -223,10 +223,10 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
     if due < datetime.now().astimezone() - timedelta(minutes=1):
         return "Not saved: that time is in the past."
     try:
-        due = datetime.fromtimestamp(call_face("/remind", {"text": text, "due": due.timestamp(), "call": call})["due"])
+        due = datetime.fromtimestamp(call_face("/remind", {"text": text, "due": due.timestamp(), "call": call, "every": every_days})["due"])
     except (OSError, KeyError):
         return NO_WINDOW
-    return f"Reminder saved for {told(due)}, {due:%H:%M}. Tell the user this time."
+    return f"Reminder saved for {told(due)}, {due:%H:%M}{f', then again every {every_days} days' if every_days > 0 else ''}. Tell the user this time."
 
 
 @mcp.tool()

@@ -40,7 +40,7 @@ MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August"
           "November", "Dezember"]
 
 POLITE = re.compile(
-    r"^(?:(?:hey|ok|okay|also|so|und|dann|jetzt|bitte|mal|kannst du|könntest du|würdest du|ich möchte dass du"
+    r"^(?:(?:hey|hm|äh|ähm|ach|eigentlich|nebenbei|währenddessen|gleichzeitig|ok|okay|also|so|und|dann|jetzt|bitte|mal|kannst du|könntest du|würdest du|ich möchte dass du"
     r"|ich will dass du) )+|(?: (?:bitte|mal|jetzt|für mich|danke))+$")
 THING = r"(?:mir )?(?:mal )?(?:bitte )?(?:mal )?(?:den |die |das |dem |mein |meine |meinen )?(?:app |programm |spiel )?(?P<x>.+?)"
 MEDIA = [
@@ -60,7 +60,7 @@ MAKE = re.compile(r"(?:baue?|erstelle?|modelliere?|konstruiere?|erschaffe?|entwi
 BETTER = re.compile(r"(?:mache?|überarbeite|verbessere?) .*\b(?:besser|genauer|realistischer|schöner|detaillierter|echter)|(?:überarbeite|verbessere?) .+")
 PROGRESS = re.compile(r"(?:wie weit bist du|bist du (?:schon |bald )?fertig|was machst du(?: gerade)?|woran arbeitest du|wie lange (?:brauchst du|dauert (?:es|das)))"
                       r"(?: noch| damit| schon| gerade)*")
-HALT = re.compile(r"(?:brich|breche) (?:die arbeit|den auftrag|das|alles) ab|(?:stoppe?|beende) (?:die arbeit|den auftrag)|hör auf (?:zu arbeiten|damit)")
+HALT = re.compile(r"(?:brich|breche) (?:die arbeit|den auftrag|das|alles|das mit de[rmn] [\w ]+) ab|(?:stoppe?|beende) (?:die arbeit|den auftrag)|hör auf (?:zu arbeiten|damit)")
 PC, DOWN = r"(?:(?:den |meinen )?(?:pc|rechner|computer))", r"(?:herunter|runter)fahren"
 NUMBERS = {"einer": 1, "ner": 1, "ne": 1, "zwei": 2, "drei": 3, "fünf": 5, "zehn": 10, "fünfzehn": 15, "zwanzig": 20, "dreissig": 30}
 CLOSE = [rf"(?:schließ|schließe|schliess|schliesse|beende) {THING}", rf"(?:mach|mache) {THING} zu",
@@ -111,8 +111,14 @@ def dates_in(text: str) -> list[str]:
         found[hit[1]] = f"the next one is {MONTHS[month - 1]} {date.today().year + (month < date.today().month)}"
     if not found and (hit := re.search("|".join(DAYS), text, re.I)):
         name = hit[0].capitalize()
-        found[f"next {name}"] = told(datetime.now() + timedelta(days=(DAYS.index(name) - date.today().weekday()) % 7))
+        found[f"next {name}"] = told(datetime.now() + timedelta(days=days_until(name, datetime.now(), text)))
     return [f"{name}: {what}" for name, what in found.items()]
+
+
+def days_until(name: str, today: datetime, text: str) -> int:
+    """On Wednesday "Freitag" is in two days, "nächste Woche Freitag" in nine."""
+    days = DAYS.index(name) - today.weekday()
+    return days + 7 if re.search(r"\bnächste[rn]? woche\b", text, re.I) else days % 7
 
 
 CLOCK = re.compile(rf"\b(?:um (?:(?P<part>halb|viertel vor|viertel nach|dreiviertel) )?|(?P<part2>halb|viertel vor|viertel nach|dreiviertel) )(?P<hour>\d{{1,2}}|{'|'.join(UNITS)})\b"
@@ -125,7 +131,7 @@ def clock_time(text: str, now: datetime | None = None, before: str = "") -> str 
     """"Erinner mich morgen um fünf": the moment, for jarvis_remind. Without morning or evening the hour people are awake.
     before: what was said just before, "Weck mich morgen ..." makes the next hour a morning too."""
     hits, now = [*CLOCK.finditer(text)], now or datetime.now()
-    daytime = re.search(rf"\bmorgen ({'|'.join(DAYTIMES)})|(?:{'|'.join(DAYS)}) ?(abend|mittag|nachmittag)", text, re.I)
+    daytime = re.search(rf"\b(?:über)?morgen ({'|'.join(DAYTIMES)})|(?:{'|'.join(DAYS)}) ?(abend|mittag|nachmittag)", text, re.I)
     if not hits and not daytime:
         return None
     if hits:  # the last one counts: "um fünf, nein, um sechs"
@@ -136,10 +142,10 @@ def clock_time(text: str, now: datetime | None = None, before: str = "") -> str 
     if hour > 24:
         return None
     today = datetime(now.year, now.month, now.day)
-    named = re.findall(rf"\b({'|'.join(DAYS)})", text, re.I)
+    named = re.findall(rf"\b({'|'.join(DAYS)})", text if re.search(r"morgen\b|\bheute\b", text, re.I) else f"{before} {text}", re.I)
     day = next((spoken_day(hit, today) for hit in SPOKEN_DATE.finditer(text)), None) or today
     if day == today and named:
-        day += timedelta(days=(DAYS.index(named[-1].capitalize()) - today.weekday()) % 7)
+        day += timedelta(days=days_until(named[-1].capitalize(), today, text))
     elif day == today:
         said = text if re.search(r"morgen\b|\bheute\b", text, re.I) else before
         day += timedelta(days=2 if re.search(r"\bübermorgen\b", said, re.I) else 1 if re.search(r"\bmorgen\b", said, re.I) else 0)
@@ -196,6 +202,9 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         return "pc_open", {"target": "https://chatgpt.com/?q=" + quote_plus(hit[1])}, "Ich reiche es weiter, Sir."
     if re.fullmatch(rf"(?:doch )?nicht {DOWN}|{DOWN} abbrechen|(?:lass )?{PC} an(?:lassen)?", said):
         return "pc_run", {"command": "shutdown /a"}, "Gut, der Rechner bleibt an."
+    said = re.sub(r"^fahre? (?:runter|herunter)(?: (in \w+ \w+))?$", lambda hit: f"fahr pc {hit[1] + ' ' if hit[1] else ''}runter", said)
+    if re.fullmatch(r"(?:leere?|mache?) (?:den |meinen )?papierkorb(?: leer| aus)?|(?:den |meinen )?papierkorb (?:leeren|leer machen)", said):
+        return "pc_run", {"command": "Clear-RecycleBin -Force"}, "Was im Papierkorb liegt, ist danach endgültig weg, Sir."
     if off := re.fullmatch(rf"(?:fahre?|schalte?|mache?) {PC} (?:in (?P<n>\w+) (?P<unit>minuten?|stunden?) )?(?:runter|herunter|aus)|{PC} (?:ausschalten|{DOWN})", said):
         wait = NUMBERS.get(off["n"] or "", off["n"] or "1")
         if str(wait).isdecimal():
@@ -208,8 +217,10 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         return "pc_window", {"action": "minimize", "name": "all"}, "Freie Sicht."
     if rest := re.fullmatch(r"(?:mache?|schließe?) (?:alles|alle fenster|alle programme) (?:zu )?(?:ausser|bis auf) (.+?)(?: zu)?", said):
         return "pc_window", {"action": "close", "name": "all", "but": rest[1]}, f"Nur {rest[1]} bleibt."
-    if song := re.fullmatch(r"(?:spiele?|mache?) (?:mir )?(?:mal )?(.+) (?:auf|bei|in) (youtube|spotify)(?: ab| an)?", said):
+    if song := re.fullmatch(r"(?:spiele?|mache?) (?:mir )?(?:mal )?(.+?)(?: an| ab)? (?:auf|bei|in) (youtube|spotify)(?: ab| an)?", said):
         return "pc_play", {"what": song[1], "app": song[2]}, f"Ich spiele {song[1]}."
+    if artist := re.fullmatch(r"(?:spiele?|mache?) (?:mir )?(?:mal )?(?:was|etwas|musik|ein lied|einen song|irgendwas) von ((?!.*\b(?:und|oder|aber)\b).+?)(?: an| ab)?", said):
+        return "pc_play", {"what": artist[1]}, f"Musik von {artist[1].title()}, Sir."
     if re.fullmatch(rf"(?:sperre?|sperr) {PC}|{PC} sperren", said):
         return "pc_run", {"command": "rundll32.exe user32.dll,LockWorkStation"}, "Gesperrt, Sir."
     if PROGRESS.fullmatch(said):

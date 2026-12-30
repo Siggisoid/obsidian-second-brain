@@ -189,11 +189,14 @@ def pretend() -> None:
     pc_actions.ACTIONS["pc_message"] = (lambda **message: note(sent=message) or "Sent.", *pc_actions.ACTIONS["pc_message"][1:])
     pc_actions.ACTIONS["pc_play"] = (play, *pc_actions.ACTIONS["pc_play"][1:])
     pc_actions.ACTIONS["pc_run"] = (shell, *pc_actions.ACTIONS["pc_run"][1:])
+    real_home = Path.home()
     os.environ["USERPROFILE"] = os.environ["HOME"] = str(USER)  # from here on this is the home folder
     own_path, real, prepare = pc_actions.own_path, pc_actions.run_action, pc_actions.prepare
 
     def inside(text):
         path = own_path(text)
+        if path.is_relative_to(real_home) and not path.resolve().is_relative_to(USER):
+            path = USER / path.relative_to(real_home)
         if path.is_absolute() and not path.resolve().is_relative_to(USER):
             raise PermissionError(f"{text} does not exist")
         return path
