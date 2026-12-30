@@ -89,7 +89,9 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         if str(wait).isdecimal():
             minutes = int(wait) * (60 if (off["unit"] or "").startswith("stunde") else 1)
             return "pc_run", {"command": f"shutdown /s /t {minutes * 60}"}, (
-                f"In {minutes} Minuten" if minutes > 1 else "In einer Minute") + " geht der Rechner aus, Sir. Sonst sagen Sie: Nicht herunterfahren."
+                f"In {minutes} Minuten" if minutes > 1 else "In einer Minute") + " geht der Rechner dann aus, Sir."
+    if re.fullmatch(r"(?:zeige? (?:mir )?|geh zum )?(?:den |zum )?desktop(?: zeigen| anzeigen)?|(?:minimiere?|mache?) alles(?: klein)?", said):
+        return "pc_window", {"action": "minimize", "name": "all"}, "Freie Sicht."
     if PROGRESS.fullmatch(said):
         return "progress", {}, ""
     if HALT.fullmatch(said):

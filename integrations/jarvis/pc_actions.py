@@ -5,6 +5,7 @@
 """What Jarvis may do on this computer. start.py calls run_action: at once for what
 is_harmless allows, otherwise only after the user approved exactly this action."""
 
+import difflib
 import functools
 import json
 import os
@@ -85,6 +86,7 @@ def name_target(name: str, answer: str, browser: str = "") -> tuple[dict, str]:
     if name.startswith("https://"):
         return {"target": name}, answer
     if browser:
+        name = next(iter(difflib.get_close_matches(name, SITES, 1, 0.82)), name)
         if name not in SITES and not DOMAIN.fullmatch(name):
             raise ValueError(f"I know no web address for {name}.")
         address = SITES.get(name) or f"https://{name}"
@@ -96,6 +98,9 @@ def name_target(name: str, answer: str, browser: str = "") -> tuple[dict, str]:
             app = best_app(name, start_menu())
         if app:
             return {"target": app["Name"]}, f"Ich öffne {app['Name']}."
+    if close := difflib.get_close_matches(name, [*SITES, *(norm(a["Name"]) for a in start_menu())] if os.name == "nt" else SITES, 1, 0.82):
+        if close[0] != name and len(name) > 5:  # "diskord", "youtub": heard almost right
+            return name_target(close[0], answer)
     if name in SITES:
         return {"target": SITES[name]}, f"Ich öffne {name.title()}."
     if DOMAIN.fullmatch(name):

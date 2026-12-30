@@ -264,6 +264,8 @@ function remember(text, answer) {
   history.push({ role: "user", content: text }, { role: "assistant", content: answer });
   history.splice(0, history.length - HISTORY);
 }
+// Small models say "done" too early. While something waits, only the question is spoken.
+const orQuestion = (answer) => (asking && asking.id !== decided ? `${asking.title}? Ja oder nein?` : answer);
 async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the talk goes on after the answer
   hush();
   setState("think");
@@ -279,7 +281,7 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: mine.signal,
       });
       if (mine !== abort) return;
-      if (answer) { remember(text, answer); show(shown, answer); return speak(answer, spoken); }
+      if (answer) { remember(text, answer); show(shown, answer); await checkEvents(); return speak(orQuestion(answer), spoken); }
     }
     model ||= (await api("/v1/info", { signal: mine.signal })).model;
     const messages = [...history, { role: "user", content: text }];
@@ -293,8 +295,7 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
     show(shown, answer);
     await checkEvents();
     if (mine !== abort || state !== "think") return;
-    // Small models say "done" too early. While something waits, only the question is spoken.
-    speak(asking && asking.id !== decided ? `${asking.title}? Ja oder nein?` : answer, spoken);
+    speak(orQuestion(answer), spoken);
     loadMemory(); // the answer may have written a note
   } catch (err) {
     if (mine !== abort) return;

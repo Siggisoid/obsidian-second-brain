@@ -331,8 +331,10 @@ def test_a_named_browser_opens_the_website():
         found, _ = pc_actions.name_target(args["target"], answer, args["browser"])
         assert tool == "pc_open" and found == {"target": target, "browser": browser}
         assert pc_actions.is_harmless("pc_open", found) and browser in pc_actions.describe("pc_open", found)["detail"]
-    with pytest.raises(ValueError):
-        pc_actions.name_target("quatschsoft", "", "firefox")
+    assert pc_actions.name_target("youtub", "", "firefox")[0]["target"] == pc_actions.name_target("youtub", "")[0]["target"] == "https://www.youtube.com"
+    for wrong in (("quatschsoft", "", "firefox"), ("steamer", "")):
+        with pytest.raises(ValueError):
+            pc_actions.name_target(*wrong)
 
 
 def test_long_orders_are_told_apart():
@@ -602,6 +604,16 @@ def test_shutting_down_can_be_taken_back():
     for text, command in [("Fahr den PC runter", "shutdown /s /t 60"), ("Fahr den Rechner in zwei Stunden herunter", "shutdown /s /t 7200"),
                           ("Nicht herunterfahren", "shutdown /a"), ("Lass den PC an", "shutdown /a")]:
         assert understand(text)[:2] == ("pc_run", {"command": command}), text
+
+
+def test_shutting_down_waits_for_a_yes(accounts, monkeypatch):
+    ran = []
+    start.waiting.clear()
+    monkeypatch.setattr(start, "run_action", lambda tool, args, window=None: ran.append(args["command"]) or "ok")
+    monkeypatch.setattr(start, "chat", lambda channel, text: "Aus.")
+    assert start.converse("phone", "Fahr den PC runter").endswith("Ja oder nein?") and ran == []
+    start.converse("phone", "Ja")
+    assert ran == ["shutdown /s /t 60"]
 
 
 def test_only_the_learned_voice_is_understood(face, accounts, monkeypatch):

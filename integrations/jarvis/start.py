@@ -160,6 +160,12 @@ def did(order: str, tools: list[dict]) -> None:
         del deeds[next(iter(deeds))]
 
 
+def wait_for_yes(action: dict) -> None:
+    with lock:
+        if action not in waiting.values():  # small models like to ask twice
+            waiting[secrets.token_urlsafe(16)] = action
+
+
 def obey(text: str) -> str | None:
     """Carry out an everyday command at once. None: a matter for the language model."""
     command = understand(text)
@@ -176,7 +182,11 @@ def obey(text: str) -> str | None:
     try:
         if tool == "pc_open":
             args, answer = name_target(args["target"], answer, args.get("browser", ""))
-        result = run_action(**prepare(tool, args))
+        action = prepare(tool, args)
+        if tool == "pc_run" and not is_harmless(**action):  # shutting down closes programs with unsaved work
+            wait_for_yes(action)
+            return answer
+        result = run_action(**action)
     except (OSError, ValueError):
         return None  # the simple way is closed, the language model looks for another one
     if result.startswith("Failed"):
@@ -275,12 +285,12 @@ def converse(channel: str, text: str) -> str:
                 text = RESULT.format(**action) + run_action(**action)
             elif not (text := remote.after_no(text)):
                 return "Gut, ich lasse es."
-        if not text.startswith("[Result of") and (answer := obey(text)):
-            talks.setdefault(channel, []).extend([{"role": "user", "content": text}, {"role": "assistant", "content": answer}])
-            return answer
         with lock:
             before = set(waiting)
-        answer = chat(channel, text)
+        if not text.startswith("[Result of") and (answer := obey(text)):
+            talks.setdefault(channel, []).extend([{"role": "user", "content": text}, {"role": "assistant", "content": answer}])
+        else:
+            answer = chat(channel, text)
     except (OSError, ValueError, KeyError):
         return "Das hat gerade nicht geklappt. Läuft mein Sprachmodell schon?"
     with lock:
@@ -483,11 +493,9 @@ class Face(http.server.SimpleHTTPRequestHandler):
                     return self.send_json({"result": f"Failed: {exc}"})
                 if is_harmless(**action):
                     return self.send_json({"result": run_action(**action)})
-                with lock:
-                    if action not in waiting.values():  # small models like to ask twice
-                        waiting[secrets.token_urlsafe(16)] = action
+                wait_for_yes(action)
                 return self.send_json({"ok": True})
-            if self.path == "/command":  # the user's own words, so nothing here asks again
+            if self.path == "/command":  # the user's own words, so hardly anything here asks again
                 return self.send_json({"answer": obey(str(data["text"]))})
             if self.path == "/make":
                 bench.order(str(data["task"]), improve=data.get("improve") is True)
