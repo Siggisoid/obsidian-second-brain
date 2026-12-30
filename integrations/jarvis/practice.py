@@ -187,7 +187,6 @@ def prepare_folder() -> None:
                        "Pictures/urlaub1.jpg": "", "Downloads/rechnung.pdf": ""}.items():
         (USER / name).parent.mkdir(parents=True, exist_ok=True)
         (USER / name).write_text(text, encoding="utf-8")
-    shutil.rmtree(ROOT / "home" / "personas", ignore_errors=True)  # always today's persona
     subprocess.run([sys.executable, Path(__file__).with_name("setup_jarvis.py"), "--vault", VAULT], check=True, stdout=subprocess.DEVNULL)
     subprocess.run([shutil.which("jarvis"), "config", "set", "intelligence.default_model", MODEL], check=True, stdout=subprocess.DEVNULL)
 

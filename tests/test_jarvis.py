@@ -519,3 +519,21 @@ def test_only_the_learned_voice_is_understood(face, accounts, monkeypatch):
     helper.shutdown()
     helper.server_close()
     assert not said(b"the user")  # rather deaf than open to everybody
+
+
+def test_setup_updates_the_persona_but_keeps_an_edited_one(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path))
+    monkeypatch.setattr(setup_jarvis.sys, "argv", ["setup", "--vault", str(tmp_path)])
+    monkeypatch.setattr(setup_jarvis, "fetch_hand_files", lambda folder: None)
+    monkeypatch.setattr(setup_jarvis.shutil, "which", lambda name: name)
+    monkeypatch.setattr(setup_jarvis.subprocess, "run", lambda *a, **k: None)
+    soul, now = tmp_path / "personas" / "jarvis" / "SOUL.md", (setup_jarvis.HERE / "SOUL.md").read_bytes()
+    setup_jarvis.main()
+    assert soul.read_bytes() == now
+    for file in (soul, soul.with_name("SOUL.md.shipped")):
+        file.write_text("an older version")
+    setup_jarvis.main()
+    assert soul.read_bytes() == now
+    soul.write_text("mine")
+    setup_jarvis.main()
+    assert soul.read_text() == "mine"

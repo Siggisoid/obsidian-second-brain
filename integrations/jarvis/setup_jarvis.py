@@ -212,11 +212,13 @@ def main() -> int:
     }
     if not config.get("agent", {}).get("default_system_prompt"):  # else he calls himself OpenJarvis
         settings["agent.default_system_prompt"] = "You are Jarvis, the user's personal assistant."
-    if not config.get("memory_files", {}).get("persona_name"):
+    if config.get("memory_files", {}).get("persona_name", PERSONA) in {"", PERSONA}:
         soul = home / "personas" / PERSONA / "SOUL.md"
-        if not soul.exists():
+        shipped = soul.with_name("SOUL.md.shipped")  # what setup wrote last, to tell an edited persona from an old one
+        if not soul.exists() or shipped.exists() and shipped.read_bytes() == soul.read_bytes():
             soul.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(HERE / "SOUL.md", soul)
+            for copy in (soul, shipped):
+                shutil.copyfile(HERE / "SOUL.md", copy)
         settings["memory_files.persona_name"] = PERSONA
     for key, value in settings.items():
         subprocess.run([jarvis, "config", "set", key, value], check=True)
