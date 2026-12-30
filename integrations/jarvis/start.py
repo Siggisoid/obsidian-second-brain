@@ -238,7 +238,7 @@ PERSONAL = re.compile(r"\?|^(?:wer|was|wann|wo|wie|welche|warum|wieso|erzähl|we
 
 def with_notes(text: str) -> str:
     """A question together with the notes that fit: small models often answer from thin air instead of searching."""
-    if not PERSONAL.search(text) or text.startswith("[Result of"):
+    if not (PERSONAL.search(text) or COUNTS.search(text)) or text.startswith("[Result of"):
         return text
     words = {w[:6] for w in re.findall(r"\w{4,}", text.casefold()) if w not in COMMON}
     try:
