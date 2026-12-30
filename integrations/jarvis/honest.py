@@ -16,7 +16,7 @@ from contextlib import closing
 from pathlib import Path
 
 DONE = (r"(?:geöffnet|gestartet|geschlossen|gestellt|gesetzt|gemacht|erstellt|gebaut|gemalt|gezeichnet|gespeichert|"
-        r"notiert|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|kopiert|gedrückt|geklickt|"
+        r"notiert|geschoben|gelegt|gebracht|geholt|erinnert|geworfen|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|kopiert|gedrückt|geklickt|"
         r"eingegeben|abgespielt|eingeschaltet|ausgeschaltet|ausgeführt|heruntergefahren|fertiggestellt|erledigt|"
         r"aufgerufen|gedimmt|gesenkt|erhöht|gestrichen|ergänzt|minimiert|maximiert|hinzugefügt|eingetragen|entfernt|aktualisiert|umbenannt|stummgeschaltet|heruntergeregelt)")
 MY_CLAIM = re.compile(rf"\bich habe\b(?!.{{0,80}}\bnicht\b)[^.!?]{{0,120}}\b{DONE}\b", re.I)

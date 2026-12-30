@@ -747,9 +747,14 @@ def test_a_spoken_hour_is_a_time_of_day():
     for text, now, due in [("Und erinner mich um fünf dran einzukaufen.", night, "2026-12-30T17:00"), ("erinner mich morgen um fünf an Mathe", night, "2026-12-31T17:00"),
                            ("Weck mich um halb sieben", night, "2026-12-30T06:30"), ("weck mich um 6", noon, "2026-12-31T06:00"), ("erinner mich um neun", noon, "2026-12-30T21:00"),
                            ("Erinner mich morgen um neun", noon, "2026-12-31T09:00"), ("erinner mich um 20 Uhr", noon, "2026-12-30T20:00"),
-                           ("erinner mich morgen Abend um acht", noon, "2026-12-31T20:00"), ("erinner mich um zwölf", night, "2026-12-30T12:00")]:
+                           ("erinner mich morgen Abend um acht", noon, "2026-12-31T20:00"), ("erinner mich um zwölf", night, "2026-12-30T12:00"),
+                           ("erinner mich Freitag an Mathe, ach ne mach Donnerstagabend um sechs", night, "2026-12-31T18:00"),
+                           ("merk dir: Zahnarzt am achten Januar um halb drei", night, "2027-01-08T14:30")]:
         assert clock_time(text, now) == due, text
-    assert clock_time("erinner mich in fünf Minuten") is clock_time("Stell den Timer um fünf Minuten vor") is clock_time("Wie wird es um fünf?") is None
+    assert clock_time("stell mir nen wecker für morgen halb sieben", night) == "2026-12-31T06:30"
+    assert clock_time("und noch einen um viertel vor sieben", night, "stell mir nen wecker für morgen halb sieben") == "2026-12-31T06:45"
+    assert clock_time("sag mir morgen Abend bescheid", night) == "2026-12-31T19:00" and clock_time("Sonntagabend geht es los", night) == "2027-01-03T19:00"
+    assert [clock_time(t) for t in ("erinner mich in fünf Minuten", "Stell den Timer um fünf Minuten vor", "um 10 Prozent billiger", "Guten Morgen")] == [None] * 4
 
 
 def test_who_only_looked_has_changed_nothing(mind):
@@ -783,7 +788,7 @@ def test_play_finds_the_video_and_starts_the_song(monkeypatch):
     monkeypatch.setattr(pc_actions.pc_windows, "click", lambda x, y: clicked.append(x))
     assert pc_actions.pc_play("Blinding Lights").startswith("Playing on Spotify") and clicked == [2] and opened[-1] == "spotify:search:Blinding%20Lights"
     shown.clear()
-    assert "nothing plays yet" in pc_actions.pc_play("Queen")
+    assert pc_actions.pc_play("Queen").startswith("Spotify showed no play button. Playing on YouTube")
     assert pc_actions.is_harmless("pc_play", {"what": "Queen"}) and not pc_actions.is_harmless("pc_play", {"what": "x" * 101})
 
 
@@ -813,3 +818,11 @@ def test_a_new_wish_does_not_go_into_an_old_folder(monkeypatch, tmp_path):
     assert start.is_recent("ein Regal") and not start.is_about_newest("ein Regal")
     start.os.utime(old, (0, 0))
     assert not start.is_recent("ein Regal") and start.is_recent("Mach die Hand besser")
+
+
+def test_no_joke_twice(monkeypatch):
+    from commands import JOKES
+
+    before = [{"role": "user", "content": "Erzähl mal nen Witz."}, *({"role": "assistant", "content": j} for j in JOKES[1:])]
+    assert JOKES[0] in start.with_facts("Noch einen", "Noch einen", before)
+    assert "joke" not in start.with_facts("Hallo", "Hallo", [])

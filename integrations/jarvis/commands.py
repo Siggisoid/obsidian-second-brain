@@ -10,6 +10,22 @@ import re
 from datetime import date, datetime, timedelta
 from urllib.parse import quote_plus
 
+JOKES = [  # small models cannot invent any
+    "Was macht ein Pirat am Computer? Er drückt die Enter-Taste.",
+    "Es gibt zehn Arten von Menschen: die, die Binär verstehen, und die anderen.",
+    "Treffen sich zwei Magnete. Sagt der eine: Was soll ich heute nur anziehen?",
+    "Was ist orange und geht über die Berge? Eine Wanderine.",
+    "Warum können Geister so schlecht lügen? Man sieht sofort durch sie hindurch.",
+    "Wie nennt man einen Bumerang, der nicht zurückkommt? Stock.",
+    "Was sagt der große Stift zum kleinen Stift? Wachsmalstift.",
+    "Kommt ein Pferd in die Bar. Fragt der Barkeeper: Warum so ein langes Gesicht?",
+    "Was ist braun, klebrig und läuft durch die Wüste? Ein Karamel.",
+    "Warum hat der Informatiker Halloween und Weihnachten verwechselt? Weil okt 31 gleich dez 25 ist.",
+    "Treffen sich zwei Kerzen. Sagt die eine: Was machst du heute Abend? Ich glaube, ich gehe aus.",
+    "Was ist die Lieblingsspeise von Computern? Chips.",
+    "Der Staubsauger hat gekündigt. Es hing ihm alles zum Schlauch heraus.",
+    "Wie viele Programmierer braucht man, um eine Glühbirne zu wechseln? Keinen, das ist ein Hardwareproblem.",
+]
 SITES = {
     "youtube": "https://www.youtube.com", "google": "https://www.google.com", "netflix": "https://www.netflix.com",
     "twitch": "https://www.twitch.tv", "gmail": "https://mail.google.com", "chatgpt": "https://chatgpt.com",
@@ -67,45 +83,68 @@ def told(when: datetime) -> str:
     return f"{DAYS[when.weekday()]}, {when:%d.%m.%Y}, {far}"
 
 
+def spoken_day(hit: re.Match, today: datetime) -> datetime | None:
+    """The day of a SPOKEN_DATE. Without a year the next one is meant."""
+    day = int(hit["day"] or ORDINALS[hit["word"].casefold()])
+    month = int(hit["month"][:-1]) if hit["month"][0].isdecimal() else [m.casefold() for m in MONTHS].index(hit["month"].casefold()) + 1
+    try:
+        when = datetime(int(hit["year"] or today.year), month, day)
+        return when.replace(year=when.year + 1) if not hit["year"] and when < today else when
+    except ValueError:  # the 31st of February
+        return None
+
+
 def dates_in(text: str) -> list[str]:
-    """Every spoken date in a text, worked out: small models cannot count days. Without a year the next one is meant."""
+    """Every spoken date in a text, worked out: small models cannot count days."""
     found = {}
     for hit in SPOKEN_DATE.finditer(text):
-        day = int(hit["day"] or ORDINALS[hit["word"].casefold()])
-        month = int(hit["month"][:-1]) if hit["month"][0].isdecimal() else [m.casefold() for m in MONTHS].index(hit["month"].casefold()) + 1
-        try:
-            when = datetime(int(hit["year"] or date.today().year), month, day)
-            if not hit["year"] and when.date() < date.today():
-                when = when.replace(year=when.year + 1)
-        except ValueError:  # the 31st of February
+        when = spoken_day(hit, datetime.combine(date.today(), datetime.min.time()))
+        if not when:
             continue
         days = (when.date() - date.today()).days
         weekends = sum((date.today() + timedelta(days=i)).weekday() == 5 for i in range(1, days + 1))
-        found[f"{day}. {MONTHS[month - 1]}"] = f"{told(when)}, that is {days // 7} weeks and {days % 7} days, {weekends} weekends; one week before is {told(when - timedelta(days=7))}"
+        found[f"{when.day}. {MONTHS[when.month - 1]}"] = f"{told(when)}, that is {days // 7} weeks and {days % 7} days, {weekends} weekends; one week before is {told(when - timedelta(days=7))}"
+    if not found and (hit := re.search(rf"\b({'|'.join(MONTHS)}) (20\d\d)", text, re.I)):
+        found[f"beginning of {hit[0]}"] = told(datetime(int(hit[2]), [m.casefold() for m in MONTHS].index(hit[1].casefold()) + 1, 1))
     if not found and (hit := re.search("|".join(DAYS), text, re.I)):
         name = hit[0].capitalize()
         found[f"next {name}"] = told(datetime.now() + timedelta(days=(DAYS.index(name) - date.today().weekday()) % 7))
     return [f"{name}: {what}" for name, what in found.items()]
 
 
-CLOCK = re.compile(rf"\b(?:erinner|weck|ruf|timer|wecker)\w*\b.*?\bum (?P<half>halb )?(?P<hour>\d{{1,2}}|{'|'.join(UNITS)})\b(?! ?(?:minuten|stunden|:|uhr \d))", re.I)
+CLOCK = re.compile(rf"\b(?:um (?:(?P<part>halb|viertel vor|viertel nach|dreiviertel) )?|(?P<part2>halb|viertel vor|viertel nach|dreiviertel) )(?P<hour>\d{{1,2}}|{'|'.join(UNITS)})\b"
+                   r"(?! ?(?:minuten?|stunden?|prozent|grad|euro|uhr \d|[:%]))", re.I)
+PARTS = {"halb": -30, "viertel vor": -15, "viertel nach": 15, "dreiviertel": -15}
+DAYTIMES = {"früh": 8, "vormittag": 10, "mittag": 12, "nachmittag": 15, "abend": 19}
 
 
-def clock_time(text: str, now: datetime | None = None) -> str | None:
-    """"Erinner mich morgen um fünf": the moment, for jarvis_remind. Without morning or evening the hour people are awake."""
-    hit, now = CLOCK.search(text), now or datetime.now()
-    if not hit:
+def clock_time(text: str, now: datetime | None = None, before: str = "") -> str | None:
+    """"Erinner mich morgen um fünf": the moment, for jarvis_remind. Without morning or evening the hour people are awake.
+    before: what was said just before, "Weck mich morgen ..." makes the next hour a morning too."""
+    hits, now = [*CLOCK.finditer(text)], now or datetime.now()
+    daytime = re.search(rf"\bmorgen ({'|'.join(DAYTIMES)})|(?:{'|'.join(DAYS)}) ?(abend|mittag|nachmittag)", text, re.I)
+    if not hits and not daytime:
         return None
-    hour = int(hit["hour"]) if hit["hour"].isdecimal() else UNITS.index(hit["hour"].casefold())
+    if hits:  # the last one counts: "um fünf, nein, um sechs"
+        hour = int(hits[-1]["hour"]) if hits[-1]["hour"].isdecimal() else UNITS.index(hits[-1]["hour"].casefold())
+        shift = PARTS.get((hits[-1]["part"] or hits[-1]["part2"] or "").casefold(), 0)
+    else:
+        hour, shift = DAYTIMES[(daytime[1] or daytime[2]).casefold()], 0
     if hour > 24:
         return None
-    due = datetime(now.year, now.month, now.day) + timedelta(hours=hour, minutes=-30 if hit["half"] else 0)
-    tomorrow, early = re.search(r"\bmorgen\b", text, re.I), re.search(r"\bweck|\bfrüh|\bmorgens\b", text, re.I)
-    if tomorrow:
-        due += timedelta(days=1)
-    if hour <= 12 and not early and (due.hour < 7 or not tomorrow and due <= now or re.search(r"abend|nachmittag", text, re.I)):
+    today = datetime(now.year, now.month, now.day)
+    named = re.findall(rf"\b({'|'.join(DAYS)})", text, re.I)
+    day = next((spoken_day(hit, today) for hit in SPOKEN_DATE.finditer(text)), None) or today
+    if day == today and named:
+        day += timedelta(days=(DAYS.index(named[-1].capitalize()) - today.weekday()) % 7)
+    elif day == today:
+        said = text if re.search(r"morgen\b|\bheute\b", text, re.I) else before
+        day += timedelta(days=2 if re.search(r"\bübermorgen\b", said, re.I) else 1 if re.search(r"\bmorgen\b", said, re.I) else 0)
+    due = day + timedelta(hours=hour, minutes=shift)
+    if hour <= 12 and not re.search(r"\bweck|\bfrüh|\bmorgens\b|vormittag", f"{before} {text}", re.I) and (
+            due.hour < 7 or due <= now or re.search(r"abend|nachmittag", text, re.I)) and hits:
         due += timedelta(hours=12)
-    return f"{due if due > now else due + timedelta(days=1):%Y-%m-%dT%H:%M}"
+    return f"{due if due > now else due + timedelta(days=7 if named else 1):%Y-%m-%dT%H:%M}"
 
 
 def calculated(left: str, sign: str, right: str) -> str:

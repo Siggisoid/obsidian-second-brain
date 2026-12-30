@@ -61,7 +61,7 @@ from pc_actions import (
 from setup_jarvis import HAND_FILES, REPO_ROOT, SERVER_NAME, SERVERS_FILE, openjarvis_home
 from work import PACKAGES, Workbench, works_home
 
-from commands import clock_time, dates_in, politely, understand
+from commands import JOKES, clock_time, dates_in, politely, understand
 
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "obsidian-mcp-server"))
 
@@ -233,7 +233,7 @@ COMMON = set("jarvis eigentlich nochmal nochmals heute morgen gerade grad bitte 
              "welche welcher welches warum wieso wann wohin wenn dann oder aber auch noch schon mehr viel viele gibt gibts machen mach macht "
              "nicht nichts immer wieder jetzt ganz sehr alle alles etwas über unter nach dass diese dieser dieses sind wird werden wäre lange".split())
 NOTE_DATE = re.compile(r"\b(?:date|created|updated): *[\d-]+ ?|## For future agent")  # else the day of the note becomes a birthday
-PERSONAL = re.compile(r"\?|^(?:wer|was|wann|wo|wie|welche|warum|wieso|erzähl|weißt|kennst|habe? ich)\b", re.I)
+PERSONAL = re.compile(r"\?|^(?:wer|was|wann|wo|wie|welche|warum|wieso|erzähl|weißt|kennst|mag|hat|ist|sind|kommt|habe? ich)\b", re.I)
 
 
 def with_notes(text: str) -> str:
@@ -255,10 +255,14 @@ COUNTS = re.compile(r"\b(?:wie (?:viele?|lange?|oft)|wann|wochentag|datum|tage?n
 
 def with_facts(text: str, asked: str, before: list[dict]) -> str:
     """What small models forget to look up or cannot work out: the file that is meant, and how far away a date is."""
+    earlier = next((m["content"] or "" for m in reversed(before) if m["role"] == "user"), "")
+    if re.search(r"\bwitze?\b|zum lachen", f"{earlier} {asked}", re.I):
+        told_before = " ".join(m["content"] or "" for m in before)
+        text += f"\n\n[A joke, if I want one: {random.choice([j for j in JOKES if j[:25] not in told_before] or JOKES)}]"
     if hit := LISTS.search(asked):
         text += f"\n\n[Files with this name: {find_files(hit[1])}]"
-    if when := clock_time(asked):
-        text += f"\n\n[That is a time of day, not minutes: jarvis_remind with at={when}]"
+    if when := clock_time(asked, before=earlier):
+        text += f"\n\n[If this is about a reminder or an alarm, the time that is meant is at={when}]"
     if COUNTS.search(asked):
         # The newest words win: "wie lange ist das noch" means the date just spoken of.
         said = [asked, *(m["content"] or "" for m in reversed(before[-4:]) if m["role"] in {"user", "assistant"}), text]
@@ -572,7 +576,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
             if self.path == "/connect":
                 return self.connect(data)
             if self.path == "/remind":
-                item = {"text": str(data["text"]), "due": float(data["due"]), "call": data.get("call") is True}
+                item = {"text": str(data["text"]), "due": float(data["due"]), "call": data.get("call") is True or bool(re.search(r"\bruf mich\b", spoken["words"], re.I))}
                 change_reminders(lambda items: [*items, item])
                 return self.send_json({"ok": True})
             if self.path == "/send":

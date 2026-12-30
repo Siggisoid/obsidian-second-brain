@@ -422,13 +422,17 @@ def pc_play(what: str, app: str = "") -> str:
     """Play a song, an artist or a video that is named. Spotify if it is there, else YouTube."""
     if app and norm(app) not in {"spotify", "youtube"}:
         raise ValueError("This plays on spotify or youtube. Elsewhere use pc_open, pc_look and pc_click.")
-    if norm(app) == "youtube" or not best_app("spotify", start_menu()):
+
+    def on_youtube():
         video, title = first_video(what)
         pc_open(f"https://www.youtube.com/watch?v={video}")
         return f"Playing on YouTube: {title}"
+
+    if norm(app) == "youtube" or not best_app("spotify", start_menu()):
+        return on_youtube()
     pc_open(f"spotify:search:{quote(what[:80])}")
     words, play = norm(what).split(), re.compile(r"(?i)\b(?:play|abspielen|wiedergeben|wiedergabe)\b")
-    for _ in range(4):
+    for _ in range(6):  # the first look only wakes up what Spotify tells about its window
         time.sleep(1.5)
         try:
             window = pc_windows.find_window("spotify", pc_windows.windows())
@@ -439,7 +443,7 @@ def pc_play(what: str, app: str = "") -> str:
             pc_windows.focus(window["handle"])
             pc_windows.click(best["x"], best["y"])
             return f"Playing on Spotify: {what}"
-    return f"Spotify shows the search for {what}, but nothing plays yet. pc_look, then pc_click on the song."
+    return f"Spotify showed no play button. {on_youtube()}"
 
 
 NO_SUCH_APP = ("There is no app or file called {}. Do not give up: is it a website? Then call pc_open with its full address, "
