@@ -398,7 +398,10 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 pc_hand.steer(data)
                 return self.send_json({"ok": True})
             if self.path == "/action":
-                action = prepare(data["tool"], data["args"])
+                try:
+                    action = prepare(data["tool"], data["args"])
+                except FileNotFoundError as exc:
+                    return self.send_json({"result": f"Failed: {exc}"})
                 if is_harmless(**action):
                     return self.send_json({"result": run_action(**action)})
                 with lock:

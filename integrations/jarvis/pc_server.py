@@ -106,7 +106,8 @@ def pc_open(target: str, browser: str = "") -> str:
     """Open something on the user's computer. An app: its name as the user says it
     ("Spotify", "Rechner", "Editor", "Einstellungen"); if it is open already, it comes to the front. A website: the
     full address ("https://www.youtube.com"), with browser="firefox", "chrome", "edge" or "opera gx" if the user names
-    one. A file or folder: its path. No such app: open its website instead."""
+    one. A file or folder: its path. A page of the Windows
+    settings: "ms-settings:bluetooth", "ms-settings:display". No such app: open its website instead."""
     return propose("pc_open", target=target, **({"browser": browser} if browser else {}))
 
 

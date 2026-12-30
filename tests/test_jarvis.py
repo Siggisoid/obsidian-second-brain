@@ -248,6 +248,9 @@ def test_app_names_run_at_once_but_files_ask(monkeypatch):
     assert pc_actions.is_harmless("pc_open", {"target": "Spotify"})
     for target in ("Unknown", "C:\\x.exe"):
         assert not pc_actions.is_harmless("pc_open", {"target": target})
+    assert pc_actions.is_harmless("pc_open", {"target": "ms-settings:bluetooth"})
+    with pytest.raises(FileNotFoundError):  # the model has to look for another way, the user is not asked
+        pc_actions.prepare("pc_open", {"target": "Unknown"})
 
 
 def test_harmless_action_answers_at_once(face, monkeypatch):

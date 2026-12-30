@@ -142,10 +142,7 @@ def open_on_windows(target: str, is_link: bool) -> str:
         os.startfile(target)
     except OSError:
         if not is_link:
-            raise FileNotFoundError(
-                f"There is no app called {target}. Do not give up: is it a website? Then call pc_open with its full address, "
-                "starting with https://. You do not know the address: find it with web_search."
-            ) from None
+            raise FileNotFoundError(NO_SUCH_APP.format(target)) from None
         raise
     return f"Opened {target}."
 
@@ -248,6 +245,8 @@ def pc_keys(keys: str, window: dict) -> str:
     return f"Pressed {keys} in {window['title']}."
 
 
+NO_SUCH_APP = ("There is no app or file called {}. Do not give up: is it a website? Then call pc_open with its full address, "
+               "starting with https://. You do not know the address: find it with web_search. Files: pc_list_files shows what is there.")
 MAX_FREE_URL = 200
 RISKY_WINDOW = re.compile(  # typing here runs programs
     r"ConsoleWindowClass|CASCADIA|#32770|PowerShell|Eingabeaufforderung|Terminal|Visual Studio Code|Registrierungs", re.I)
@@ -283,6 +282,8 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
         target = args["target"]
         if target.startswith("https://"):
             return len(target) <= MAX_FREE_URL  # a long address could carry a note out
+        if re.fullmatch(r"ms-settings:[a-z-]*", target):  # one page of the Windows settings
+            return True
         return os.name == "nt" and not Path(target).exists() and best_app(target, start_menu()) is not None
     if tool not in IN_WINDOW or RISKY_WINDOW.search(f"{window['class']} {window['title']}"):
         return False
@@ -295,11 +296,17 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
     return True
 
 
+def is_unknown(target: str) -> bool:
+    return not (re.match(r"[a-z-]+:", target) or Path(target).expanduser().exists() or best_app(target, start_menu()) or shutil.which(target))
+
+
 def prepare(tool: str, args: dict) -> dict:
     """The action as it will run, bound to the window it is meant for."""
     if tool in WINDOWS_ONLY and os.name != "nt":
         raise ValueError(f"{tool} needs Windows")
     describe(tool, args)  # refuse what the window could not show
+    if tool == "pc_open" and os.name == "nt" and is_unknown(args["target"]):  # no question to the user that ends in nothing
+        raise FileNotFoundError(NO_SUCH_APP.format(args["target"]))
     if tool not in IN_WINDOW:
         return {"tool": tool, "args": args}
     open_windows = pc_windows.windows()
