@@ -72,6 +72,12 @@ def loudness(frame: bytes) -> float:
     return math.sqrt(sum(s * s for s in samples) / len(samples))
 
 
+def sentences(text: str) -> list[str]:
+    """No sentence ends after "am 14." or "z. B."."""
+    parts = re.findall(r".+?(?:(?<!\d)(?<!\b[^\W\d_])\.(?=\s)|[!?](?=\s)|\n|$)", text, re.S)
+    return [part.strip() for part in parts if re.search(r"\w", part)]
+
+
 class HungUp(Exception):
     pass
 
@@ -120,11 +126,12 @@ class Call(pj.Call):
 
     def say(self, text: str):
         sound = Path(self.folder.name) / "say.wav"
-        for part in re.findall(r".+?(?:[.!?](?=\s)|\n|$)", text, re.S):
-            if not re.search(r"\w", part):
-                continue
+        # The next sentence is made while one is playing. pool has a thread for each.
+        voices = [pool.submit(post, f"{VOICE}/say", part.encode(), "text/plain") for part in sentences(text)]
+        for voice in voices:
+            self.wait(150, voice.done)
             sound.unlink(missing_ok=True)
-            sound.write_bytes(self.off_thread(post, f"{VOICE}/say", part.strip().encode(), "text/plain"))
+            sound.write_bytes(voice.result(timeout=0))
             with wave.open(str(sound)) as file:
                 seconds = file.getnframes() / file.getframerate()
             self.player = pj.AudioMediaPlayer()
@@ -156,7 +163,7 @@ class Call(pj.Call):
                     noise = 0.95 * noise + 0.05 * level
                     if loud < 5 and quiet > 15:
                         loud, frames = 0, frames[-15:]
-                if loud >= 5 and quiet >= 35 or len(frames) > 1000:
+                if loud >= 5 and quiet >= 28 or len(frames) > 1000:
                     return b"".join(frames)
         return None
 
@@ -180,14 +187,14 @@ class Call(pj.Call):
             if not text:
                 silent += 1
                 if silent < 2:
-                    self.say("Bist du noch da?")
+                    self.say("Sind Sie noch da, Sir?")
                 continue
             silent = 0
             if BYE.search(text):
                 break
             body = json.dumps({"channel": "phone", "text": text}).encode()
             self.say(json.loads(self.off_thread(post, f"{FACE}/talk", body))["answer"])
-        self.say("Bis bald.")
+        self.say("Bis bald, Sir.")
 
     def end(self):
         self.player = None

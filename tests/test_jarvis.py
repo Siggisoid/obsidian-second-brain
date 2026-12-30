@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -1046,3 +1047,12 @@ def test_the_model_stays_and_the_voice_is_ready(monkeypatch):
     assert json.loads(asked[0][1]) == {"model": "m", "keep_alive": -1, "options": {"num_ctx": int(start.CONTEXT)}}
     start.prepare_voice("Gern, Sir. Ich \u00f6ffne Spotify.")
     assert [body.decode() for _, body in asked[1:]] == ["Gern, Sir.", "Ich \u00f6ffne Spotify."]
+
+
+def test_on_the_phone_a_date_does_not_end_a_sentence(monkeypatch):
+    monkeypatch.setitem(sys.modules, "pjsua2", types.SimpleNamespace(Call=object, Account=object, PJSUA_INVALID_ID=-1))
+    import phone
+
+    monkeypatch.delitem(sys.modules, "phone")  # the next one gets the real library
+    assert phone.sentences("Mia hat am 14. Februar Geburtstag, z. B. mit Torte. Um 8 Uhr! Ja?\nGut") == [
+        "Mia hat am 14. Februar Geburtstag, z. B. mit Torte.", "Um 8 Uhr!", "Ja?", "Gut"]
