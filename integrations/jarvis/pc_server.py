@@ -204,10 +204,10 @@ def pc_write_file(path: str, content: str) -> str:
 
 
 @mcp.tool()
-def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = False, every_days: int = 0) -> str:
+def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = False, repeat: str = "") -> str:
     """Remind the user later: Jarvis only says `text` aloud, he does nothing else then.
     call=true also rings the user's phone ("ruf mich in 10 Minuten an").
-    every_days=1 repeats it every day, 7 every week. To shut the computer down later use pc_run. Give either in_minutes,
+    repeat: "daily" or "weekly" ("jeden Montag") if it shall come again and again. To shut the computer down later use pc_run. Give either in_minutes,
     or `at` as local time like 2026-01-31T14:30."""
     if re.search(r"(?i)herunterfahr|runterfahr|f[aä]hr\w*\b.*\brunter|ausschalt|shut ?down|neu ?start", text):
         return "Not saved: a reminder only speaks, it switches nothing off. Use pc_run with shutdown /s /t SECONDS, or shutdown /r /t SECONDS to restart, now."
@@ -223,10 +223,12 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
     if due < datetime.now().astimezone() - timedelta(minutes=1):
         return "Not saved: that time is in the past."
     try:
-        due = datetime.fromtimestamp(call_face("/remind", {"text": text, "due": due.timestamp(), "call": call, "every": every_days})["due"])
+        saved = call_face("/remind", {"text": text, "due": due.timestamp(), "call": call, "repeat": repeat})
+        due = datetime.fromtimestamp(saved["due"])
     except (OSError, KeyError):
         return NO_WINDOW
-    return f"Reminder saved for {told(due)}, {due:%H:%M}{f', then again every {every_days} days' if every_days > 0 else ''}. The time to tell the user is {due:%H:%M}, it is already worked out, add nothing."
+    again = f", then again {saved['repeat']}" if saved.get("repeat") else ""
+    return f"Reminder saved for {told(due)}, {due:%H:%M}{again}. The time to tell the user is {due:%H:%M}, it is already worked out, add nothing."
 
 
 @mcp.tool()

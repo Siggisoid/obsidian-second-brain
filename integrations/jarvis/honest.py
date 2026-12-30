@@ -39,7 +39,7 @@ GIVES_UP = re.compile(
     r"|nicht gefunden|nichts gefunden|weiß ich (?:leider )?nicht|text-assistent|sprachmodell)\b|\bhabe? (?:leider )?(?:kein\w*|nicht)\b[^.!?]{0,40}"
     r"\b(?:werkzeug|zugriff|funktion|informationen?|gefunden)\b", re.I)
 # "Kannst du das reparieren?" is an order, "Wie warm ist es?" is not.
-NO_ORDER = re.compile(r"^(?!.*\b(?:kannst|könntest|würdest) du\b).*\?\s*$|^\s*(?:\[Result of|(?:und |jarvis,? |ey |hey |du,? )*(?:wer|was|wann|wo|wie|wieso|warum|welche|erzähl|erklär)\w*\b(?!.*[.!?] ?\w))", re.I | re.S)
+NO_ORDER = re.compile(r"^(?!.*\b(?:kannst|könntest|würdest) du\b).*\?\s*$|^\s*(?:\[Result of|(?:und |jarvis,? |ey |hey |du,? )*(?:(?:wer|was|wann|wo|wie|wieso|warum|welche|erzähl|erklär)\w*|hat|haben|ist|sind|gibt|kommt|läuft|war|wird|fährt|spielt)\b(?!.*[.!?] ?\w))", re.I | re.S)
 TO_DO = re.compile(r"\b(?:mach|öffne|start|stell|schreib|such|zeig|spiel|lösch|erinner|pack|leg|schick|dreh|speicher|druck|schließ|schliess|hol|nimm|klick|drück|häng"
                    r"|trag|streich|kopier|verschieb|bau|mal|rechne|lies|les|guck|kuck|schau|check|ruf|installier|fahr|kill|merk|notier|setz|tipp|geh|wechsel|spul"
                    r"|weck|vergleich|räum|sortier|änder|korrigier|reparier|überspring|weiter|lauter|leiser|heller|dunkler|wieder|zurück|pause|rückgängig|nochmal|noch|zweimal|mehr|lad|nächste[rsn]?|brauch|bescheid)(?:e|st|en)?\b", re.I)
@@ -218,7 +218,9 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path, ord
             answer = complete({**request, "messages": messages})
         except OSError:
             break
-    if wrong == AGAIN and (CLAIM.search(said) or LOOKS.search(said) or PROMISE.search(said) and TO_DO.search(order)):
+    if not said and not NO_ORDER.search(order):
+        answer["choices"][0]["message"]["content"] = PARTLY if done else NOTHING_DONE
+    elif wrong == AGAIN and (CLAIM.search(said) or LOOKS.search(said) or PROMISE.search(said) and TO_DO.search(order)):
         answer["choices"][0]["message"]["content"] = NOTHING_DONE
     elif wrong == STAYS:
         answer["choices"][0]["message"]["content"] = "Gut, Sir, es bleibt alles, wie es ist."

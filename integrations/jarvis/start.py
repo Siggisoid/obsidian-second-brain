@@ -126,11 +126,11 @@ def change_reminders(change):
 
 def next_time(item: dict) -> dict | None:
     """The same reminder on its next day, at the same time by the clock. None: it was for once."""
-    if not item.get("every"):
+    if not item.get("repeat"):
         return None
     due = datetime.fromtimestamp(item["due"])
     while due.timestamp() <= time.time():
-        due += timedelta(days=item["every"])
+        due += timedelta(days=7 if item["repeat"] == "weekly" else 1)
     return {**{k: v for k, v in item.items() if k != "shown"}, "due": due.timestamp()}
 
 
@@ -158,8 +158,12 @@ def reminders(cancel: str) -> str:
 
     change_reminders(change)
     left = [i for i in change_reminders(lambda items: items) if i["due"] > time.time() and "made" not in i]
-    listed = "\n".join(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(i['due']))} {i['text']}" + (f" (every {i['every']} days)" if i.get("every") else "") for i in sorted(left, key=lambda i: i["due"]))
-    said = "".join(f"Cancelled: {time.strftime('%Y-%m-%d %H:%M', time.localtime(i['due']))} {i['text']}\n" for i in gone) if cancel else ""
+
+    def line(item):
+        return f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(item['due']))} {item['text']}" + (f" ({item['repeat']})" if item.get("repeat") else "")
+
+    listed = "\n".join(map(line, sorted(left, key=lambda i: i["due"])))
+    said = "".join(f"Cancelled: {line(i)}\n" for i in gone) if cancel else ""
     return (said or ("No reminder fits that.\n" if cancel else "")) + f"Still set:\n{listed or 'none'}"
 
 
@@ -335,7 +339,12 @@ SETTINGS = [(re.compile(words, re.I), page) for words, page in [
     (r"hintergrundbild|bild im hintergrund|desktopbild", 'pc_open("https://www.pexels.com/de-de/suche/WORDS/") shows pictures to choose from, pc_open("ms-settings:personalization-background") sets one'),
     (r"\b(?:route|weg|fahrt|komme ich)\b.* (?:nach|zu[mr]?)\b", 'pc_open("https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"), or bicycling, walking, transit. It starts where I am, so do not ask for my address'),
     (r"(?:internet|wlan|wehlan|w-lan|router|leitung)\b.*(?:nicht|weg|kaputt|langsam|lahm|tot|normal)|(?:kein|ohne) (?:internet|wlan)|ganze leitung", 'pc_run("ping -n 4 8.8.8.8") shows whether the internet answers and how fast (over 100 ms is slow), pc_open("ms-settings:network-status"). Tell me the result. If it is bad, say that I have to pull the plug of the router for 30 seconds: you have no hands, so never say that you did it'),
-    (r"\bpdf\b", "jarvis_make with the whole text and the name of the file makes a PDF"), (r"\bdruck(?:e|en|t)?\b.*\baus\b|ausdrucken|ausgedruckt", "pc_run with powershell Start-Process -Verb Print -FilePath 'C:\\full path of the file'"), (r"energie ?spar|stromspar", "pc_run with rundll32.exe powrprof.dll,SetSuspendState 0,1,0 puts the computer to sleep"), (r"\bdrucker\b", "printers"), (r"windows.?updates?|update installieren", "windowsupdate")]]
+    (r"\bpdf\b", "jarvis_make with the whole text and the name of the file makes a PDF"), (r"\bdruck(?:e|en|t)?\b.*\baus\b|ausdrucken|ausgedruckt", "pc_run with powershell Start-Process -Verb Print -FilePath 'C:\\full path of the file'"), (r"energie ?spar|stromspar", "pc_run with rundll32.exe powrprof.dll,SetSuspendState 0,1,0 puts the computer to sleep"), (r"\bdrucker\b", "printers"), (r"windows.?updates?|update installieren", "windowsupdate"),
+    (r"\bspul\w*\b.*\bvor\b|\bvorspul|\b(?:sekunden|minuten?) vor(?:spulen)?$", 'forward in a video: pc_keys("l"), ten seconds each time, times=6 is a minute'),
+    (r"\bspul|\b(?:sekunden|minuten?) zurück\b", 'back in a video: pc_keys("j"), ten seconds each time, times=3 is half a minute'),
+    (r"untertitel", 'pc_keys("c") switches the subtitles of a YouTube video on, pc_keys("f") the full screen'),
+    (r"\bnoch \w+ minuten\b.{0,20}\b(?:drauf|länger|mehr|dazu)", "jarvis_reminders shows the timer: cancel it there and set it again with jarvis_remind, that much later"),
+    (r"\bschreib\w* (?:(?:der|dem|meine[rmn]) )?(?!auf|rein|dazu|mir|noch|das|ins?|hin|dir|es)\w+,? (?:dass|ob|wann|wo|er|sie)\b", "pc_message(app, to, text) writes to a person, on WhatsApp if we have named no app. Never by clicking and typing")]]
 STILL = re.compile(r"\b(?:trotzdem|immer noch|gleiche problem|wieder nicht|geht nicht|geht auch nicht|jetzt (?:hör|ist er|sind))\b", re.I)
 
 
@@ -592,7 +601,7 @@ def not_meant(to: str, words: str) -> str | None:
 def is_wanted(tool: str, args: dict, words: str) -> bool:
     """Closing, deleting and writing to others only when the newest words ask for it: small models go on with what was asked before."""
     if tool == "pc_message":  # "Buch das zweite" is not for the friends
-        return not honest.wants_to_buy(words) and not NOT_YET.search(words)
+        return not honest.wants_to_buy(words)
     if tool == "pc_run" and re.search(r"\bshutdown\b.*[/-][rs]\b|\bRestart-Computer\b", str(args.get("command", "")), re.I):  # "der will schon wieder neu starten" is a complaint
         return bool(re.search(r"\b(?:\w*fahr\w*|neu\w*|re(?:start|boot)\w*|aus\w*|runter|schlafen|feierabend|ja)\b", words, re.I)) and not re.search(r"\bwill (?:schon |wieder |immer )*neu|\bmitten in\b|\bnicht\b", words, re.I)
     if tool == "pc_delete_file":
@@ -699,11 +708,13 @@ class Face(http.server.SimpleHTTPRequestHandler):
                         raise FileNotFoundError("The user wants a mail. Use pc_open with mailto:?subject=...&body=..., now.")
                     if not is_wanted(data["tool"], data["args"], spoken["words"]):
                         raise FileNotFoundError(f"Not done. {honest.UNWANTED}. Read the order again and do only what it says.")
-                    if data["tool"] == "pc_message" and norm(str(data["args"].get("text", ""))) == norm(spoken["words"]):
+                    if data["tool"] == "pc_message" and (norm(spoken["words"]) in norm(str(data["args"].get("text", ""))) if len(spoken["words"].split()) > 4 else norm(str(data["args"].get("text", ""))) == norm(spoken["words"])):
                         raise FileNotFoundError("Not sent: that is my order to you, not the message. Send the message we have just talked about.")
                     if (wait := re.search(r"shutdown\b.*/t (\d+)", str(data["args"].get("command", "")))) and too_soon(int(wait[1]), spoken["words"]):
                         raise FileNotFoundError("Not run. /t counts seconds: a minute is 60, an hour 3600, one and a half hours 5400. Work it out again.")
                     if data["tool"] == "pc_message":
+                        if NOT_YET.search(spoken["words"]):
+                            raise FileNotFoundError("Not sent, the user wants it to wait. Read the new wording out and ask whether it may go.")
                         data["args"]["text"] = re.sub(r"^Sir, *|,? Sir(?=[.!?]|$)", "", str(data["args"].get("text", "")))  # that is only for the user
                         if whom := not_meant(str(data["args"].get("to", "")), spoken["words"]):
                             raise FileNotFoundError(f"Not sent: that is only the chat that is open. The user means {whom}, so send it to that name.")
@@ -746,11 +757,11 @@ class Face(http.server.SimpleHTTPRequestHandler):
                         right = right.replace(hour=(right.hour + 12) % 24)
                     due = right if len(DAY_NAMED.findall(spoken["words"])) == 1 else due.replace(hour=right.hour, minute=right.minute)
                 item = {"text": str(data["text"]), "due": due.timestamp(), "call": data.get("call") is True or bool(re.search(r"\bruf mich\b", spoken["words"], re.I))}
-                repeated = 1 if re.search(r"\btäglich|\bjede[nrs]? (?:tag|morgen|abend|nacht)\b", spoken["words"], re.I) else 7 if re.search(rf"\bwöchentlich|\bjede[nr]? (?:woche|{'|'.join(DAYS)})\b", spoken["words"], re.I) else 0
-                if (every := repeated or int(data.get("every") or 0)) > 0:
-                    item["every"] = every
+                repeat = "daily" if re.search(r"\btäglich|\bjede[nrs]? (?:tag|morgen|abend|nacht)\b", spoken["words"], re.I) else "weekly" if re.search(rf"\bwöchentlich|\bjede[nr]? (?:woche|{'|'.join(DAYS)})\b", spoken["words"], re.I) else data.get("repeat")
+                if repeat in {"daily", "weekly"}:
+                    item["repeat"] = repeat
                 change_reminders(lambda items: [*items, item])
-                return self.send_json({"due": due.timestamp()})
+                return self.send_json({"due": due.timestamp(), "repeat": item.get("repeat")})
             if self.path == "/send":
                 return self.send_json({"result": send_to_phone(str(data["text"]), str(data["file"]))})
             if self.path == "/reminders":

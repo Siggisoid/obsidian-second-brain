@@ -62,7 +62,8 @@ PROGRESS = re.compile(r"(?:wie weit bist du|bist du (?:schon |bald )?fertig|was 
                       r"(?: noch| damit| schon| gerade)*")
 HALT = re.compile(r"(?:brich|breche) (?:die arbeit|den auftrag|das|alles|das mit de[rmn] [\w ]+) ab|(?:stoppe?|beende) (?:die arbeit|den auftrag)|hör auf (?:zu arbeiten|damit)")
 PC, DOWN = r"(?:(?:den |meinen )?(?:pc|rechner|computer))", r"(?:herunter|runter)fahren"
-NUMBERS = {"einer": 1, "ner": 1, "ne": 1, "zwei": 2, "drei": 3, "fünf": 5, "zehn": 10, "fünfzehn": 15, "zwanzig": 20, "dreissig": 30}
+NUMBERS = {"einer": 1, "ner": 1, "ne": 1, "zwei": 2, "drei": 3, "fünf": 5, "zehn": 10, "fünfzehn": 15, "zwanzig": 20, "dreissig": 30, "vierzig": 40, "fünfzig": 50, "sechzig": 60, "siebzig": 70, "achtzig": 80,
+           "neunzig": 90, "hundert": 100}
 CLOSE = [rf"(?:schließ|schließe|schliess|schliesse|beende) {THING}", rf"(?:mach|mache) {THING} zu",
          rf"{THING} (?:schließen|beenden|zumachen)"]
 # What only the language model can sort out.
@@ -117,7 +118,7 @@ def dates_in(text: str) -> list[str]:
 
 def minutes_from_now(text: str) -> list[tuple[str, int]]:
     """"In zwanzig Minuten", "in ner Stunde", "in anderthalb Stunden": small models mix them up when there are two."""
-    count = {**{word: i for i, word in enumerate(UNITS)}, **NUMBERS, "eine": 1, "anderthalb": 1.5, "eineinhalb": 1.5, "zweieinhalb": 2.5, "einer halben": 0.5, "ner halben": 0.5, "dreißig": 30, "vierzig": 40, "fünfundvierzig": 45}
+    count = {**{word: i for i, word in enumerate(UNITS)}, **NUMBERS, "eine": 1, "anderthalb": 1.5, "eineinhalb": 1.5, "zweieinhalb": 2.5, "einer halben": 0.5, "ner halben": 0.5, "dreißig": 30, "fünfundvierzig": 45}
     found = re.finditer(rf"\bin ({'|'.join(sorted(count, key=len, reverse=True))}|\d{{1,3}}) (minuten?|stunden?)\b", text, re.I)
     return [(hit[0], round(float(count.get(hit[1].casefold(), hit[1])) * (60 if hit[2].casefold().startswith("stunde") else 1))) for hit in found]
 
@@ -194,15 +195,15 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         return "say", {}, f"Es ist {now.hour} Uhr {now.minute or ''}".strip() + "."
     if re.fullmatch(r"(?:welche[rsn]? (?:tag|datum) (?:ist|haben wir)|der wievielte ist)(?: heute| es)*", said):
         return "say", {}, f"Heute ist {DAYS[now.weekday()]}, der {now.day}. {MONTHS[now.month - 1]}."
-    if level := re.fullmatch(r"(?:mach |stell |stelle )?(?:die |den )?(?:lautstärke|ton|musik|volume)(?: auf)? (\d{1,3}) ?(?:%|prozent)?", said):
-        share = min(100, int(level[1]))
+    if level := re.fullmatch(rf"(?:mach |stell |stelle )?(?:die |den )?(?:lautstärke|ton|musik|volume)(?: auf)? (\d{{1,3}}|{'|'.join(NUMBERS)}) ?(?:%|prozent)?", said):
+        share = min(100, int(NUMBERS.get(level[1], level[1])))
         return "pc_media", {"action": f"volume {share}"}, f"Lautstärke {share} Prozent."
     for pattern, action, answer in MEDIA:
         if re.fullmatch(pattern, said):
             return "pc_media", {"action": action}, answer
     for pattern in (r"(?:such|suche) (?:auf |bei |in )(youtube|google) nach (.+)", r"(?:such|suche) nach (.+) (?:auf|bei) (youtube|google)",
                     r"(google) (?:mal )?(?:nach )?(.+)"):
-        if hit := re.fullmatch(pattern, said):
+        if (hit := re.fullmatch(pattern, said)) and not re.search(r" und (?:klick|öffne|mach|nimm|schreib|zeig|spiel|lies|schick|speicher|sag)", said):
             site, words = hit.groups() if hit[1] in SEARCH else hit.groups()[::-1]
             return "pc_open", {"target": SEARCH[site] + quote_plus(words)}, f"Ich suche {words}."
     if hit := re.fullmatch(r"frage?(?: mal)? chat ?gpt (.+)", said):

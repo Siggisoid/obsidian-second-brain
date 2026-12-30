@@ -223,7 +223,11 @@ def pretend() -> None:
         start.bench.now = {"title": title_of(text), "folder": USER, "since": time.time()}
         return "started"
 
-    start.bench.order = order
+    def stop():
+        was, start.bench.now = start.bench.now, None
+        return bool(was)
+
+    start.bench.order, start.bench.stop = order, stop
     start.bench.works = lambda: [USER / "2026-12-29 3D-Hand"]
 
 

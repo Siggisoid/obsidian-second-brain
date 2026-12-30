@@ -1074,7 +1074,7 @@ def test_a_daily_reminder_comes_back_the_next_day(face, monkeypatch):
     monkeypatch.setattr(start, "REMINDER_SECONDS", 0)
     assert face("/events")[1]["reminders"] == []
     kept, = json.loads((setup_jarvis.openjarvis_home() / "reminders.json").read_text(encoding="utf-8"))
-    assert round((kept["due"] - due) / 3600) in {23, 24, 25} and "every 1 days" in face("/reminders", {"cancel": ""})[1]["result"]
+    assert round((kept["due"] - due) / 3600) in {23, 24, 25} and "(daily)" in face("/reminders", {"cancel": ""})[1]["result"]
 
 
 def test_the_spoken_time_wins_over_the_one_the_model_worked_out(face, monkeypatch):
@@ -1093,7 +1093,7 @@ def test_a_message_that_shall_wait_or_a_stopped_command_is_not_offered(face, mon
     message = {"tool": "pc_message", "args": {"app": "WhatsApp", "to": "Lena", "text": "Hallo"}}
     monkeypatch.setitem(start.spoken, "words", "Warte, noch nicht abschicken")
     monkeypatch.setattr(start, "prepare", lambda tool, args: {"tool": tool, "args": args})
-    assert start.honest.UNWANTED in face("/action", message)[1]["result"]
+    assert "wants it to wait" in face("/action", message)[1]["result"]
     monkeypatch.setitem(start.spoken, "words", "Sag Lena, ich soll Brot kaufen")
     assert face("/action", message)[1] == {"ok": True}
     start.waiting.clear()
@@ -1125,6 +1125,10 @@ def test_the_clipboard_is_harmless_but_only_with_plain_text():
     assert pc_actions.is_harmless("pc_run", {"command": "Set-Clipboard -Value 'Guten Tag; $x'"})
     for command in ("Set-Clipboard -Value 'a'; calc 'b'", "Set-Clipboard -Value 'a\u2019; calc \u2018b'", "Set-Clipboard -Value $(calc)"):
         assert not pc_actions.is_harmless("pc_run", {"command": command})
+
+
+def test_a_volume_in_words():
+    assert understand("Lautstärke auf dreißig")[1] == {"action": "volume 30"}
 
 
 def test_two_times_from_now_are_worked_out():
@@ -1170,3 +1174,16 @@ def test_a_complaint_about_a_restart_does_not_restart():
     for words in ("der will schon wieder neu starten wegen einem update, ich bin mitten in der arbeit", "die Maus stockt total", "bloß nicht neu starten"):
         assert not start.is_wanted("pc_run", restart, words), words
     assert start.is_wanted("pc_run", {"command": "shutdown /a"}, "nicht neu starten")
+
+
+def test_forward_and_back_in_a_video_are_not_mixed_up():
+    for words, key in (("spul das Intro vor, ungefähr eine Minute", '"l"'), ("geh nochmal dreißig Sekunden zurück", '"j"'), ("spul zurück", '"j"'), ("mach Untertitel dazu", '"c"')):
+        assert key in start.with_facts("", words, []), words
+    assert "pc_keys" not in start.with_facts("", "erinner mich zwei Minuten vorher", [])
+
+
+def test_an_order_is_never_sent_as_the_message(face, monkeypatch):
+    monkeypatch.setattr(start, "prepare", lambda tool, args: {"tool": tool, "args": args})
+    monkeypatch.setitem(start.spoken, "words", "und häng noch dran dass ich danach Döner ausgebe")
+    message = {"tool": "pc_message", "args": {"app": "WhatsApp", "to": "Lukas", "text": "Bouldern, und häng noch dran dass ich danach Döner ausgebe"}}
+    assert "my order" in face("/action", message)[1]["result"]
