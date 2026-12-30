@@ -89,11 +89,11 @@ function draw(time) {
   pen.fillStyle = color;
   for (const thing of things) {
     if (!still) {
-      thing.y -= thing.speed; // these rise, like sparks
+      thing.y += thing.speed; // falls, with a minus it would rise
       thing.x += Math.sin(time / 1000 + thing.swing) * 0.3;
     }
-    if (thing.y < -10) {
-      thing.y = canvas.height + 10;
+    if (thing.y > canvas.height + 10) {
+      thing.y = -10;
       thing.x = Math.random() * canvas.width;
     }
     pen.globalAlpha = 0.25 + thing.size / 6;
@@ -359,6 +359,8 @@ def read(folder: Path) -> dict:
         lists[key] = about.get(key) or []
         if not isinstance(lists[key], list) or len(lists[key]) > most or not all(isinstance(v, str) and 0 < len(v) <= 120 for v in lists[key]):
             raise ValueError(f"{key} has to be a list of up to {most} short texts")
+    if about["kind"] == "decoration":  # hears nothing
+        lists["hears"] = lists["try"] = []
     for pattern in lists["hears"]:
         if re.search(r"[+*}]\)*[+*{]", pattern):
             raise ValueError(f"too slow a pattern: {pattern}")
@@ -442,7 +444,7 @@ def try_page(folder: Path, about: dict) -> list[str]:
         wrong.append("Nothing can be seen on the page")
     if found.get("out") and about["kind"] == "panel":
         wrong.append(f"{found['out']} parts stick out of the panel to the side ({wide} pixels wide)")
-    wrong += [f'The page gives no answer (say) to "{sentence}"' for sentence, answer in found["said"] if not answer]
+    wrong += [f'The page gives no answer (say) when data.said comes with "{sentence}". Answer it, or take its pattern out of hears in skill.json' for sentence, answer in found["said"] if not answer]
     if wrong:
         raise ValueError("Tried in a browser: " + ". ".join(wrong))
     right += ["keine Fehler im Browser", "alles sichtbar", "alle Zustände von Jarvis", *(f'Antwort auf "{s}"' for s, _ in found["said"]), *(["Gemerktes kommt wieder"] if found["saved"] is not None else [])]
