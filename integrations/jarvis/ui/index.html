@@ -892,7 +892,7 @@ async function askPicture(text) {
 const frames = new Map();
 let panelSays = null;
 function showSkills(list) {
-  for (const [id, frame] of frames) if (!list.some((s) => s.id === id)) { frame.remove(); frames.delete(id); placeMenu(); }
+  for (const [id, frame] of frames) if (!list.some((s) => s.id === id && s.built === frame.skill.built)) { frame.remove(); frames.delete(id); placeMenu(); }
   for (const skill of list) {
     if (frames.has(skill.id)) continue;
     const frame = make("iframe", { className: `skill ${skill.kind} ${skill.place}`, title: skill.name, src: `/skills/${encodeURIComponent(skill.id)}/page.html` });
@@ -912,7 +912,12 @@ addEventListener("message", (e) => {
   const frame = [...frames.values()].find((f) => f.contentWindow === e.source), { save, say } = e.data || {};
   if (!frame) return;
   if (save !== undefined) fetch("/skill", { method: "POST", body: JSON.stringify({ id: frame.skill.id, save }) }).catch(() => {});
-  if (typeof say === "string" && panelSays?.frame === frame) panelSays.done(say.slice(0, 300));
+  if (typeof say !== "string" || !say.trim()) return;
+  const words = say.slice(0, 300);
+  if (panelSays?.frame === frame) { frame.answeredAt = Date.now(); return panelSays.done(words); }
+  if (Date.now() - frame.answeredAt < 1000) return; // a second answer to the same sentence
+  if (!frame.words) queue(() => { show("", frame.words); speak(frame.words); frame.words = ""; }); // by itself: a timer has ended
+  frame.words = words; // only the newest: a page that talks without end must not fill the queue
 });
 /** A sentence for an open panel. Resolves what the panel answers, or "". */
 async function askPanel(text) {

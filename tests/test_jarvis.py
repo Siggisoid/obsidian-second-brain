@@ -1870,6 +1870,6 @@ def test_long_work_at_the_screen_goes_on_and_can_be_stopped():
 
 
 def test_a_picture_file_from_pixels():
-    from PIL import Image
+    Image = pytest.importorskip("PIL.Image")
     picture = Image.open(io.BytesIO(eyes.png(4, 2, bytes(range(24)))))
     assert picture.size == (4, 2) and picture.getpixel((1, 0)) == (3, 4, 5) and picture.getpixel((3, 1)) == (21, 22, 23)

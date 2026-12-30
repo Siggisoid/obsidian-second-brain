@@ -313,7 +313,7 @@ class Skills:
     """home: where the installed ones and what they keep lie. state: {"on": [...]}"""
 
     def __init__(self, home: Path):
-        self.home, self.file, self.version = home, home / "state.json", 0
+        self.home, self.file = home, home / "state.json"
 
     def state(self) -> dict:
         try:
@@ -324,7 +324,6 @@ class Skills:
     def keep(self, **what) -> None:
         self.home.mkdir(parents=True, exist_ok=True)
         self.file.write_text(json.dumps({**self.state(), **what}, ensure_ascii=False), encoding="utf-8")
-        self.version += 1
 
     def all(self) -> dict[str, dict]:
         """By the name of the folder. The user's own one wins over a shipped one with the same name."""
@@ -332,15 +331,15 @@ class Skills:
         for root in (SHIPPED, self.home):
             for file in sorted(root.glob("*/skill.json")):
                 try:
-                    found[file.parent.name] = {**read(file.parent), "folder": file.parent, "is_own": root == self.home}
+                    found[file.parent.name] = {**read(file.parent), "folder": file.parent, "is_own": root == self.home, "built": file.stat().st_mtime}
                 except (OSError, ValueError, KeyError):
                     continue
         return found
 
     def shown(self) -> list[dict]:
-        """The pages the window lays over itself right now."""
+        """The pages the window lays over itself right now. built: a rebuilt one is loaded anew."""
         skills, on = self.all(), self.state()["on"]
-        return [{"id": key, **{k: skills[key][k] for k in ("kind", "name", "place", "width", "height", "hears")}} for key in on if key in skills and skills[key]["kind"] != "tool"]
+        return [{"id": key, **{k: skills[key][k] for k in ("built", "kind", "name", "place", "width", "height", "hears")}} for key in on if key in skills and skills[key]["kind"] != "tool"]
 
     def switch(self, key: str, on: bool) -> None:
         now = [k for k in self.state()["on"] if k != key]
@@ -362,7 +361,7 @@ class Skills:
         if target.exists():
             shutil.rmtree(target)
         target.mkdir(parents=True)
-        for name in ("skill.json", KINDS[about["kind"]]):
+        for name in (KINDS[about["kind"]], "skill.json"):  # skill.json last: with it the window finds the skill
             shutil.copyfile(folder / name, target / name)
         self.switch(key, about["kind"] != "tool")
         return about["name"]
@@ -529,7 +528,12 @@ const open = async (notes) => { document.querySelector("iframe")?.remove(); cons
   let frame = await open(null);
   for (const state of ["listen", "think", "speak", "idle"]) { frame.contentWindow.postMessage({ color: "#63d2ff", state }, "*"); await wait(60); }
   await wait(800);
-  for (const said of sentences) { answer = ""; frame.contentWindow.postMessage({ said }, "*"); await wait(250); found.said.push([said[0], answer]); }
+  for (const [pattern, text] of sentences) {
+    let hit = null;
+    try { hit = text.match(new RegExp(`^(?:${pattern})$`, "u")); } catch {} // as the window does it
+    if (!hit) { found.errors.push(`"${pattern}" in hears does not catch "${text}" in JavaScript, which has no umlauts in [a-z] and backslash w. Use (.+)`); continue; }
+    answer = ""; frame.contentWindow.postMessage({ said: [...hit].map((part) => part ?? "") }, "*"); await wait(250); found.said.push([text, answer]);
+  }
   if (found.saved !== null) { frame = await open(found.saved); await wait(900); }
   document.querySelector("#found").textContent = JSON.stringify(found); document.title = "done";
 })();
@@ -543,10 +547,10 @@ def try_page(folder: Path, about: dict) -> list[str]:
         raise ValueError(f"A page has no internet and no storage, take this out: {hit[0]}")
     sentences = []
     for pattern in about["hears"]:
-        hit = next((h for t in about["try"] if (h := re.fullmatch(pattern, t))), None)
-        if not hit:
+        text = next((t for t in about["try"] if re.fullmatch(pattern, t)), None)
+        if not text:
             raise ValueError(f'"try" in skill.json has no sentence that fits "{pattern}"')
-        sentences.append([hit[0], *(part or "" for part in hit.groups())])
+        sentences.append([pattern, text])
     wide, high = (1280, 800) if about["kind"] == "decoration" else (about["width"], about["height"])
     with tempfile.TemporaryDirectory() as home:
         trial = Path(home) / "trial.html"

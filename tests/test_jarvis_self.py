@@ -1,6 +1,7 @@
 """integrations/jarvis: what he does with himself (ball, skills, routines), painting, everyday answers, mail, bus and train."""
 
 import json
+import os
 import re
 import sys
 import types
@@ -141,7 +142,13 @@ def test_a_new_skill_is_checked_before_it_gets_in(own, tmp_path):
     for i, (page, wrong) in enumerate((("<script>nope()</script><p>x</p>", "nope"), ("<script></script>", "Nothing"), ("<main>x</main>", "no answer"), ("<main><p style='width:900px'>x</p></main>", "sticks out"))):
         with pytest.raises(ValueError, match=wrong):
             skills.check(build(tmp_path / f"page{i}", page, kind="panel", hears=["hake (.+) ab"], **{"try": ["hake sport ab"]}))
+    with pytest.raises(ValueError, match="JavaScript, which has no umlauts"):
+        skills.check(build(tmp_path / "umlaut", ANSWERS, kind="panel", hears=[r"hake (\w+) ab"], **{"try": ["hake übung ab"]}))
     assert own.install(tmp_path / "a") == "Schnee" and [s["id"] for s in own.shown()] == ["schnee"]
+    before = own.shown()[0]["built"]
+    os.utime(tmp_path / "skills" / "schnee" / "skill.json", (1, 1))
+    own.install(tmp_path / "a")
+    assert own.shown()[0]["built"] >= before  # the window sees that it was built anew
     assert own.forget("schnee") and "schnee" not in own.all() and not own.forget("lichterkette") and "lichterkette" in own.all()
     for i, bad in enumerate(({"page": "<script>fetch('/x')</script>"}, {"page": "<img src='https://evil.example/x.png'>"}, {"kind": "tool", "tests": "print('5 von 6 Prüfungen bestanden')"},
                              {"kind": "tool", "tests": "print('2 von 2 Prüfungen bestanden')"}, {"kind": "tool", "tests": "raise SystemExit(1)"}, {"kind": "virus"}, {"kind": "panel", "hears": ["(a+)+"]}, {"kind": "panel", "hears": ["hake (.+) ab"]})):
@@ -160,6 +167,7 @@ def test_the_examples_for_the_model_are_right(tmp_path):
         folder = build(tmp_path / example, skills.EXAMPLES[example], **json.loads(about))
         assert len(skills.try_page(folder, skills.read(folder))) == {"decoration": 5, "timer": 8, "list": 9}[example]
     assert len(abouts) == 3
+    pytest.importorskip("PIL")
     folder = build(tmp_path / "tool", skills.EXAMPLES["tool"], skills.EXAMPLES["test"], kind="tool")
     assert skills.check(folder) == "5 von 5 Prüfungen bestanden"
 
