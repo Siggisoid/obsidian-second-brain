@@ -1019,6 +1019,13 @@ def test_forgotten_parts_corrections_and_the_last_deed(mind, monkeypatch):
     start.did("L\u00f6sch das", honest.tool_messages("pc_delete_file", {"path": "x"}, "Done."))
     no = "Halt, die Liste nicht!"
     assert "pc_restore_file" in start.with_facts(no, no, [])
+    assert start.obey("Doch in Opera bitte") is None
+    start.did("Zeig die Route", honest.tool_messages("pc_open", {"target": "https://a.de/x"}, "Opened."))
+    monkeypatch.setattr(start, "run_action", lambda tool, args, window=None: f"Opened {args}.")
+    assert start.obey("Doch in Opera bitte").endswith("Hier ist es in Opera, Sir.")
+    assert start.name_target("https://a.de/x", "Ja.", "opera") == ({"target": "https://a.de/x", "browser": "opera"}, "Ja.")
+    threw = "Ich habe die Liste in den Papierkorb geworfen."
+    assert mind("Schmei\u00df die Liste weg", (threw, "pc_open"), ("Sie ist weg.", "pc_delete_file")) == ("Sie ist weg.", 2)
     assert "at the end counts" in start.with_facts("x", "Bestell das, nein Quatsch, erinner mich morgen", [])
     assert not start.is_wanted("pc_message", {}, "Buch das zweite") and start.is_wanted("pc_message", {}, "Schreib Lukas")
     assert start.too_soon(90, "mach anderthalb draus") and start.too_soon(5, "in f\u00fcnf Minuten aus")

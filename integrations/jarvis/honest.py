@@ -47,6 +47,7 @@ FORGOTTEN = "One part of my order is still open: {}. Do it now with {}, then tel
 ONLY_LOOKED = {"obsidian_search", "obsidian_read_note", "pc_find_files", "pc_list_files", "pc_read_file", "pc_look", "pc_info", "web_search", "jarvis_date", "think"}
 CHANGED = re.compile(r"\b(?:gespeichert|notiert|gelöscht|geändert|gestrichen|ergänzt|hinzugefügt|eingetragen|entfernt|aktualisiert|geworfen|aufgeräumt|sortiert|verschoben|umbenannt|ausgeführt|steh(?:t|en) (?:jetzt|nun))\b", re.I)
 OPENS = {"pc_open", "pc_window", "pc_play", "pc_run", "pc_click", "pc_keys", "jarvis_make"}
+DELETES = {"pc_delete_file", "pc_run", "pc_keys", "pc_click", "pc_write_file", "pc_restore_file", "jarvis_reminders", "jarvis_make", "obsidian_replace_text", "obsidian_update_note"}
 ENGLISH = re.compile(r"\b(?:the|your|you|have|that|will|this|from|with|is|and)\b", re.I)
 BUY = re.compile(r"\b(?:buche?|bestelle?|kaufe?|reserviere|bezahle?)n?\b", re.I)
 BOUGHT = re.compile(r"\b(?:gebucht|bestellt|gekauft|reserviert|bezahlt|bestätigt)\b", re.I)
@@ -66,6 +67,7 @@ LIKELY = [(re.compile(words, re.I), tool) for words, tool in [
     (r"^(?:und )?(?:starte?|mach)\b.*\bneu[.!]?$", 'pc_open with the program we have just talked about'),
     (r"^(?:ok(?:ay)?,? )?(?:mach )?weiter\b.*(?:geht|machen)?|\bmusik läuft (?:jetzt |nun )?(?:wieder|weiter)", 'pc_media("play_pause") for music or a video that stands still'),
     (r"\bwird\b.{0,120}\b(?:erstellt|gebaut|aktualisiert|korrigiert|angepasst|geändert|ergänzt)\b", "jarvis_make with improve=true and the wish in task, or the tool that changes the list or note"),
+    (r"\b(?:tabelle|dokument|präsentation|web ?seite|programm|spiel)\b.{0,60}\b(?:mach|erstell|bau|schreib|bastel)", "jarvis_make with everything I want in task"),
     (r"\bsortier|räum\w*\b.*\bauf\b|\baufräum", "pc_list_files, then pc_new_folder and pc_move_file, one call for each file"),
     (r"\broute\b|\bmaps\b", 'pc_open("https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"), or bicycling, walking, transit'),
     (r"chat ?gpt|tsch[äa]tt", 'pc_open("https://chatgpt.com/?q=THE+QUESTION")'),
@@ -153,6 +155,8 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
         if is_order and done and all(m["role"] != "tool" or only_looked(m) for m in done) and CHANGED.search(said) and TO_DO.search(order):
             return CLAIMED
         if is_order and done and re.search(r"\b(?:aus)?gedruckt\b", said, re.I) and "pc_run" not in {m.get("name") for m in done}:
+            return CLAIMED
+        if is_order and done and re.search(r"\b(?:gelöscht|geworfen)\b(?!.*\?$)", said, re.I) and not DELETES & {m.get("name") for m in done}:
             return CLAIMED
         if is_order and done and re.search(r"\b(?:gestartet|geöffnet)\b", said, re.I) and not OPENS & {m.get("name") for m in done}:
             return CLAIMED

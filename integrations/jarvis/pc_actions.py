@@ -101,7 +101,7 @@ def name_target(name: str, answer: str, browser: str = "") -> tuple[dict, str]:
     """What a spoken name opens: an app from the Start menu, else a well-known website, or a
     web address. With a browser only the last two."""
     if name.startswith("https://"):
-        return {"target": name}, answer
+        return {"target": name, **({"browser": browser} if browser else {})}, answer
     if browser:
         name = next(iter(difflib.get_close_matches(name, SITES, 1, 0.82)), name)
         if name not in SITES and not DOMAIN.fullmatch(name):

@@ -187,5 +187,5 @@ language = "de"
 | `pc_windows.py` | Windows, keys, clicks and media keys on Windows |
 | `pc_hand.py` | Moves the Windows mouse for the hand control |
 | `ui/` | The window: `orb.js` draws the core and the memory, `gestures.js` and `hands.worker.js` read the hand, `index.html` is the rest |
-| `practice.py`, `practice_orders.json` | The training ground: 240 talks written by 30 agents, on a pretended computer |
+| `practice.py`, `practice_orders.json` | The training ground: 360 talks written by 42 agents, on a pretended computer |
 | `SOUL.md` | The persona that setup installs |

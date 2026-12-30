@@ -45,6 +45,7 @@ import honest
 import pc_hand
 import pc_windows
 import remote
+from app_match import norm
 from pc_actions import (
     describe,
     is_harmless,
@@ -62,7 +63,16 @@ from pc_actions import (
 from setup_jarvis import HAND_FILES, REPO_ROOT, SERVER_NAME, SERVERS_FILE, openjarvis_home
 from work import PACKAGES, Workbench, works_home
 
-from commands import JOKES, MEDIA, POLITE_WORDS, clock_time, dates_in, politely, understand
+from commands import (
+    BROWSERS,
+    JOKES,
+    MEDIA,
+    POLITE_WORDS,
+    clock_time,
+    dates_in,
+    politely,
+    understand,
+)
 
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "obsidian-mcp-server"))
 
@@ -189,6 +199,14 @@ def last_tool() -> str:
     return next((m["name"] for used in reversed(deeds.values()) for m in reversed(used) if m["role"] == "tool"), "")
 
 
+def last_page() -> str:
+    """The web address that was opened last."""
+    calls = (json.loads(c["function"]["arguments"]) for used in reversed(deeds.values()) for m in reversed(used) for c in m.get("tool_calls", [])
+             if c["function"]["name"] == "pc_open")
+    return next((str(a.get("target", "")) for a in calls if str(a.get("target", "")).startswith("https://")), "")
+
+
+IN_OTHER = re.compile(rf"(?:nee?,? |nein,? |und |bitte |lieber |doch |das |mach das )*(?:in|im|mit) ({BROWSERS})(?: bitte| lieber)?[.!]?", re.I)
 GO_ON_PLAYING = re.compile(r"(?:(?:ok|okay|so|gut|und|jetzt|dann|mach|es)[ ,.]*)*weiter(?: ?geht'?s| ?machen| ?spielen)?(?: bitte| jetzt)?[.!]?", re.I)
 
 
@@ -197,6 +215,8 @@ def obey(text: str) -> str | None:
     command = understand(text)
     if command is None and GO_ON_PLAYING.fullmatch(text.strip()) and last_tool() in {"pc_media", "pc_play"}:
         command = "pc_media", {"action": "play_pause"}, "Weiter geht es, Sir."
+    if command is None and (other := IN_OTHER.fullmatch(text.strip())) and (page := last_page()):
+        command = "pc_open", {"target": page, "browser": other[1].lower()}, f"Hier ist es in {other[1].title()}, Sir."
     if command is None:
         return None
     tool, args, answer = command
@@ -277,7 +297,7 @@ def with_notes(text: str) -> str:
 
 
 LISTS = re.compile(r"\b(\w*liste|hausaufgaben?|referat|protokoll|stundenplan|bewerbung|einladung)\b", re.I)
-COUNTS = re.compile(r"\b(?:wie (?:viele?|lange?|oft)|wann|wochentag|datum|tage?n?|wochen?|wochenenden|reicht|schlafen|noch hin)\b", re.I)
+COUNTS = re.compile(r"\b(?:wie (?:viele?|lange?|oft)|wann|wochentag|datum|geburtstag|tage?n?|wochen?|wochenenden|reicht|schlafen|noch hin)\b", re.I)
 
 
 THEME = r"reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize /t REG_DWORD /f /d 0 /v "
@@ -289,7 +309,7 @@ SETTINGS = [(re.compile(words, re.I), page) for words, page in [
     (r"hintergrundbild|bild im hintergrund|desktopbild", 'pc_open("https://www.pexels.com/de-de/suche/WORDS/") shows pictures to choose from, pc_open("ms-settings:personalization-background") sets one'),
     (r"\b(?:route|weg|fahrt|komme ich)\b.* (?:nach|zu[mr]?)\b", 'pc_open("https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"), or bicycling, walking, transit. It starts where I am, so do not ask for my address'), (r"mikro\w*|hör(?:t|en) mich nicht", "privacy-microphone"),
     (r"(?:internet|wlan|wehlan|w-lan)\b.*(?:nicht|weg|kaputt|langsam|tot)|(?:kein|ohne) (?:internet|wlan)", "network-status"),
-    (r"\bdruck(?:e|en|t)?\b.*\baus\b|ausdrucken|ausgedruckt", "pc_run with powershell Start-Process -Verb Print -FilePath 'C:\\full path of the file'"), (r"energie ?spar|stromspar", "pc_run with rundll32.exe powrprof.dll,SetSuspendState 0,1,0 puts the computer to sleep"), (r"drucker", "printers"), (r"windows.?updates?|update installieren", "windowsupdate"), (r"kein(?:en)? (?:ton|sound)", "sound")]]
+    (r"\bpdf\b", "jarvis_make with the whole text and the name of the file makes a PDF"), (r"\bdruck(?:e|en|t)?\b.*\baus\b|ausdrucken|ausgedruckt", "pc_run with powershell Start-Process -Verb Print -FilePath 'C:\\full path of the file'"), (r"energie ?spar|stromspar", "pc_run with rundll32.exe powrprof.dll,SetSuspendState 0,1,0 puts the computer to sleep"), (r"drucker", "printers"), (r"windows.?updates?|update installieren", "windowsupdate"), (r"kein(?:en)? (?:ton|sound)", "sound")]]
 
 
 def with_facts(text: str, asked: str, before: list[dict]) -> str:
@@ -629,6 +649,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
                         raise FileNotFoundError("The user wants a mail. Use pc_open with mailto:?subject=...&body=..., now.")
                     if not is_wanted(data["tool"], data["args"], spoken["words"]):
                         raise FileNotFoundError(f"Not done. {honest.UNWANTED}. Read the order again and do only what it says.")
+                    if data["tool"] == "pc_message" and norm(str(data["args"].get("text", ""))) == norm(spoken["words"]):
+                        raise FileNotFoundError("Not sent: that is my order to you, not the message. Send the message we have just talked about.")
                     if (wait := re.search(r"shutdown\b.*/t (\d+)", str(data["args"].get("command", "")))) and too_soon(int(wait[1]), spoken["words"]):
                         raise FileNotFoundError("Not run. /t counts seconds: a minute is 60, an hour 3600, one and a half hours 5400. Work it out again.")
                     action = prepare(data["tool"], data["args"])
@@ -660,6 +682,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 due = datetime.fromtimestamp(float(data["due"]))
                 if (due.hour, due.minute) == (0, 0) and not re.search(r"mitternacht|zwölf|\b(?:0|null|12|24)\b|minute|stunde", spoken["words"], re.I):
                     due = due.replace(hour=9)  # only the day was named
+                elif due.date() > datetime.now().date() and (due.hour, due.minute) == time.localtime()[3:5] and not re.search(r"\d|minute|stunde|\bum\b|gleiche", spoken["words"], re.I):
+                    due = due.replace(hour=9, minute=0)  # "morgen" is not "in 24 hours"
                 item = {"text": str(data["text"]), "due": due.timestamp(), "call": data.get("call") is True or bool(re.search(r"\bruf mich\b", spoken["words"], re.I))}
                 change_reminders(lambda items: [*items, item])
                 return self.send_json({"due": due.timestamp()})
