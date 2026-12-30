@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """How well the real model judges whether a sentence was said to Jarvis: python practice_meant.py [model]"""
 
 import json
@@ -94,12 +98,10 @@ def judge(text: str, last: str) -> tuple[bool, str, float]:
     rule = meant.plain(text, last)
     if rule is not None:
         return rule, "rule", 0
-    given = {"model": MODEL, "messages": meant.question(text, last), "stream": False, "think": False, "keep_alive": -1,
-             "options": {"num_ctx": 32768, "temperature": 0, "num_predict": 2}}
     start = time.time()
-    with urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:11434/api/chat", json.dumps(given).encode()), timeout=60) as res:
-        answer = json.load(res)["message"]["content"]
-    return answer.strip().lower().startswith("ja"), answer, time.time() - start
+    given = json.dumps(meant.request(MODEL, 32768, text, last)).encode()
+    with urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:11434/api/chat", given), timeout=60) as res:
+        return meant.is_yes(json.load(res)), "model", time.time() - start
 
 
 for name, table in (("first", FIRST), ("second", SECOND)):

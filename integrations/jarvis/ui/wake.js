@@ -17,8 +17,10 @@ export function calledFor(text) {
   const names = [...text.matchAll(new RegExp(alias ? `${NAME.source}|(?<!\\p{L})${alias}(?!\\p{L})` : NAME.source, "giu"))];
   if (!names.length) return null;
   const first = names[0], last = names.at(-1);
+  if (/(?:^| )(?:mit|von|vom|für|über|bei|zu|an|der|den|dem|dein|mein|unser|ein|einen|heißt|dieser|diesen)$/.test(words(text.slice(0, first.index)))) return null; // "ich rede mit Jarvis"
   const after = text.slice(last.index + last[0].length).replace(/^[\s,.!?:;-]+/, "").trim();
   if (GREETING.test(words(text.slice(0, first.index)))) {
+    if (/^(?:soll|hat|ist|wird|war|muss|macht|redet|antwortet|funktioniert|versteht|hört|spinnt|nervt|checkt) /.test(words(after)) && !/^\s*[,.!:]/.test(text.slice(last.index + last[0].length)) && !after.endsWith("?")) return null; // about him
     return names.length > 1 && !words(after) ? text.slice(first.index + first[0].length, last.index).replace(/^[\s,.!?:;-]+|[\s,]+$/g, "") : after;
   }
   if (words(after)) { // a new sentence that starts with his name
@@ -28,7 +30,7 @@ export function calledFor(text) {
 }
 
 export const isGoodbye = (text) =>
-  /^(?:(?:nein|ok|okay|gut|vielen|jarvis|stop|stopp) )*(?:dank|danke(?: schön| dir)?|stopp?|halt|ruhe|sei still|das wars|das war s|das war es|tschüss|ende|schlaf(?: gut| weiter)?|abbrechen)(?: jarvis)?$/.test(words(text));
+  /^(?:(?:nein|nee|ja|ok|okay|gut|sehr|vielen|schon|alles|jarvis|stop|stopp|jetzt|bitte|und) )*(?:dank|danke(?: schön| dir)?|dankeschön|stopp?|halt|ruhe|pst+|sei (?:mal |jetzt |bitte )*(?:still|ruhig|leise)|hör (?:mal |jetzt |bitte )*auf(?: zu (?:reden|sprechen|labern))?|halt (?:die|deine) klappe|klappe|nicht jetzt|genug|(?:das )?reicht|egal|ist egal|gut|lass gut sein|vergiss es|das wars|das war s|das war es|tschüss|ende|schlaf(?: gut| weiter)?|abbrechen)(?: jarvis| jetzt)?$/.test(words(text));
 
 /** What the user wants instead: "Nee, nimm die andere" is a no and a new order. */
 export const afterNo = (text) => text.replace(/^(?:(?:jarvis|nein|nee|nö|no|ablehnen|abbrechen|stopp?|lass das|lass mal|lass es|doch nicht|danke|bitte|warte|halt)(?!\p{L})[\s,.!]*)+/iu, "").trim();

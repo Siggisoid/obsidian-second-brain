@@ -1,26 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """Was a sentence said to Jarvis? After an answer he goes on listening without his name, so he has to
 tell his user's next order from talk with somebody else, a dictation for another program and a video.
 
 The plain cases are decided here, the rest by the small model on this computer, in about 0.1 s.
 """
 
+import math
 import re
 
-MODEL_RULES = """Ein Mikrofon hört in einem Zimmer alles mit. Jarvis ist der Sprachassistent auf dem PC. Der Nutzer hat gerade mit Jarvis gesprochen. Entscheide, ob der nächste Satz auch an Jarvis geht.
-Der Nutzer redet auch mit Familie und Freunden, telefoniert, spielt mit anderen online, diktiert Texte für andere Programme, und Videos laufen.
-
-ja = ein Auftrag oder eine Frage, die ein Assistent erledigen kann. Oder eine Reaktion auf das, was Jarvis zuletzt gesagt hat: zustimmen, ablehnen, verbessern, auswählen, loben, meckern, nachfragen.
-nein = Es wird ÜBER Jarvis oder andere geredet ("er soll", "die meinte"). Etwas nur für Menschen (Essen reichen, runterkommen, Hausaufgaben, Spielzüge). Bruchstücke ohne Sinn. Sätze aus Videos. Erzählungen, die nichts mit Jarvis' letztem Satz zu tun haben. Aufträge für eine andere KI oder einen Programmierer.
-
-Antworte nur mit ja oder nein."""
+MODEL_RULES = """You sort what a microphone in a room hears. Jarvis is a voice assistant on a PC. The user just talked with him, so the next sentence may be for him, or not: the user also talks to family and friends, plays online with others, is on the phone, dictates texts for other programs, and videos are running.
+yes: an order or a question that an assistant on a PC can take, or a reaction to what Jarvis just said (agreeing, refusing, correcting, choosing, praising, complaining).
+no: talk about Jarvis or somebody else ("er soll", "die meinte"), words for a human (come here, pass the salt, homework, moves in a game), a scrap without sense, a line from a video, a story that has nothing to do with what Jarvis said, work for a programmer.
+Answer with yes or no."""
+SURE = -0.5  # how far "yes" may lie behind "no" (logarithm of their odds); measured with practice_meant.py
 EXAMPLES = [
-    ("Ich habe Chrome geöffnet, Sir.", "Nein, Firefox meinte ich.", "ja"), ("Ich habe Chrome geöffnet, Sir.", "Kommst du heute noch vorbei?", "nein"),
-    ("Das war der Witz, Sir.", "Haha, der war gut.", "ja"), ("Es ist zehn Uhr, Sir.", "und dann halt so rüber, weißte", "nein"),
-    ("Soll ich es löschen?", "Nee, doch nicht.", "ja"), ("Der Timer läuft.", "Dreh mal die Lautstärke runter.", "ja"),
-    ("Der Timer läuft.", "Der versteht mich einfach nie.", "nein"), ("Guten Abend, Sir.", "Ich hab Hunger.", "ja"),
-    ("Musik läuft.", "Die Webseite soll oben ein Menü haben und unten die Kontaktdaten.", "nein"),
+    ("Ich habe Chrome geöffnet, Sir.", "Nein, Firefox meinte ich.", "yes"), ("Ich habe Chrome geöffnet, Sir.", "Kommst du heute noch vorbei?", "no"),
+    ("Das war der Witz, Sir.", "Haha, der war gut.", "yes"), ("Es ist zehn Uhr, Sir.", "und dann halt so rüber, weißte", "no"),
+    ("Soll ich es löschen?", "Nee, doch nicht.", "yes"), ("Der Timer läuft.", "Dreh mal die Lautstärke runter.", "yes"),
+    ("Der Timer läuft.", "Der versteht mich einfach nie.", "no"), ("Guten Abend, Sir.", "Ich hab Hunger.", "yes"),
+    ("Musik läuft.", "Die Webseite soll oben ein Menü haben und unten die Kontaktdaten.", "no"),
 ]
-ABOUT_HIM = re.compile(r"(?:(?:und|also|aber|ja|nein|weil|dass|ob) )*(?:er|der jarvis|jarvis|die ki|der) (?:soll|hat|ist|kann|macht|redet|war|hört|versteht|antwortet|checkt|spinnt|nervt)\b", re.I)
+ABOUT_HIM = re.compile(r"(?:(?:und|also|aber|ja|nein|weil|dass|ob) )*(?:er|der jarvis|jarvis|die ki) (?:soll|hat|ist|kann|macht|redet|war|hört|versteht|antwortet|checkt|spinnt|nervt)\b", re.I)
 PEOPLE = r"(?:mama|mami|mutti|papa|papi|vati|oma|opa|schatz|digger|digga|bruder|bro|alter|leute|jungs|mädels|alexa|siri|hey google|claude)"
 TO_OTHERS = re.compile(rf"(?:(?:ja|nein|hey|ey|okay|du|warte)[ ,]+)*{PEOPLE}\s*[,!?.]|.*,\s*{PEOPLE}\s*[!?.]*$", re.I)
 CHOICE = re.compile(r"(?:(?:ja|nein|nee|nö|jo|okay|ok|gerne|genau|klar|bitte|doch|lieber|das|die|der|den|dem|erste[nrs]?|zweite[nrs]?|dritte[nrs]?|letzte[nrs]?|beide[ns]?|andere[nrs]?|an|um|morgen|heute|keine?[nrs]?)\b[ ,.!]*)+"
@@ -40,9 +43,26 @@ def plain(text: str, last: str) -> bool | None:
 
 def question(text: str, last: str) -> list[dict]:
     def one(before: str, heard: str) -> str:
-        return f"Jarvis sagte: {before}\nMikrofon: {heard}"
+        return f'Jarvis said: "{before}"\nThe microphone heard: "{heard}"\nWas that for Jarvis?'
 
     talk = [{"role": "system", "content": MODEL_RULES}]
     for before, heard, verdict in EXAMPLES:
         talk += [{"role": "user", "content": one(before, heard)}, {"role": "assistant", "content": verdict}]
-    return [*talk, {"role": "user", "content": one(" ".join(last.split())[-300:] or "(nichts)", " ".join(text.split())[:600])}]
+    return [*talk, {"role": "user", "content": one(" ".join(last.split())[-300:] or "(nothing)", " ".join(text.split())[:600])}]
+
+
+def is_yes(answer: dict) -> bool:
+    """The verdict in an answer of Ollama's /api/chat, asked with top_logprobs. An old Ollama gives none: then the word counts."""
+    odds = {"yes": 1e-6, "no": 1e-6}
+    if not (first := answer.get("logprobs")):
+        return answer["message"]["content"].strip().lower().startswith("yes")
+    for one in first[0]["top_logprobs"]:
+        if (word := one["token"].strip().lower()) in odds:
+            odds[word] += math.exp(one["logprob"])
+    return math.log(odds["yes"] / odds["no"]) > SURE
+
+
+def request(model: str, context: int, text: str, last: str) -> dict:
+    # The same context as for his talk, or the model would be loaded again.
+    return {"model": model, "messages": question(text, last), "stream": False, "think": False, "keep_alive": -1, "logprobs": True, "top_logprobs": 12,
+            "options": {"num_ctx": context, "temperature": 0, "num_predict": 1}}

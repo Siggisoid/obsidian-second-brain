@@ -42,6 +42,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 import honest
+import meant
 import minds
 import pc_hand
 import pc_windows
@@ -482,13 +483,29 @@ def with_windows(text: str) -> str:
     """What is open right now, so that "das andere" and "mach das zu" have a meaning."""
     if os.name != "nt":
         return text
-    return text + "\n\n[Open windows, front first, only for your information: " + ("; ".join(w["title"][:70] for w in pc_windows.windows()[:12]) or "none") + "]"
+    return text + "\n\n[Open windows, front first, only for your information, do not talk about them unasked: " + ("; ".join(w["title"][:70] for w in pc_windows.windows()[:12]) or "none") + "]"
 
 
 def with_work(text: str) -> str:
     """How far the long job is, so that nobody calls it finished too early."""
     now = bench.status()
     return f"{text}\n\n[You are still working in the background on: {now['title']}. {now['step']}. It is not finished.]" if now else text
+
+
+GREETING = re.compile(r"(?:(?:hallo|hallöchen|hi|hey|ciao|servus|moin|grüß dich|guten (?:morgen|tag|abend)|na|jarvis|du|alles klar)\b[ ,.!?]*)+", re.I)
+
+
+def is_meant(text: str, last: str) -> bool:
+    """Whether a sentence without his name was for Jarvis. When in doubt it was, as nobody could tell."""
+    if (sure := meant.plain(text, last)) is not None:
+        return sure
+    try:
+        if minds.active(accounts.load()) not in {minds.OWN, minds.CLAUDE}:  # the own model is not loaded then
+            answer = ask_mind({"model": minds.MODEL, "messages": meant.question(text, last)})
+            return (answer["choices"][0]["message"]["content"] or "yes").strip().lower().startswith("yes")
+        return meant.is_yes(ollama("chat", meant.request(local_api("info")["model"], int(CONTEXT), text, last)))
+    except (OSError, KeyError, IndexError, TypeError, ValueError):
+        return True
 
 
 def think(complete, body: bytes, hint: str = "") -> bytes:
@@ -499,7 +516,8 @@ def think(complete, body: bytes, hint: str = "") -> bytes:
         order = last["content"]
         request["messages"] = [m for said in before for m in (said, *(deeds.get(said["content"], []) if said["role"] == "user" else []))]
         data = accounts.load()
-        given = with_windows(with_work(with_facts(with_notes(order), order, before)))
+        given = with_windows(with_work(with_facts(with_notes(order), order, before))) if not GREETING.fullmatch(order.strip()) else \
+            f"{order}\n\n[Only a greeting: greet back in at most six words and say nothing else.]"
         given += hint
         if name := data.get("looks", {}).get(minds.active(data), {}).get("name"):
             given += f"\n\n[Your name is {name} now. The rest of you stays as it is.]"
@@ -801,7 +819,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
         # Browsers always name the sending site here. pc_server.py is no browser
         # and sends none; a decision must come from our own window.
         origin = self.headers.get("Origin")
-        from_window = self.path in {"/decide", "/command", "/say", "/who"} or self.path in CHAT_PATHS
+        from_window = self.path in {"/decide", "/command", "/say", "/who", "/meant"} or self.path in CHAT_PATHS
         if self.path in {"/hand", "/connect"}:
             allowed = LOCAL_ORIGINS  # not from the phone: nobody there sees the screen, and no keys from there
         else:
@@ -856,6 +874,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if self.path == "/command":  # the user's own words, so hardly anything here asks again
                 return self.send_json({"answer": obey(str(data["text"]))})
+            if self.path == "/meant":
+                return self.send_json({"meant": is_meant(str(data["text"]), str(data["last"]))})
             if self.path == "/make":
                 task, words = str(data["task"]), spoken["words"]  # the model tells it in its own way, now and then a wrong one
                 bench.order(f"{task}\nThe user's own words, they count: {words}" if words and words not in task else task, improve=data.get("improve") is True and is_recent(words))

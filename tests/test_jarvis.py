@@ -22,6 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "jarvis"))
 
 import honest  # noqa: E402
+import meant  # noqa: E402
 import minds  # noqa: E402
 import pc_actions  # noqa: E402
 import pc_hand  # noqa: E402
@@ -304,6 +305,10 @@ def test_wake_word_goodbye_and_spoken_approval():
     for (const other of ["Der Service ist gut.", "Java ist toll.", "Gewiss.", "Ich habe Jarvis installiert.", "Ein scharfes Messer."]) same(calledFor(other), null);
     same(isGoodbye("Vielen Dank."), true); same(isGoodbye("Danke, Jarvis."), true);
     same(isGoodbye("Danke, und jetzt Musik"), false);
+    for (const enough of ["Ja, sehr Dankesch\u00f6n, Jarvis.", "Alles gut, alles gut", "Ist egal.", "H\u00f6r auf zu reden!", "Sei mal leise."]) same(isGoodbye(enough), true);
+    for (const more of ["Mach die Musik leise.", "Das ist gut, und jetzt?", "Ja."]) same(isGoodbye(more), false);
+    for (const about of ["Ich rede gerade mit Jarvis.", "Jarvis soll nicht so viel reden.", "Das ist mein Jarvis."]) same(calledFor(about), null);
+    same(calledFor("Jarvis, ist das Licht an?"), "ist das Licht an?"); same(calledFor("Jarvis h\u00f6rt er mich?"), "h\u00f6rt er mich?");
     same(verdict("Ja."), true); same(verdict("Ja, bitte erlauben!"), true);
     same(verdict("Nein, danke"), false); same(verdict("Ja, und wie wird das Wetter"), null);
     const own = "Das Wetter in Berlin wird heute sonnig, Sir.";
@@ -321,13 +326,13 @@ def test_wake_word_goodbye_and_spoken_approval():
 def test_a_sentence_is_heard_during_the_pause_and_ends_when_it_is_complete():
     module = (Path(start.__file__).parent / "ui" / "ear.js").as_uri()
     script = f"import {{ createCutter }} from {json.dumps(module)};" + """
-    const loud = new Float32Array(800).fill(0.2), still = new Float32Array(800);
+    const loud = new Float32Array(800).fill(0.2), still = new Float32Array(800), soft = new Float32Array(800).fill(0.02);
     function run(blocks, wait) {
       const log = []; let at = 0, paused;
       const push = createCutter({ onLevel() {}, onStart() {}, onVoice() {},
         onPause(sound, set) { log.push(["pause", at]); paused = sound; if (wait) set(wait); },
         onUtterance(sound) { log.push(["end", at, sound === paused, Boolean(sound)]); } });
-      for (const b of blocks) { at++; push(b ? loud : still); }
+      for (const b of blocks) { at++; push(b === 1 ? loud : b ? soft : still); }
       return JSON.stringify(log);
     }
     const said = (n) => Array(n).fill(1), hush = (n) => Array(n).fill(0);
@@ -337,6 +342,14 @@ def test_a_sentence_is_heard_during_the_pause_and_ends_when_it_is_complete():
     same(run([...said(10), ...hush(30)]), [["pause", 14], ["end", 26, true, true]]);
     same(run([...said(10), ...hush(5), ...said(9), ...hush(30)], 7), [["pause", 14], ["pause", 28], ["end", 31, true, true]]);
     same(run([...said(2), ...hush(30)], 7), [["end", 18, false, false]]);
+    // Somebody talks softly behind the user: the sentence ends all the same, and one that has begun goes on.
+    const others = (n) => Array(n).fill(0.1);
+    same(run([...said(10), ...others(30)], 7), [["pause", 14], ["end", 17, true, true]]);
+    same(run([...said(10), ...others(12), ...said(9), ...others(30)], 20), [["pause", 14], ["pause", 35], ["end", 51, true, true]]);
+    let length = 0, starts = 0; // the user begins while others talk: their words are cut off
+    const push = createCutter({ onLevel() {}, onStart() { starts++; }, onVoice() {}, onPause(sound, set) { set(7); }, onUtterance(sound) { if (sound) length = Math.round((sound.size - 44) / 1600); } });
+    for (const b of [...hush(20), ...others(60), ...said(10), ...hush(7)]) push(b === 1 ? loud : b ? soft : still);
+    same(JSON.stringify([length, starts]), [21, 2]);
     """
     done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
@@ -1390,3 +1403,23 @@ def test_the_phone_keeps_the_names_of_pjsua():
     source = Path(start.__file__).with_name("phone.py").read_text(encoding="utf-8")
     ours = {line.split("(")[0][8:] for line in source.split("class Call(pj.Call)")[1].split("\nclass ")[0].splitlines() if line.startswith("    def ")}
     assert not ours & {"answer", "hangup", "makeCall", "getInfo", "getAudioMedia", "dialDtmf", "reinvite", "transfer"}
+
+
+def test_he_knows_when_he_is_not_meant(face, monkeypatch):
+    for text, last, sure in [("Er soll nicht die ganze Zeit reden.", "Gut.", False), ("Mama, wann gibt es Essen?", "Gut.", False), ("Komm mal her, Papa!", "Gut.", False), ("Ruf Mama an.", "Gut.", None),
+                             ("Das zweite.", "Welches meinen Sie?", True), ("Nee, lass mal.", "Noch einen Witz?", True), ("Nein, ich meinte Spotify.", "Discord ist offen.", True),
+                             ("Das zweite.", "Discord ist offen.", None), ("Wie warm ist es?", "Gut.", None), ("Kann er das auch wieder schließen?", "Gut.", None)]:
+        assert meant.plain(text, last) is sure, text
+    monkeypatch.setattr(start, "local_api", lambda path: {"model": "own"})
+    odds = lambda yes, no: {"message": {"content": "x"}, "logprobs": [{"top_logprobs": [{"token": "yes", "logprob": yes}, {"token": " No", "logprob": no}]}]}  # noqa: E731
+    given = {}
+    monkeypatch.setattr(start, "ollama", lambda path, data: given.update(data) or odds(*given.get("odds", (-3, -0.1))))
+    said = {"text": "Take Wurz", "last": "Gut."}
+    assert face("/meant", said)[0] == 403  # only his own window
+    assert face("/meant", said, Origin=OWN)[1] == {"meant": False}
+    assert given["options"]["num_ctx"] == int(start.CONTEXT) and given["options"]["num_predict"] == 1
+    given["odds"] = (-0.1, -3)
+    assert face("/meant", said, Origin=OWN)[1] == {"meant": True}
+    monkeypatch.setattr(start, "ollama", lambda path, data: (_ for _ in ()).throw(OSError()))
+    assert face("/meant", said, Origin=OWN)[1] == {"meant": True}
+    assert start.GREETING.fullmatch("Hallo, Jarvis!") and not start.GREETING.fullmatch("Hallo, öffne Spotify")
