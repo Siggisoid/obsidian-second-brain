@@ -102,6 +102,7 @@ def pc_keys(keys: str, times: int = 1) -> str:
     f"Run one shell command on the user's {SYSTEM} computer, for what no other tool here can do. To start an app use pc_open, "
     "for facts about the computer pc_info, for files the pc_..._file tools."
     + (" Shut down in one hour: shutdown /s /t 3600, not after all: shutdown /a, restart: shutdown /r /t 60. "
+       "Print a file: powershell Start-Process 'full path' -Verb Print. "
        "Energy saving: rundll32.exe powrprof.dll,SetSuspendState 0,1,0. End a program that hangs: "
        "taskkill /f /im name.exe. Install a program: winget install --accept-source-agreements --accept-package-agreements NAME. "
        "This is Windows: no ls, grep, ps or wmic." if os.name == "nt" else "")

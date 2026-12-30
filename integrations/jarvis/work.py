@@ -17,7 +17,7 @@ from pathlib import Path
 
 from pc_actions import stop_tree
 
-PACKAGES = ["mcp<2", "requests", "python-dotenv", "pillow", "numpy", "openpyxl", "python-docx"]
+PACKAGES = ["mcp<2", "requests", "python-dotenv", "pillow", "numpy", "openpyxl", "python-docx", "python-pptx", "fpdf2"]
 SHOWN = {".blend", ".html", ".pdf", ".png", ".jpg", ".docx", ".xlsx", ".pptx", ".txt", ".md", ".csv"}  # opening these runs nothing
 FILLER = re.compile(r"^(?:bitte|mir|mal|uns|jarvis|kannst|könntest|du|ein|eine|einen|einem|das|die|den|der|baue?|erstelle?|mache?|"
                     r"modelliere?|konstruiere?|programmiere?|schreibe?|entwirf|designe?|generiere?)\b[\s,]*", re.I)

@@ -730,3 +730,9 @@ def test_he_calculates_himself():
     for text, answer in [("Was ist sieben mal acht?", "56, Sir."), ("Wie viel ist 17,5 + 4", "21,5, Sir."), ("10 geteilt durch 4", "2,5, Sir."), ("Was ist 3 minus 5", "minus 2, Sir.")]:
         assert understand(text)[2] == answer
     assert understand("Was ist 5 durch 0")[0] == "say" and understand("Mach mal acht Fenster auf") is None
+
+
+def test_a_word_file_is_not_written_as_text():
+    with pytest.raises(FileNotFoundError, match="jarvis_make"):
+        pc_actions.prepare("pc_write_file", {"path": "~/Desktop/x.docx", "content": "# x"})
+    assert pc_actions.prepare("pc_write_file", {"path": "~/Desktop/x.txt", "content": "x"})

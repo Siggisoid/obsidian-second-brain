@@ -15,6 +15,7 @@ import shutil
 import signal
 import subprocess
 import time
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 
@@ -209,18 +210,29 @@ def is_own(path: str) -> bool:
     return not any(part.startswith(".") or part.casefold() == "appdata" for part in parts) and not SECRET.search("/".join(parts))
 
 
+TOOL_FOLDERS = {"node_modules", "appdata", "__pycache__", "site-packages", "venv", "deriveddatacache", "intermediate"}
+
+
 def pc_find_files(words: str) -> str:
-    wanted, found = norm(words).split(), []
-    for place in PLACES:
-        for folder, folders, files in os.walk(Path.home() / place):
-            folders[:] = [f for f in folders if not f.startswith(".") and f not in {"node_modules", "AppData"}]
-            found += [(sum(w in norm(name) for w in wanted), Path(folder) / name) for name in (*files, *folders)]
-            if len(found) > 200_000:
-                break
-    most = max((hits for hits, _ in found), default=0)
-    best = [path for hits, path in found if hits == most] if most or not wanted else []
-    dated = sorted(((path.stat().st_mtime, path) for path in best if path.exists()), reverse=True)[:25]
-    return "\n".join(f"{datetime.fromtimestamp(when):%Y-%m-%d %H:%M} {path}" for when, path in dated) or f"No file or folder here has {words} in its name."
+    """The nearest folders first, so what the user put somewhere himself is found before the time is up."""
+    wanted, found, until = norm(words).split(), [], time.monotonic() + 4
+    folders = deque(Path.home() / place for place in PLACES)
+    while folders and time.monotonic() < until:
+        try:
+            with os.scandir(folders.popleft()) as entries:
+                for entry in entries:
+                    name = entry.name.casefold()
+                    if entry.is_dir(follow_symlinks=False):
+                        if name.startswith(".") or name in TOOL_FOLDERS:
+                            continue
+                        folders.append(entry.path)
+                    if hits := sum(w in name for w in wanted) or not wanted:
+                        found.append((hits, entry.stat().st_mtime, entry.path))
+        except OSError:  # gone, or not ours
+            continue
+    best = sorted(found, reverse=True)[:25]
+    return "\n".join(f"{datetime.fromtimestamp(when):%Y-%m-%d %H:%M} {path}" for hits, when, path in best if hits == best[0][0]) or (
+        f"No file or folder here has {words} in its name.")
 
 
 def pc_list_files(folder: str) -> str:
@@ -455,7 +467,7 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
 BETTER_TOOL = [(re.compile(rf"^\s*(?:cd [^&]+&&? *)?(?:powershell(?:\.exe)?(?: -\w+)* [\"']?)?(?:{commands})", re.I | re.S), tool) for commands, tool in [
     (r"(?:mkdir|md)\b|New-Item\b.*Directory", "pc_new_folder"), (r"echo\b.*>|(?:Set|Add)-Content\b|Out-File\b|New-Item\b", "pc_write_file with the whole text"),
     (r"(?:move|ren|rename|mv|Move-Item|Rename-Item)\b", "pc_move_file"), (r"(?:del|rm|rmdir|rd|erase|Remove-Item)\b", "pc_delete_file"),
-    (r"(?:explorer(?:\.exe)?|start|Start-Process|xdg-open)\b", "pc_open"), (r"(?:type|cat|Get-Content)\b", "pc_read_file"),
+    (r"(?:explorer(?:\.exe)?|start|Start-Process|xdg-open)\b(?!.*-Verb Print)", "pc_open"), (r"echo\b", "words, not a command: say it"), (r"(?:type|cat|Get-Content)\b", "pc_read_file"),
     (r"(?:dir|ls|tree|find|where)\b", "pc_list_files or pc_find_files"),
     (r"(?:wmic|systeminfo|hostname|uptime|ifconfig|ip)\b|ipconfig(?! */(?:rel|ren|flush))", "pc_info")]]
 
@@ -471,6 +483,8 @@ def prepare(tool: str, args: dict) -> dict:
     describe(tool, args)  # refuse what the window could not show
     if tool == "pc_run" and (better := next((name for command, name in BETTER_TOOL if command.match(args["command"])), None)):
         raise FileNotFoundError(f"Not run. Use {better} for this, now.")
+    if tool == "pc_write_file" and own_path(args["path"]).suffix.lower() in SHOWN - TEXTS:  # text with a wrong name opens nowhere
+        raise FileNotFoundError("Not written. This tool writes plain text only. Use jarvis_make for a real Word, PDF, Excel or picture file, and say where it goes.")
     if tool == "pc_open" and os.name == "nt" and is_unknown(args["target"]):  # no question to the user that ends in nothing
         raise FileNotFoundError(NO_SUCH_APP.format(args["target"]))
     if tool not in IN_WINDOW:
