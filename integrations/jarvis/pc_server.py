@@ -128,8 +128,8 @@ def pc_open(target: str, browser: str = "") -> str:
     one. A file or folder: its path. A page of the Windows
     settings: "ms-settings:bluetooth", "ms-settings:display", "ms-settings:nightlight", ":colors" (dark mode),
     ":personalization-background", ":easeofaccess-mousepointer", ":easeofaccess-display" (size of everything), ":sound", ":privacy-microphone",
-    ":network-status", ":printers", ":windowsupdate", ":powersleep". Music: "spotify:search:Bohemian Rhapsody", then
-    pc_click on the song. A mail to write: "mailto:?subject=...&body=...", the user sends it. No such app: open its website instead."""
+    ":network-status", ":printers", ":windowsupdate", ":powersleep". Music and videos: pc_play.
+    A mail to write: "mailto:?subject=...&body=...", the user sends it. No such app: open its website instead."""
     return propose("pc_open", target=target, **({"browser": browser} if browser else {}))
 
 
@@ -203,6 +203,8 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
     call=true also rings the user's phone ("ruf mich in 10 Minuten an").
     To shut the computer down later use pc_run. Give either in_minutes,
     or `at` as local time like 2026-01-31T14:30."""
+    if re.search(r"(?i)herunterfahr|runterfahr|ausschalt|shut ?down|neu ?start", text):
+        return "Not saved: a reminder only speaks, it switches nothing off. Use pc_run with shutdown /s /t SECONDS, or shutdown /r /t SECONDS to restart, now."
     if not at and in_minutes <= 0:
         return "Not saved: when? Give at or in_minutes. To remember a fact, write it into the notes: obsidian_search, then obsidian_update_note."
     try:

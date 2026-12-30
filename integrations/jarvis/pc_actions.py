@@ -500,7 +500,7 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
     if tool == "pc_run":
         if args["command"].strip().lower() in {"shutdown /a", "rundll32.exe user32.dll,lockworkstation"}:
             return True
-        if re.fullmatch(r"(?i)\s*(?:tasklist(?: \| findstr (?:/i )?\"?[\w.]+\"?)?|ping (?:-n \d )?(?:google\.(?:com|de)|8\.8\.8\.8|1\.1\.1\.1|192\.168\.\d+\.\d+))\s*", args["command"]):
+        if re.fullmatch(r"(?i)\s*(?:tasklist(?: \| findstr (?:/i )?\"?[\w.]+\"?)?|nvidia-smi|ping (?:-n \d )?(?:google\.(?:com|de)|8\.8\.8\.8|1\.1\.1\.1|192\.168\.\d+\.\d+))\s*", args["command"]):
             return True
         looks = ONLY_LOOKS.fullmatch(args["command"].strip())
         return bool(looks) and not re.search(r"\s-c(?!lass)", looks[1], re.I)  # -ComputerName, -CimSession: only this computer

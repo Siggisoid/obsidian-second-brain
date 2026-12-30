@@ -16,12 +16,12 @@ from contextlib import closing
 from pathlib import Path
 
 DONE = (r"(?:geöffnet|gestartet|geschlossen|gestellt|gesetzt|gemacht|erstellt|gebaut|gemalt|gezeichnet|gespeichert|"
-        r"notiert|geschoben|gelegt|gebracht|geholt|erinnert|geworfen|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|kopiert|gedrückt|geklickt|"
+        r"notiert|abgebrochen|gestoppt|wiederhergestellt|geschoben|gelegt|gebracht|geholt|erinnert|geworfen|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|kopiert|gedrückt|geklickt|"
         r"eingegeben|abgespielt|eingeschaltet|ausgeschaltet|ausgeführt|heruntergefahren|fertiggestellt|erledigt|"
         r"aufgerufen|gedimmt|gesenkt|erhöht|gestrichen|ergänzt|minimiert|maximiert|hinzugefügt|eingetragen|entfernt|aktualisiert|umbenannt|stummgeschaltet|heruntergeregelt)")
 MY_CLAIM = re.compile(rf"\bich habe\b(?!.{{0,80}}\bnicht\b)[^.!?]{{0,120}}\b{DONE}\b", re.I)
 CLAIM = re.compile(
-    rf"{MY_CLAIM.pattern}|\b(?:wurde|wurden|ist|sind|wird)(?: [\w-]+){{0,4}} {DONE}\b"
+    rf"{MY_CLAIM.pattern}|\b(?:wurde|wurden|ist|sind|wird)(?!.{{0,80}}\b(?:nicht|kein\w*)\b)(?: [^\s.!?]+){{0,12}} {DONE}\b"
     r"|^(?:erledigt|fertig|notiert|gespeichert)\b|\b(?:läuft|laufen|steht) (?:jetzt|nun|wieder)\b|\bich habe die situation\b|\bbereit(?: für|,) ihre\b|\bwarte auf ihre\b", re.I)
 # "Ich bringe Discord nach vorn", "Dann schaue ich nach": a step that is still to come.
 STATES = (r"(?:habe|hatte|hätte|würde|könnte|konnte|möchte|wäre|dürfte|sollte|wollte|müsste|brauche|bräuchte|verstehe|sehe|denke|glaube|finde|"
@@ -42,6 +42,7 @@ TO_DO = re.compile(r"\b(?:mach|öffne|start|stell|schreib|such|zeig|spiel|lösch
 ONLY_LOOKED = {"obsidian_search", "obsidian_read_note", "pc_find_files", "pc_list_files", "pc_read_file", "pc_look", "pc_info", "web_search", "jarvis_date", "think"}
 CHANGED = re.compile(r"\b(?:gespeichert|notiert|gelöscht|geändert|gestrichen|ergänzt|hinzugefügt|eingetragen|entfernt|aktualisiert|geworfen|aufgeräumt|sortiert|verschoben|umbenannt|ausgeführt|steh(?:t|en) (?:jetzt|nun))\b", re.I)
 OPENS = {"pc_open", "pc_window", "pc_play", "pc_run", "pc_click", "pc_keys", "jarvis_make"}
+ENGLISH = re.compile(r"\b(?:the|your|you|have|that|will|this|from|with|is|and)\b", re.I)
 BUY = re.compile(r"\b(?:buche?|bestelle?|kaufe?|reserviere|bezahle?)n?\b", re.I)
 BOUGHT = re.compile(r"\b(?:gebucht|bestellt|gekauft|reserviert|bezahlt|bestätigt)\b", re.I)
 NOT_BOUGHT = ("You did not order, book or pay anything, and you never do: the user presses that last button. Open the right page with pc_open and say "
@@ -96,6 +97,8 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
     invented = used is not None and not before + used and "hast du" not in order.casefold() and not order.startswith("[Result of") and MY_CLAIM.search(said)
     if invented and not is_order:
         return AGAIN
+    if len(ENGLISH.findall(said)) > 3 and not ENGLISH.search(order):
+        return "Say that again in the language of my order, without any English."
     if BUY.search(order) and BOUGHT.search(said) and not re.search(r"\b(?:nicht|nichts|kein\w*|selbst)\b", said, re.I):
         return NOT_BOUGHT
     if used is not None:

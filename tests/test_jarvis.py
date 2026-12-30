@@ -839,3 +839,19 @@ def test_nothing_is_bought_in_words(mind):
 
 def test_nothing_is_started_by_a_reminder(mind):
     assert mind("Merk dir das und mach Fortnite an", ("Fortnite ist gestartet.", "obsidian_update_note"), ("Fortnite ist gestartet.", "pc_open")) == ("Fortnite ist gestartet.", 2)
+
+
+def test_only_what_was_asked_for_disappears():
+    close, delete = ("pc_window", {"action": "close", "name": "Chrome"}), ("pc_delete_file", {"path": "x"})
+    for words in ("Mach das Ding mal zu.", "Schließ Discord", "Ja, mach."):
+        assert start.is_wanted(*close, words), words
+    assert not start.is_wanted(*close, "Der Editor hängt komplett, ich kann nix mehr anklicken")
+    assert start.is_wanted("pc_window", {"action": "minimize", "name": "all"}, "Der Editor hängt")
+    assert start.is_wanted(*delete, "lösch die Einkaufsliste") and start.is_wanted(*delete, "räum den Ordner leer")
+    assert not start.is_wanted(*delete, "halt, die einkaufsliste nicht!") and not start.is_wanted(*delete, "schreib lieber Butter mit drauf")
+
+
+def test_he_stays_in_the_language_of_the_order(mind):
+    english = "I have found that your sister Mia's birthday is on February 14th. That will be a Sunday."
+    assert mind("Wann hat meine Schwester Geburtstag?", (english, ""), ("Am 14. Februar, Sir.", "")) == ("Am 14. Februar, Sir.", 2)
+    assert mind("When is the birthday of my sister?", (english, ""))[1] == 1

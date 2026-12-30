@@ -62,7 +62,7 @@ PROGRESS = re.compile(r"(?:wie weit bist du|bist du (?:schon |bald )?fertig|was 
                       r"(?: noch| damit| schon| gerade)*")
 HALT = re.compile(r"(?:brich|breche) (?:die arbeit|den auftrag|das|alles) ab|(?:stoppe?|beende) (?:die arbeit|den auftrag)|hör auf (?:zu arbeiten|damit)")
 PC, DOWN = r"(?:(?:den |meinen )?(?:pc|rechner|computer))", r"(?:herunter|runter)fahren"
-NUMBERS = {"einer": 1, "zwei": 2, "drei": 3, "fünf": 5, "zehn": 10, "fünfzehn": 15, "zwanzig": 20, "dreissig": 30}
+NUMBERS = {"einer": 1, "ner": 1, "ne": 1, "zwei": 2, "drei": 3, "fünf": 5, "zehn": 10, "fünfzehn": 15, "zwanzig": 20, "dreissig": 30}
 CLOSE = [rf"(?:schließ|schließe|schliess|schliesse|beende) {THING}", rf"(?:mach|mache) {THING} zu",
          rf"{THING} (?:schließen|beenden|zumachen)"]
 # What only the language model can sort out.
@@ -171,7 +171,7 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         before, said = said, POLITE.sub("", said).strip()
 
     now = datetime.now()
-    if re.fullmatch(r"(?:wie spät (?:ist es|ist das|haben wir)|wie viel uhr (?:ist es|haben wir)|wieviel uhr ist es|uhrzeit)(?: gerade)?", said):
+    if re.fullmatch(r"(?:wie spät (?:ist es|ist das|haben wir)|wie viel uhr (?:ist es|haben wir)|wieviel uhr ist es|uhrzeit)(?: gerade| eigentlich| jetzt| denn)*", said):
         return "say", {}, f"Es ist {now.hour} Uhr {now.minute or ''}".strip() + "."
     if re.fullmatch(r"(?:welche[rsn]? (?:tag|datum) (?:ist|haben wir)|der wievielte ist)(?: heute| es)*", said):
         return "say", {}, f"Heute ist {DAYS[now.weekday()]}, der {now.day}. {MONTHS[now.month - 1]}."

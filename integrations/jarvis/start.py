@@ -455,6 +455,17 @@ def about_work(kind: str, task: str = "") -> str | None:
                           "Ich ziehe mich in die Werkstatt zurück, Sir. Sie hören von mir."])
 
 
+AWAY = re.compile(r"\b(?:zu|zumachen|schließ\w*|schliess\w*|weg\w*|raus\w*|beend\w*|kill\w*|aus\w*|schmei\w*|wirf|hau|stopp?\w*|lösch\w*|entfern\w*|papierkorb|leer\w*|"
+                  r"räum\w*|aufräum\w*|feierabend|nur|runter|close|delete|ja|jo|ok|okay|genau|mach das|mach es|bitte)\b", re.I)
+
+
+def is_wanted(tool: str, args: dict, words: str) -> bool:
+    """Closing and deleting only when the newest words ask for it: small models go on with what was asked before."""
+    if tool == "pc_delete_file":
+        return bool(AWAY.search(words)) and not re.search(r"\bnicht\b", words, re.I)
+    return tool != "pc_window" or args.get("action") != "close" or bool(AWAY.search(words))
+
+
 class Face(http.server.SimpleHTTPRequestHandler):
     # The Windows registry can map .js to text/plain, which blocks modules.
     extensions_map = {
@@ -552,6 +563,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 try:
                     if data["tool"] == "pc_message" and re.search(r"\b(?:e-?)?mails?\b", spoken["words"], re.I):
                         raise FileNotFoundError("The user wants a mail. Use pc_open with mailto:?subject=...&body=..., now.")
+                    if not is_wanted(data["tool"], data["args"], spoken["words"]):
+                        raise FileNotFoundError("Not done: the user did not ask for that. Read the order again and do only what it says.")
                     action = prepare(data["tool"], data["args"])
                 except FileNotFoundError as exc:
                     return self.send_json({"result": f"Failed: {exc}"})
