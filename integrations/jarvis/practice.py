@@ -170,7 +170,7 @@ def pretend() -> None:
     pc_windows.place = lambda chosen, where: note(placed=[w["title"] for w in chosen], where=where)
     pc_windows.to_recycle_bin = lambda path: note(deleted=str(path)) or (shutil.rmtree(path) if path.is_dir() else path.unlink())
     pc_actions.ACTIONS["pc_message"] = (lambda **message: note(sent=message) or "Sent.", *pc_actions.ACTIONS["pc_message"][1:])
-    pc_actions.ACTIONS["pc_play"] = (lambda what, app="": note(playing=what, app=app) or f"Playing on {app or 'Spotify'}: {what}", *pc_actions.ACTIONS["pc_play"][1:])
+    pc_actions.ACTIONS["pc_play"] = (lambda what, app="", which="1": note(playing=what, app=app) or f"Playing on {app or 'Spotify'}: {what}", *pc_actions.ACTIONS["pc_play"][1:])
     pc_actions.ACTIONS["pc_run"] = (shell, *pc_actions.ACTIONS["pc_run"][1:])
     os.environ["USERPROFILE"] = os.environ["HOME"] = str(USER)  # from here on this is the home folder
     own_path, real, prepare = pc_actions.own_path, pc_actions.run_action, pc_actions.prepare
@@ -210,6 +210,7 @@ def prepare_folder() -> None:
             (VAULT / name).write_text(f"---\ntype: {kind}\ndate: 2026-12-01\ntags: [{kind}]\nai-first: true\n---\n"
                                       f"## For future agent\n{text}\n", encoding="utf-8")
         shutil.copytree(VAULT, FRESH / "vault")
+    (FRESH / "user" / "2026-12-29 3D-Hand").mkdir(parents=True, exist_ok=True)
     for name, text in {"Desktop/einkaufsliste.txt": "Milch\nEier\n", "Documents/hausaufgaben.txt": "Mathe: Seite 42, Aufgabe 3 bis 5, bis Freitag.\n",
                        "Pictures/urlaub1.jpg": "", "Downloads/rechnung.pdf": "", "Downloads/katze.jpg": "",
                        "Documents/Schule/referat vulkane.docx": ""}.items():

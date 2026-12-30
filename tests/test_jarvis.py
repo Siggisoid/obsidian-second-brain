@@ -9,6 +9,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -855,3 +856,43 @@ def test_he_stays_in_the_language_of_the_order(mind):
     english = "I have found that your sister Mia's birthday is on February 14th. That will be a Sunday."
     assert mind("Wann hat meine Schwester Geburtstag?", (english, ""), ("Am 14. Februar, Sir.", "")) == ("Am 14. Februar, Sir.", 2)
     assert mind("When is the birthday of my sister?", (english, ""))[1] == 1
+
+
+def test_the_right_page_of_the_settings():
+    for asked, page in [("Ich hätte gern alles in Schwarz", "colors"), ("Mach meinen Mauszeiger riesig", "easeofaccess-mousepointer"), ("Internet ist weg, glaub ich", "network-status"),
+                        ("Alles ist auf einmal riesig und verschwommen", "display"), ("die anderen hören mich nicht", "privacy-microphone")]:
+        assert f"ms-settings:{page}]" in start.with_facts(asked, asked, []), asked
+    assert "ms-settings" not in start.with_facts("Such im Internet nach Katzen", "Such im Internet nach Katzen", [])
+
+
+def test_a_forgotten_call_gets_the_one_fitting_tool(mind):
+    said = "Ich sende die Nachricht an Lukas auf WhatsApp."
+    assert mind("Dann schick's nur an Lukas.", (said, ""), ("Ist raus, Sir.", "pc_message")) == ("Ist raus, Sir.", 2)
+    asked = mind.requests[1]["messages"][-1]["content"]
+    assert "pc_message(app, to, text)" in asked and "web_search" not in asked
+    assert mind("Sag mir morgen Abend Bescheid", ("", ""), ("Notiert, Sir.", "jarvis_remind"))[1] == 2
+    assert "jarvis_remind" in mind.requests[1]["messages"][-1]["content"]
+    assert honest.problem("Notiert, Sir.", "Erinner mich", honest.tool_messages("jarvis_remind", {}, "Not saved: when?"), []) == honest.OTHER_WAY
+
+
+def test_an_open_chat_is_named_before_sending():
+    assert "gerade offen" in pc_actions.describe("pc_message", {"app": "Discord", "to": "open", "text": "Hi"})["detail"]
+
+
+def test_a_reminder_with_another_date_in_its_text_is_refused(monkeypatch):
+    server = pytest.importorskip("pc_server")
+    monkeypatch.setattr(server, "call_face", lambda path, data, **k: data)
+    assert "at=" in server.jarvis_remind("Bayern spielt übermorgen am 15. Mai", in_minutes=60)
+    assert server.jarvis_remind("Nudeln", in_minutes=10).startswith("Reminder saved")
+
+
+def test_a_reminder_for_a_day_does_not_ring_at_midnight(face, monkeypatch):
+    midnight = datetime.combine(date.today() + timedelta(days=1), datetime.min.time())
+    for words, hour in [("Erinner mich morgen an Lukas", 9), ("Weck mich um Mitternacht", 0), ("Erinner mich in zwei Stunden", 0)]:
+        monkeypatch.setitem(start.spoken, "words", words)
+        answer = face("/remind", {"text": "Lukas", "due": midnight.timestamp()})[1]
+        assert datetime.fromtimestamp(answer["due"]) == midnight + timedelta(hours=hour), words
+
+
+def test_the_next_march_is_meant():
+    assert any("März 20" in found for found in start.dates_in("Ein Hotel in Prag für zwei Nächte im März"))

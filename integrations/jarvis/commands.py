@@ -106,6 +106,9 @@ def dates_in(text: str) -> list[str]:
         found[f"{when.day}. {MONTHS[when.month - 1]}"] = f"{told(when)}, that is {days // 7} weeks and {days % 7} days, {weekends} weekends; one week before is {told(when - timedelta(days=7))}"
     if not found and (hit := re.search(rf"\b({'|'.join(MONTHS)}) (20\d\d)", text, re.I)):
         found[f"beginning of {hit[0]}"] = told(datetime(int(hit[2]), [m.casefold() for m in MONTHS].index(hit[1].casefold()) + 1, 1))
+    if not found and (hit := re.search(rf"\b(?:im|anfang|ende|mitte) ({'|'.join(MONTHS)})\b", text, re.I)):
+        month = [m.casefold() for m in MONTHS].index(hit[1].casefold()) + 1
+        found[hit[1]] = f"the next one is {MONTHS[month - 1]} {date.today().year + (month < date.today().month)}"
     if not found and (hit := re.search("|".join(DAYS), text, re.I)):
         name = hit[0].capitalize()
         found[f"next {name}"] = told(datetime.now() + timedelta(days=(DAYS.index(name) - date.today().weekday()) % 7))

@@ -21,7 +21,7 @@ from datetime import datetime, timedelta
 
 from mcp.server.fastmcp import FastMCP
 
-from commands import DAYS, told
+from commands import DAYS, SPOKEN_DATE, spoken_day, told
 
 FACE = "http://127.0.0.1:5173"
 SYSTEM = {"Darwin": "macOS"}.get(platform.system(), platform.system())
@@ -63,11 +63,11 @@ def pc_media(action: str, app: str = "") -> str:
 
 
 @mcp.tool()
-def pc_play(what: str, app: str = "") -> str:
+def pc_play(what: str, app: str = "", which: int = 1) -> str:
     """Play a certain song, artist, playlist, kind of music or video: finds it and starts it. what: "Blinding Lights The Weeknd",
-    "ruhige Musik zum Lernen", "neuestes Video von Kurzgesagt". app: "spotify" for music, "youtube" for videos.
-    Only pause or go on with what is already there: pc_media."""
-    return propose("pc_play", what=what, **({"app": app} if app else {}))
+    "ruhige Musik zum Lernen", "neuestes Video von Kurzgesagt". app: "spotify" for music, "youtube" for videos. which: 2 for the second hit ("Nimm das zweite").
+    Only pause or go on with what is already there: pc_media. Not for games ("Mach Fortnite an"): pc_open."""
+    return propose("pc_play", what=what, **({"app": app} if app else {}), **({"which": str(which)} if which > 1 else {}))
 
 
 @mcp.tool()
@@ -212,11 +212,13 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
         due = due.astimezone()
     except (ValueError, OverflowError) as exc:
         return f"Not saved: {exc}"
+    if not at and (hit := SPOKEN_DATE.search(text)) and (day := spoken_day(hit, datetime.now())) and day.date() != due.date():
+        return f"Not saved: your text names {told(day)}, but in_minutes counts from now. Give the right time with at=."
     if due < datetime.now().astimezone() - timedelta(minutes=1):
         return "Not saved: that time is in the past."
     try:
-        call_face("/remind", {"text": text, "due": due.timestamp(), "call": call})
-    except OSError:
+        due = datetime.fromtimestamp(call_face("/remind", {"text": text, "due": due.timestamp(), "call": call})["due"])
+    except (OSError, KeyError):
         return NO_WINDOW
     return f"Reminder saved for {told(due)}, {due:%H:%M}."
 

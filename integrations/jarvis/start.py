@@ -37,6 +37,7 @@ import urllib.error
 import urllib.request
 import wave
 import webbrowser
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlsplit
 
@@ -253,12 +254,23 @@ LISTS = re.compile(r"\b(\w*liste|hausaufgaben?|referat|protokoll|stundenplan|bew
 COUNTS = re.compile(r"\b(?:wie (?:viele?|lange?|oft)|wann|wochentag|datum|tage?n?|wochen?|wochenenden|reicht|schlafen|noch hin)\b", re.I)
 
 
+SETTINGS = [(re.compile(words, re.I), page) for words, page in [
+    (r"dunkelmodus|dunkles design|dark ?mode|alles (?:in |auf )?(?:schwarz|dunkel)", "colors"), (r"blue?tooth|blutuf|blutut", "bluetooth"),
+    (r"riesig und verschwommen|auflösung|alles (?:ist )?(?:auf einmal )?(?:so )?(?:riesig|winzig|verschwommen)|auf dem kopf|bildschirm gedreht", "display"),
+    (r"mauszeiger|cursor", "easeofaccess-mousepointer"), (r"gelblich|nachtlicht|blaulicht|nachtmodus", "nightlight"),
+    (r"hintergrundbild|bild im hintergrund|desktopbild", "personalization-background"), (r"mikro\w*|hör(?:t|en) mich nicht", "privacy-microphone"),
+    (r"(?:internet|wlan|wehlan|w-lan)\b.*(?:nicht|weg|kaputt|langsam|tot)|(?:kein|ohne) (?:internet|wlan)", "network-status"),
+    (r"energie ?spar|stromspar", "powersleep"), (r"drucker", "printers"), (r"windows.?updates?|update installieren", "windowsupdate"), (r"kein(?:en)? (?:ton|sound)", "sound")]]
+
+
 def with_facts(text: str, asked: str, before: list[dict]) -> str:
     """What small models forget to look up or cannot work out: the file that is meant, and how far away a date is."""
     earlier = next((m["content"] or "" for m in reversed(before) if m["role"] == "user"), "")
     if re.search(r"\bwitze?\b|zum lachen", f"{earlier} {asked}", re.I):
         told_before = " ".join(m["content"] or "" for m in before)
         text += f"\n\n[A joke, if I want one: {random.choice([j for j in JOKES if j[:25] not in told_before] or JOKES)}]"
+    if page := next((page for words, page in SETTINGS if words.search(asked)), None):
+        text += f"\n\n[The page of the Windows settings for this, if it is needed: pc_open ms-settings:{page}]"
     if hit := LISTS.search(asked):
         text += f"\n\n[Files with this name: {find_files(hit[1])}]"
     if when := clock_time(asked, before=earlier):
@@ -591,9 +603,12 @@ class Face(http.server.SimpleHTTPRequestHandler):
             if self.path == "/connect":
                 return self.connect(data)
             if self.path == "/remind":
-                item = {"text": str(data["text"]), "due": float(data["due"]), "call": data.get("call") is True or bool(re.search(r"\bruf mich\b", spoken["words"], re.I))}
+                due = datetime.fromtimestamp(float(data["due"]))
+                if (due.hour, due.minute) == (0, 0) and not re.search(r"mitternacht|zwölf|\b(?:0|null|12|24)\b|minute|stunde", spoken["words"], re.I):
+                    due = due.replace(hour=9)  # only the day was named
+                item = {"text": str(data["text"]), "due": due.timestamp(), "call": data.get("call") is True or bool(re.search(r"\bruf mich\b", spoken["words"], re.I))}
                 change_reminders(lambda items: [*items, item])
-                return self.send_json({"ok": True})
+                return self.send_json({"due": due.timestamp()})
             if self.path == "/send":
                 return self.send_json({"result": send_to_phone(str(data["text"]), str(data["file"]))})
             if self.path == "/reminders":

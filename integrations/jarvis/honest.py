@@ -38,7 +38,7 @@ GIVES_UP = re.compile(
 NO_ORDER = re.compile(r"^(?!.*\b(?:kannst|könntest|würdest) du\b).*\?\s*$|^\s*(?:\[Result of|(?:und |jarvis,? |ey |hey |du,? )*(?:wer|was|wann|wo|wie|wieso|warum|welche|erzähl|erklär)\w*\b(?!.*[.!?] ?\w))", re.I | re.S)
 TO_DO = re.compile(r"\b(?:mach|öffne|start|stell|schreib|such|zeig|spiel|lösch|erinner|pack|leg|schick|dreh|speicher|druck|schließ|schliess|hol|nimm|klick|drück|häng"
                    r"|trag|streich|kopier|verschieb|bau|mal|rechne|lies|les|guck|kuck|schau|check|ruf|installier|fahr|kill|merk|notier|setz|tipp|geh|wechsel|spul"
-                   r"|weck|vergleich|räum|sortier|änder|korrigier|reparier|überspring|weiter|lauter|leiser|heller|dunkler|wieder|zurück|pause|rückgängig|nochmal|noch|zweimal|mehr|brauch)(?:e|st|en)?\b", re.I)
+                   r"|weck|vergleich|räum|sortier|änder|korrigier|reparier|überspring|weiter|lauter|leiser|heller|dunkler|wieder|zurück|pause|rückgängig|nochmal|noch|zweimal|mehr|brauch|bescheid)(?:e|st|en)?\b", re.I)
 ONLY_LOOKED = {"obsidian_search", "obsidian_read_note", "pc_find_files", "pc_list_files", "pc_read_file", "pc_look", "pc_info", "web_search", "jarvis_date", "think"}
 CHANGED = re.compile(r"\b(?:gespeichert|notiert|gelöscht|geändert|gestrichen|ergänzt|hinzugefügt|eingetragen|entfernt|aktualisiert|geworfen|aufgeräumt|sortiert|verschoben|umbenannt|ausgeführt|steh(?:t|en) (?:jetzt|nun))\b", re.I)
 OPENS = {"pc_open", "pc_window", "pc_play", "pc_run", "pc_click", "pc_keys", "jarvis_make"}
@@ -51,6 +51,14 @@ IN_HAND = {"jarvis_make", "jarvis_remind", "jarvis_call"}  # after these a promi
 AGAIN = ("You called no tool, so nothing has happened yet. Do not announce it, do it: your answer has to be a tool call. Is it about something you "
          "make or made? jarvis_make with improve=true. Something to look up? web_search. Pause, go on, back or forward in music or a video? pc_media, pc_play or pc_keys. A list, file or note? pc_find_files and obsidian_search. "
          "A joke, an idea, an explanation or a chat? Then no tool: give it to me right away, without announcing anything.")
+# He names the deed and forgets the call: one fitting tool helps him more than the whole list. First hit counts.
+LIKELY = [(re.compile(words, re.I), tool) for words, tool in [
+    (r"\b(?:pc|rechner|computer|system)\b.{0,20}\bneu\b", 'pc_run("shutdown /r /t 60")'),
+    (r"\b(?:erinner\w*|reminder|wecker|timer|bescheid)\b", "jarvis_remind, or jarvis_reminders to cancel one"),
+    (r"\b(?:whatsapp|wattsapp|discord|telegram)\b.{0,60}\b(?:schreib|send|schick)|\b(?:schreib|send|schick)\w*\b.{0,60}\b(?:whatsapp|wattsapp|discord|telegram|nachricht)", "pc_message(app, to, text)"),
+    (r"\broute\b|\bmaps\b", 'pc_open("https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"), or bicycling, walking, transit'),
+    (r"chat ?gpt|tsch[äa]tt", 'pc_open("https://chatgpt.com/?q=THE+QUESTION")'),
+    (r"^(?:und |noch ?mal )?(?:zurück\b|spul)", 'pc_keys("j"), ten seconds back in a video ("l" is forward)')]]
 GO_ON = ("You stopped in the middle. Do what you just announced now, with the tools, until my order is done. "
          "Then tell me the outcome in one sentence, in my language.")
 DECIDE = ("Do not ask, decide: take what I most likely mean and do it now, with a tool. Ask only if you would have to guess "
@@ -84,6 +92,12 @@ def tools_used(database: Path, query: str) -> list[dict] | None:
             tool_messages(json.loads(given)["tool"], json.loads(given).get("arguments") or {}, str(json.loads(came).get("result", "")), str(key))]
 
 
+def nudge(wrong: str, said: str, order: str) -> str:
+    """The hint for the next try: AGAIN with the one tool that fits, if that is clear."""
+    tool = wrong == AGAIN and next((tool for text in (order, said) for words, tool in LIKELY if words.search(text)), None)
+    return f"You called no tool, so nothing has happened. Do not announce it and do not ask, call the tool now: {tool}." if tool else wrong
+
+
 def anew(messages: list[dict], order: dict, used: list[dict], said: str, hint: str) -> list[dict]:
     """The talk for another try. His idle words are quoted and not left standing as his own: he would only repeat them."""
     if used:
@@ -94,6 +108,8 @@ def anew(messages: list[dict], order: dict, used: list[dict], said: str, hint: s
 def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) -> str | None:
     """What to tell the model about its answer. `used`: its tools for this answer, `before`: for the order until then."""
     is_order = not NO_ORDER.search(order)
+    if not said:
+        return GO_ON if before + (used or []) else AGAIN
     invented = used is not None and not before + used and "hast du" not in order.casefold() and not order.startswith("[Result of") and MY_CLAIM.search(said)
     if invented and not is_order:
         return AGAIN
@@ -106,7 +122,7 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
         waits = done and (done[-1]["name"] in IN_HAND or done[-1]["content"].startswith("Waiting for"))
         if not waits and (PROMISE if is_order else LOOKS).search(said):
             return GO_ON if used else AGAIN
-        if is_order and done and done[-1]["content"].startswith(("Failed", "Could not")) and not GIVES_UP.search(said) and not said.endswith("?"):
+        if is_order and done and done[-1]["content"].startswith(("Failed", "Could not", "Not ")) and not GIVES_UP.search(said) and not said.endswith("?"):
             return OTHER_WAY
         if is_order and done and all(m["role"] != "tool" or m["name"] in ONLY_LOOKED for m in done) and CHANGED.search(said) and TO_DO.search(order):
             return GO_ON
@@ -138,7 +154,7 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path, ord
         tries -= 1
         if wrong == AGAIN and not any(idle.search(said) for idle in (CLAIM, LOOKS, PROMISE, GIVES_UP)):
             tries = 0  # perhaps only small talk: asked once, that has to do
-        messages = anew([*talk, *done], first, done, said, wrong)
+        messages = anew([*talk, *done], first, done, said, nudge(wrong, said, order))
         asked = messages[-1]["content"]
         try:
             answer = complete({**request, "messages": messages})

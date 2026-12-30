@@ -404,8 +404,8 @@ def pc_message(app: str, to: str, text: str) -> str:
     return f"Sent to {to or title} in {app}: {text}"
 
 
-def first_video(what: str) -> tuple[str, str]:
-    """Number and title of the first video YouTube finds, or of the newest one."""
+def found_video(what: str, which: int = 1) -> tuple[str, str]:
+    """Number and title of a video YouTube finds, the newest first if asked for."""
     newest = re.search(r"\bneu(?:e|es|este[ns]?)\b", what, re.I)
     words = re.sub(r"(?i)\b(?:das |die )?(?:neu(?:e|es|este[ns]?)|video|youtube|von|auf)\b", " ", what) if newest else what
     url = f"https://www.youtube.com/results?search_query={quote_plus(' '.join(words.split()))}{'&sp=CAI%253D' if newest else ''}"
@@ -413,19 +413,19 @@ def first_video(what: str) -> tuple[str, str]:
     with urllib.request.urlopen(request, timeout=20) as res:
         page = res.read(10_000_000)
         page = (gzip.decompress(page) if res.headers.get("Content-Encoding") == "gzip" else page).decode("utf-8", "replace")
-    hit = re.search(r'"videoRenderer":\{"videoId":"([\w-]{11})".{0,3000}?"title":\{"runs":\[\{"text":("(?:[^"\\]|\\.)*")', page)
-    if not hit:
-        raise ValueError(f"YouTube shows no video for {what}. Try other words.")
-    return hit[1], json.loads(hit[2])
+    hits = re.findall(r'"videoRenderer":\{"videoId":"([\w-]{11})".{0,3000}?"title":\{"runs":\[\{"text":("(?:[^"\\]|\\.)*")', page)
+    if len(hits) < which:
+        raise ValueError(f"YouTube shows no such video for {what}. Try other words.")
+    return hits[which - 1][0], json.loads(hits[which - 1][1])
 
 
-def pc_play(what: str, app: str = "") -> str:
+def pc_play(what: str, app: str = "", which: str = "1") -> str:
     """Play a song, an artist or a video that is named. Spotify if it is there, else YouTube."""
     if app and norm(app) not in {"spotify", "youtube"}:
         raise ValueError("This plays on spotify or youtube. Elsewhere use pc_open, pc_look and pc_click.")
 
     def on_youtube():
-        video, title = first_video(what)
+        video, title = found_video(what, int(which))
         pc_open(f"https://www.youtube.com/watch?v={video}")
         return f"Playing on YouTube: {title}"
 
@@ -454,7 +454,7 @@ RISKY_WINDOW = re.compile(  # typing here runs programs
     r"ConsoleWindowClass|CASCADIA|#32770|PowerShell|Eingabeaufforderung|Terminal|Visual Studio Code|Registrierungs", re.I)
 RISKY_LABEL = re.compile(
     r"kauf|bezahl|bestell|send|löschen|entfern|überweis|abonnier|deinstall|format|buy|pay|order|delete|remove|erlauben", re.I)
-OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times"}, "pc_play": {"app"}}
+OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times"}, "pc_play": {"app", "which"}}
 WINDOW_SIZES = {"minimize": 6, "maximize": 3, "restore": 9}
 PLACINGS = ["left", "right", "middle", "side by side", "other screen"]
 # These act on the window in front. It is fixed when Jarvis asks, so that what the
@@ -575,7 +575,8 @@ def describe(tool: str, args: dict, window: dict | None = None) -> dict:
     if set(args) - OPTIONAL.get(tool, set()) != set(names) or not all(isinstance(v, str) for v in args.values()):
         raise ValueError(f"{tool} needs exactly: {', '.join(names)}")
     where = [f"Fenster: {window['title']}"] if window else []
-    return {"tool": tool, "title": title, "detail": visible("\n\n".join([v for v in args.values() if v] + where))}
+    shown = {**args, "to": "In den Chat, der gerade offen ist"} if tool == "pc_message" and args["to"] == "open" else args
+    return {"tool": tool, "title": title, "detail": visible("\n\n".join([v for v in shown.values() if v] + where))}
 
 
 def run_action(tool: str, args: dict, window: dict | None = None) -> str:
