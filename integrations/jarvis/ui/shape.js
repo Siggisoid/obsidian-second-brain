@@ -69,14 +69,18 @@ function* surface({ kind, size, down, top }, count) {
   }
 }
 
+/** How bright a dot is, from 0 to 7. front: how much it faces the eye. The rim shines, as glass does; a dot that faces nowhere (a star, smoke) looks the same from all sides. */
+export const glow = ({ facing, ridge }, front) => Math.min(7, facing.some(Boolean) ? front > 0 ? 3 + 2.5 * (1 - front) + 5 * (ridge - 0.55) : 0.8 : 4);
+
 const whole = (solid) => ({ turn: [0, 0, 0], top: 0, down: solid.size[1], fold: "", ...solid });
 
-/** size: 1 is usual. Returns inside(point), dots (the surface: where they are, where they face, how bright) with y down as the screen has it, room (how far it reaches) and free (which part of it is no solid). */
+/** size: 1 is usual. Returns inside(point), dots (the surface: where they are, where they face, how bright) with y down as the screen has it, room (how far it reaches), free (which part of it is no solid) and hasFront (from the side there would be little to see of it). */
 export function makeShape({ solids = [], dots: free = [] } = { solids: BRAIN }, size = 1) {
   solids = solids.map(whole).map((s) => ({ ...s, turn: s.turn.map((v) => v * Math.PI / 180) }));
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], reach = (p) => p.forEach((v, k) => { low[k] = Math.min(low[k], v); high[k] = Math.max(high[k], v); });
   for (const solid of solids) for (const [p] of surface(solid, 300)) reach(turned(p, solid.turn).map((v, k) => v + solid.at[k]));
-  for (const dot of free) reach(dot.slice(0, 3));
+  const strays = solids.length ? 0 : Math.floor(free.length / 200); // a few single stars far out must not make everything small
+  if (free.length) for (const end of [strays, free.length - 1 - strays]) reach([0, 1, 2].map((k) => free.map((dot) => dot[k]).sort((a, b) => a - b)[end]));
   const grow = Math.min(...ROOM.map((r, k) => 2 * r / Math.max(0.01, high[k] - low[k]))) * size, moved = (p) => p.map((v, k) => (v - (low[k] + high[k]) / 2) * grow);
   solids = solids.map((s) => ({ ...s, at: moved(s.at), size: s.size.map((v) => v * grow), down: s.down * grow }));
   const inside = ([x, y, z]) => solids.some((solid) => depth(solid, [x, -y, z]) < 1);
@@ -100,5 +104,5 @@ export function makeShape({ solids = [], dots: free = [] } = { solids: BRAIN }, 
     const [x, y, z] = moved(dot.slice(0, 3));
     if (!solids.some((solid) => depth(solid, [x, y, z]) < 0.98)) dots.push({ p: [x, -y, z], facing: [dot[3], -dot[4], dot[5]], ridge: 0.75 });
   }
-  return { inside, dots, room: ROOM.map((r) => r * size), free: dots.length ? 1 - ofSolids / dots.length : 0 };
+  return { inside, dots, room: ROOM.map((r) => r * size), free: dots.length ? 1 - ofSolids / dots.length : 0, hasFront: !ofSolids || high[2] - low[2] < 0.45 * (high[0] - low[0]) };
 }

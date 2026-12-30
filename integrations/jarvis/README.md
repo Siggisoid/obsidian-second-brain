@@ -111,10 +111,11 @@ A skill is a folder with `skill.json` and one program. A decoration or a panel i
 
 ## What he changes about himself
 
-`himself.py`. Ask for whatever you like; the workbench builds it, however long it takes. With the own model on an RTX 5070 Ti one step takes up to ten minutes, and a shape needs several. "Wie weit bist du?" tells how far he is.
+`himself.py`. Ask for whatever you like; the workbench builds it, however long it takes. "Wie weit bist du?" tells how far he is.
 
-- **His shape.** For the brain, the core or both he writes a small program (`shape.js`) of solids, tubes and surfaces from formulas, sees it from three sides and repairs it. Only the numbers it leaves get into the window, so he wears it as soon as it is good. "Mach die Flügel größer" goes on from there (for ten minutes, later say "Mach deinem Gehirn größere Flügel" or name the shape: "Mach den Drachen größere Flügel"). "Mach dein Gehirn größer" and "wieder normal" work at once. Every shape stays as a skill: "Drache an", "Drache aus", "Vergiss den Drachen".
+- **His shape.** For the brain, the core or both he writes a small program (`shape.js`) of solids, tubes and surfaces from formulas, sees it from three sides and repairs it. With the own model he goes a fixed way (`shaper.py`): several drafts from scratch, for each one a guess what it is without knowing it, the better of two pictures stays, the best one gets improved. If nobody would recognise it, he goes on for up to 40 minutes and then says so. A program that does not run or a model that crashes costs a try, not the shape. Only the numbers it leaves get into the window, so he wears it as soon as it is good. "Mach die Flügel größer" goes on from there (for ten minutes, later say "Mach deinem Gehirn größere Flügel" or name the shape: "Mach den Drachen größere Flügel"). "Mach dein Gehirn größer" and "wieder normal" work at once. Every shape stays as a skill: "Drache an", "Drache aus", "Vergiss den Drachen".
 - **Everything else about his window**: movement, effects, buttons, what is shown when. He changes a copy of the window's own files (`index.html`, `orb.js`, `core.js`, `shape.js`), starts it in a browser against a pretended Jarvis, reads the errors, looks at the picture, and shows it to you. It counts after your yes. The originals are never touched; his version lies in `~/.openjarvis/faces`.
+- **Next to a game or an editor:** a model that does not fit into the free memory is left out, and if one crashes the next smaller one goes on. Close the other program if you want the large one for a change of the window.
 - **The way back:** "Mach das rückgängig" for the last change (15 minutes), "Mach alle deine Änderungen rückgängig" for all of them. If a changed window does not come to life within 25 seconds, the one before returns by itself.
 - **What stays as it is:** the question for your permission, and nothing new may load or send anything. That is checked by looking for the words in the code; it stops mistakes and is no wall against malice, so look at the picture before you say yes. His Python programs (`start.py`, `pc_actions.py` and so on) he cannot change; new abilities come in as skills.
 - **After an update** of Jarvis that changes the same files his own version rests, and the new window shows. Tell him the wish again then. Shapes and skills are not affected.
@@ -256,6 +257,7 @@ language = "de"
 | `ui/sw.js`, `ui/away.js` | Keep the app on the phone and answer there while the PC is off |
 | `ball.py` | The ball in the background: its own small window, its place and size, and what the user can say to it |
 | `himself.py` | How he changes himself: any shape for brain and core, and his own window |
+| `shaper.py` | The way of the own model to a new shape: drafts, comparing, improving |
 | `pictures.py` | Paints pictures and films on the graphics card |
 | `manners.py` | What the user changes about him: rules, address, voice, the look of the window |
 | `skills.py`, `skills/` | What he taught himself, and the skills that are there from the start |

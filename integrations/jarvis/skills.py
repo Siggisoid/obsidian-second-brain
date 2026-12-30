@@ -427,7 +427,7 @@ class Skills:
         skill = self.all()[key]
         main = KINDS[skill["kind"]]
         if skill["kind"] == "shape":
-            return himself.shape_order(f'{wish}\nIt is about the shape "{skill["name"]}", keep that name.', tuple(skill["of"]), (skill["folder"] / main).read_text(encoding="utf-8"))
+            return himself.shape_order(wish, tuple(skill["of"]), (skill["folder"] / main).read_text(encoding="utf-8"), skill["name"])
         return rules(f"{wish}\nThis one exists already, keep its name \"{skill['name']}\" and everything the user does not mention, change only what is asked for.\n"
                             f"Its skill.json:\n{(skill['folder'] / 'skill.json').read_text(encoding='utf-8')}\nIts {main}:\n{(skill['folder'] / main).read_text(encoding='utf-8')[:20000]}")
 

@@ -790,7 +790,7 @@ def about_shape(text: str) -> str | None:
         return "Besser so, Sir?"
     worn = own_skills.all().get(now.get(parts[0], {}).get("id", ""))
     program = (worn["folder"] / "shape.js").read_text(encoding="utf-8") if worn else ""
-    is_next = bench.order(himself.shape_order(text, parts, program), title=f"Form {title_of(text)}") == "queued"
+    is_next = bench.order(himself.shape_order(text, parts, program, worn["name"] if worn else ""), title=f"Form {title_of(text)}") == "queued"
     return "Notiert, Sir. Das mache ich gleich danach." if is_next else "Ich baue mich um, Sir. Ich sehe es mir so lange an, bis es stimmt, das kann dauern. Sobald es gut ist, trage ich es."
 
 
@@ -1324,6 +1324,9 @@ def do_himself(what: str, how: str) -> str:
     if what == "shape":
         return about_shape(how) or about_shape(f"Verwandle dein Gehirn in {how}") or "Failed: how has to be like \"Mach dein Gehirn zu einem Drachen\"."
     if what == "change":
+        for words in (spoken["words"], how):  # a small model mixes up the two
+            if (wish := himself.shape_wish(words)) and wish[0] in {"new", "ask"}:
+                return about_shape(words)
         return about_change(how) or about_change(f"Bau dich um: {how}") or "Failed."
     if what == "know":
         return about_skills(f"Lerne alles über {how}") or "Failed."

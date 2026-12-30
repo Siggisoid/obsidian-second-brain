@@ -23,6 +23,7 @@ import minds  # noqa: E402
 import pc_actions  # noqa: E402
 import pictures  # noqa: E402
 import places  # noqa: E402
+import shaper  # noqa: E402
 import skills  # noqa: E402
 import start  # noqa: E402
 
@@ -392,6 +393,9 @@ BRAIN, BOTH = ("brain",), ("brain", "core")
     ("Mach dein Gehirn zu einem Drachen", ("new", BRAIN)), ("Bau einen Skill, der die Form von deinem Gehirn in ein Herz ändert", ("new", BRAIN)), ("Gib deinem Gehirn die Form von Goku", ("new", BRAIN)),
     ("Verwandle dich in einen Tesla Cybertruck", ("new", BOTH)), ("Werde zu einer Eule", ("new", BOTH)), ("Ich will, dass du wie ein Roboter aussiehst", ("new", BOTH)), ("Mach deinen Kern zu einem Auge", ("new", ("core",))),
     ("Kannst du die Form deines Gehirns ändern?", ("ask", BRAIN)), ("Mach dein Gehirn größer", ("bigger", BRAIN)), ("Mach dein Gehirn wieder normal", ("back", BRAIN)),
+    ("Mein Gedächtnis soll eine Galaxie sein", ("new", BRAIN)), ("Baue dein Gedächtnis um. Ich möchte eine Galaxie", ("new", BRAIN)), ("Ändere die Form vom Gedächtnis zu einer Galaxie", ("new", BRAIN)),
+    ("Bau dein Gedächtnis um", ("ask", BRAIN)), ("Kannst du mein Gedächtnis umbauen?", ("ask", BRAIN)), ("Bau dein Gedächtnis um, ich will eine Suche darin", None),
+    ("Mach eine Notiz in meinem Gedächtnis", None), ("Mein Gedächtnis ist wie ein Sieb", None), ("Lösche mein Gedächtnis", None),
     ("Werde zur Kugel", None), ("Speichere das in deinem Gedächtnis", None), ("Zeig mir dein Gehirn", None), ("Mach mir ein Bild von einem Gehirn", None), ("Wie sieht ein Gehirn aus?", None),
 ])
 def test_any_shape_can_be_wished_for(text, wish):
@@ -455,7 +459,64 @@ def test_he_asks_for_the_shape_and_takes_whatever_comes(me):
     assert "welche Form" in start.about_shape("Ändere die Form von deinem Gehirn")
     assert start.about_shape("ein Axolotl mit Krone") and "Axolotl" in me.pop()[0]
     assert start.about_shape("ein Axolotl mit Krone") is None
+    assert "welche Form" in start.about_shape("Baue dein Gedächtnis") and start.about_shape("es soll eine Galaxie sein") and "Galaxie" in me.pop()[0]
+    start.spoken["words"] = "Bau dein Gedächtnis zu einer Galaxie um"
+    assert start.do_himself("change", "Gedächtnis umbauen") and me.pop()[1]["title"].startswith("Form ")  # not his window
     assert start.about_change("Bau dich um").endswith("?") and start.about_change("mehr Funken beim Reden") and "mehr Funken" in me.pop()[0]
+
+
+@pytest.mark.parametrize("now, name", [("", ""), ("ball(0, 0, 0, 1);\nball(1, 0, 0, 1);", "Schneemann")])
+def test_the_own_model_gets_the_order_in_parts(now, name):
+    wish = 'Mach ihm einen Hut\nund einen "Schal"'
+    assert himself.read_order(himself.shape_order(wish, ("brain", "core"), now, name)) == {"wish": wish, "parts": ["brain", "core"], "name": name or "Form", "program": now}
+
+
+PLATE = "const list = []; for (let i = 0; i < 400; i++) list.push([Math.cos(i) * i / 400, 0, Math.sin(i) * i / 400]); dots(list);"
+
+
+class SmallModel:
+    """Breaks off, writes nonsense, and builds a plate at last. Knows its picture only from the clear_after-th draft on."""
+
+    def __init__(self, clear_after=1):
+        self.drafts, self.clear_after, self.texts, self.broken = 0, clear_after, [], False
+
+    def __call__(self, messages, schema):
+        self.texts.append(messages[-1]["content"])
+        if not schema:
+            self.drafts += 1
+            return "I would rather not." if self.drafts == 1 else f"Here:\n```js\n{PLATE} // {self.drafts}\n```"
+        if not self.broken:
+            self.broken = True
+            return '{"thing": "a pla'
+        given = {"thing": "a plate", "name": "Teller!", "look": "round", "is_solid": False, "is_change": True, "guesses": ["plate", "disc"], "is_clear": self.drafts > self.clear_after, "faults": "too flat", "why": "", "better": 2}
+        return json.dumps({name: given[name] for name in schema["required"]})
+
+
+@pytest.fixture
+def maker(tmp_path, monkeypatch):
+    def lay(program, browser):
+        if "dots" not in program:
+            raise ValueError("shape.js failed")
+        return {"solids": [], "dots": [[x, z if "tilt" in program else 0, z] for x in range(20) for z in range(20)]}
+
+    monkeypatch.setattr(himself, "run_shape", lay)
+    return lambda model: shaper.Shaper(tmp_path, model, lambda page, *args: Path(args[-1].split("=")[1]).write_bytes(b"png"), lambda text: None)
+
+
+def test_a_small_model_always_gets_to_a_shape(maker, tmp_path):
+    model = SmallModel()
+    assert maker(model).build({"wish": "Ein Teller", "parts": ["brain"], "name": "", "program": ""}) == "Das ist der beste von 8 Entwürfen."
+    assert "does not run" in model.texts[3] and skills.read(tmp_path)["name"] == "Teller" and "tilt(55)" in (tmp_path / "shape.js").read_text(encoding="utf-8")
+    assert any("What to change: too flat" in text for text in model.texts)
+
+
+def test_he_goes_on_until_the_shape_is_recognised_and_says_so_if_it_never_is(maker, monkeypatch):
+    order = {"wish": "Größer", "parts": ["core"], "name": "Teller", "program": PLATE}
+    model = SmallModel(clear_after=11)
+    assert "beste von 11" in maker(model).build(order) and any("Change exactly that" in text for text in model.texts)
+    clock = iter(range(0, 10**6, 400))
+    monkeypatch.setattr(shaper.time, "time", lambda: next(clock))
+    assert "nicht" in maker(SmallModel(clear_after=99)).build(order)
 
 
 def changed(folder: Path, old: str = "", new: str = "", name: str = "orb.js") -> Path:
@@ -511,6 +572,8 @@ def test_a_shape_is_a_program_and_only_its_numbers_get_out():
     made = himself.run_shape(himself.EXAMPLE, skills.run_browser)
     assert {s["kind"] for s in made["solids"]} == {"ball", "cone"} and len(made["dots"]) > 500
     assert len(himself.run_shape(himself.USUAL, skills.run_browser)["solids"]) == 7
+    assert len(himself.run_shape("const along = 1, made = 2, i = 3;" + shaper.SMOKE, skills.run_browser)["dots"]) == 18500  # its own names do no harm
+    assert len(himself.run_shape("cloud([[0, 0, 0]], 1, 1, 50000)", skills.run_browser)["dots"]) == himself.MOST_DOTS
     for program in ("ball(0, 0, 0, 1 / 0)", "bal(0, 0, 0, 1)", "ball(0,", "", "// " + "x" * himself.MOST_LETTERS):
         with pytest.raises(ValueError):
             himself.run_shape(program, skills.run_browser)

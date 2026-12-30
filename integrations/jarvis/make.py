@@ -24,13 +24,17 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 import himself
 import minds
+import pc_windows
+import pictures
 import requests
 import sculpt
+import shaper
 import skills
 from mcp.server.fastmcp import FastMCP, Image
 from PIL import Image as Picture
@@ -43,11 +47,13 @@ from research.lib.sources.duckduckgo import DuckDuckGoSource  # noqa: E402
 FOLDER = Path(sys.argv[1]).resolve() if len(sys.argv) > 2 else Path.cwd()
 OLLAMA = "http://127.0.0.1:11434/api/"
 FACE = "http://127.0.0.1:5173"
-MODELS = [os.environ.get("JARVIS_MAKER_MODEL", ""), "qwen4:35b-a3b", "qwen3.5:9b", "qwen3.5:4b"]  # the first one installed
+MODELS = [os.environ.get("JARVIS_MAKER_MODEL", ""), "qwen4:35b-a3b", "qwen3.5:9b", "qwen3.5:4b"]  # the first one that is installed and fits into the memory
+SHAPERS = [MODELS[0], *MODELS[2:], MODELS[1]]  # quick ones first: many drafts beat a long thought
 CONTEXT, LONGEST = 49152, 24576  # LONGEST: one step with all its thinking, a dragon alone needs 17000
 KEEP = 90_000  # letters of the talk that stay; older steps are dropped
 HOURS, STEPS = 12, 400
 STEP_SECONDS = 3600
+ANSWER_SECONDS = 1500  # the longest answer of the large model takes 1000 on an RTX 5070 Ti
 REVIEWS = 3  # how often the work goes back to the maker before it counts as done
 CLOSED = {"shown": 0, "failed": 0}
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -115,11 +121,46 @@ def small(path: Path, side: int = 1280) -> Image:
     return Image(data=data.getvalue(), format="jpeg")
 
 
-def ollama(path: str, data: dict | None = None, server: str = OLLAMA) -> dict:
+def ollama(path: str, data: dict | None = None, server: str = OLLAMA, seconds: int = 3600) -> dict:
     body = None if data is None else json.dumps(data).encode()
     request = urllib.request.Request(server + path, body, {"Content-Type": "application/json"})
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=STEP_SECONDS) as res:
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=seconds) as res:
         return json.load(res)
+
+
+def room() -> float:
+    """Bytes a model may take: free memory of the computer and of the graphics card, and what the models hold that leave for it. Endless if nobody knows."""
+    if os.name != "nt":
+        return float("inf")
+    try:
+        return pc_windows.main_memory()[1] + pictures.free_memory() * 2**20 + sum(m.get("size", 0) for m in ollama("ps")["models"])
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return float("inf")
+
+
+def able(models: list[str]) -> list[str]:
+    """Those that are installed and fit: next to a big game or an editor the largest one would crash or crawl."""
+    sizes, most = {m["name"]: m.get("size", 0) for m in ollama("tags")["models"]}, room()
+    installed = [m for m in models if m in sizes]
+    return [m for m in installed if sizes[m] * 1.05 + 1.5 * 2**30 < most] or installed[-1:]
+
+
+def chat(models: list[str], **given) -> dict:
+    """The answer of the first model that can. One that fails or takes for ever leaves the list, and the next one goes on.
+    If Ollama itself is away for a moment, it waits."""
+    missed = 0
+    while True:
+        try:
+            return ollama("chat", {"model": models[0], "stream": False, **given}, seconds=ANSWER_SECONDS)
+        except OSError as exc:
+            is_model = isinstance(exc, (urllib.error.HTTPError, TimeoutError))
+            missed += 1
+            if is_model and len(models) > 1:
+                print(f"{models.pop(0)}: {exc}")
+            elif missed > (3 if is_model else 20):
+                raise
+            else:
+                time.sleep(15)
 
 
 def free_graphics_card() -> None:
@@ -421,27 +462,25 @@ def shorten(talk: list[dict]) -> list[dict]:
     return [*start, *rest]
 
 
-def think(model: str, talk: list[dict], offered: list[dict]) -> dict:
+def think(models: list[str], talk: list[dict], offered: list[dict]) -> dict:
     """The next step, from the other AI if one is chosen. While that one does not answer the own model goes on."""
     if "--mind" in sys.argv:
         try:
             return minds.as_ollama(ollama("/mind/ask", {"messages": talk, "tools": offered}, FACE)["choices"][0]["message"])
         except (OSError, KeyError, IndexError):
             pass
-    answer = ollama("chat", {"model": model, "messages": talk, "tools": offered, "stream": False, "think": True,
-                           "keep_alive": "10m", "options": {"num_ctx": CONTEXT, "num_predict": LONGEST, "temperature": 0.6, "top_p": 0.95}})
+    answer = chat(models, messages=talk, tools=offered, think=True, keep_alive="10m", options={"num_ctx": CONTEXT, "num_predict": LONGEST, "temperature": 0.6, "top_p": 0.95})
     return {**answer["message"], "is_cut": answer.get("done_reason") == "length"}
 
 
 async def work(order: str) -> None:
-    installed = {m["name"] for m in ollama("tags")["models"]}
-    model = next(m for m in MODELS if m in installed)
+    models = able(MODELS)
     offered, until = await tools(), time.time() + HOURS * 3600
     talk = [{"role": "system", "content": SMALL_RULES if IS_SMALL else RULES}, {"role": "user", "content": order}]
     for _ in range(STEPS):
         if time.time() > until or (FOLDER / ".result.json").exists():
             return
-        answer = think(model, shorten(talk), offered)
+        answer = think(models, shorten(talk), offered)
         talk.append({k: v for k, v in answer.items() if k in ("role", "content", "tool_calls")})
         if not answer.get("tool_calls"):
             talk.append({"role": "user", "content": "That was too long and got cut off, nothing of it was written. Think briefly this time, and write the file smaller, with loops."
@@ -455,6 +494,20 @@ async def work(order: str) -> None:
                 talk.append({"role": "user", "content": f"[The picture from {name}]", "images": pictures})
         with (FOLDER / ".log.jsonl").open("a", encoding="utf-8") as log:
             log.write(json.dumps({**answer, "images": None}) + "\n")
+
+
+def work_on_shape(order: str) -> None:
+    """A new shape, by the own model alone: on a fixed way, it gets lost with tools."""
+    models = able(SHAPERS)
+
+    def ask(messages: list[dict], schema: dict | None) -> str:
+        # The context Jarvis talks with: with another one Ollama would load the model anew for every word of the user.
+        return chat(models, messages=messages, think=not schema, **({"format": schema} if schema else {}),
+                    options={"num_ctx": int(os.environ.get("JARVIS_NUM_CTX", "32768")), "num_predict": 1500 if schema else 12_000, "temperature": 0.1 if schema else 0.8, "top_p": 0.95})["message"]["content"]
+
+    summary = shaper.Shaper(FOLDER, ask, skills.run_browser, step).build(himself.read_order(order))
+    skills.check(FOLDER)
+    save(".result.json", {"ok": True, "summary": summary, "file": "shape.js"})
 
 
 def work_with_claude(order: str) -> None:
@@ -476,9 +529,16 @@ def main() -> None:
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     step("Ich plane")
     if "--claude" in sys.argv:
-        work_with_claude(sys.argv[2])
-    else:
-        asyncio.run(work(sys.argv[2]))
+        return work_with_claude(sys.argv[2])
+    try:
+        if IS_SHAPE and "--mind" not in sys.argv:
+            work_on_shape(sys.argv[2])
+        else:
+            asyncio.run(work(sys.argv[2]))
+    except urllib.error.URLError as exc:
+        why = "Mein Sprachmodell ist dabei abgestürzt, der Speicher ist wohl voll." if isinstance(exc, urllib.error.HTTPError) else "Ollama läuft nicht, ohne das kann ich nicht denken."
+        save(".result.json", {"ok": False, "summary": why, "file": ""})
+        raise
 
 
 if __name__ == "__main__":

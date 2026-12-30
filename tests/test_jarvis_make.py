@@ -129,7 +129,7 @@ def test_the_maker_works_until_its_result_was_checked(make, tmp_path, monkeypatc
              *[call("finish", **done)] * 3]
     seen = []
 
-    def ollama(path, data=None):
+    def ollama(path, data=None, **more):
         if path == "tags":
             return {"models": [{"name": "qwen3.5:4b"}]}
         seen.append(data["messages"][-1]["content"])
@@ -140,6 +140,30 @@ def test_the_maker_works_until_its_result_was_checked(make, tmp_path, monkeypatc
     assert not turns and json.loads((tmp_path / ".result.json").read_text(encoding="utf-8")) == {"ok": True, **done}
     assert "does not exist" in seen[1] and "Go on" in seen[2] and "Only files" in seen[3] and "strict customer" in seen[5]
     assert not (tmp_path.parent / "evil.txt").exists()
+
+
+def test_a_model_that_does_not_fit_or_crashes_makes_room_for_a_smaller_one(make, monkeypatch):
+    sizes = {"qwen4:35b-a3b": 37e9, "qwen3.5:9b": 6.5e9, "qwen3.5:4b": 3.3e9}
+    asked = []
+
+    def ollama(path, data=None, **more):
+        if path == "tags":
+            return {"models": [{"name": name, "size": size} for name, size in sizes.items()]}
+        asked.append(data["model"])
+        if data["model"] == "qwen3.5:9b":
+            raise make.urllib.error.HTTPError("", 500, "llama-server terminated", None, None)
+        if len(asked) < 4:
+            raise ConnectionResetError
+        return {"message": {"content": "ja"}}
+
+    monkeypatch.setattr(make, "ollama", ollama)
+    monkeypatch.setattr(make.time, "sleep", lambda seconds: None)
+    for free, first in ((60e9, "qwen4:35b-a3b"), (24e9, "qwen3.5:9b"), (1e9, "qwen3.5:4b")):  # with nothing free at least the smallest one tries
+        monkeypatch.setattr(make, "room", lambda free=free: free)
+        assert make.able(make.MODELS)[0] == first
+    models = ["qwen3.5:9b", "qwen3.5:4b"]
+    assert make.chat(models, messages=[])["message"]["content"] == "ja"
+    assert asked == ["qwen3.5:9b", "qwen3.5:4b", "qwen3.5:4b", "qwen3.5:4b"] and models == ["qwen3.5:4b"]
 
 
 def test_a_long_talk_keeps_the_order_and_the_plan(make, tmp_path):
@@ -155,7 +179,7 @@ def test_a_long_talk_keeps_the_order_and_the_plan(make, tmp_path):
 def test_an_answer_that_was_cut_off_is_named(make, tmp_path, monkeypatch):
     seen = []
 
-    def ollama(path, data=None):
+    def ollama(path, data=None, **more):
         if path == "tags":
             return {"models": [{"name": "qwen3.5:4b"}]}
         seen.append(data["messages"][-1]["content"])

@@ -128,6 +128,8 @@ class Workbench:
         made = (folder / "model.glb").is_file()
         if done["ok"]:
             said = f"Sir, ich bin fertig. {done['summary']}"
+        elif done["summary"]:
+            said = f"Sir, {title} ist nichts geworden. {done['summary']}"
         elif made:
             said = f"Sir, {title} ist nicht perfekt geworden, aber ich zeige Ihnen, wie weit ich gekommen bin."
         else:

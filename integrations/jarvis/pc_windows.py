@@ -100,15 +100,23 @@ def browser(name: str) -> str:
     return found[hits[0]]
 
 
-def load() -> dict:
-    """How busy this computer is, in percent: processor since the last call, memory, graphics card."""
+def main_memory() -> tuple[int, int]:
+    """How much of it is taken, in percent, and the bytes a program can still get: of the memory itself, and of what Windows promises to all programs together."""
     import ctypes
 
     class Memory(ctypes.Structure):
         _fields_ = [("size", ctypes.c_ulong), ("percent", ctypes.c_ulong), ("rest", ctypes.c_ulonglong * 7)]
 
-    kernel, memory, times = ctypes.WinDLL("kernel32"), Memory(ctypes.sizeof(Memory)), [ctypes.c_ulonglong() for _ in range(3)]
-    kernel.GlobalMemoryStatusEx(ctypes.byref(memory))
+    memory = Memory(ctypes.sizeof(Memory))
+    ctypes.WinDLL("kernel32").GlobalMemoryStatusEx(ctypes.byref(memory))
+    return memory.percent, min(memory.rest[1], memory.rest[3])
+
+
+def load() -> dict:
+    """How busy this computer is, in percent: processor since the last call, memory, graphics card."""
+    import ctypes
+
+    kernel, times = ctypes.WinDLL("kernel32"), [ctypes.c_ulonglong() for _ in range(3)]
     kernel.GetSystemTimes(*[ctypes.byref(t) for t in times])
     idle, total = times[0].value, times[1].value + times[2].value  # "kernel" time includes idle time
     before, load.before = getattr(load, "before", (idle, total - 1)), (idle, total)
@@ -116,7 +124,7 @@ def load() -> dict:
     card = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
                           capture_output=True, text=True, stdin=subprocess.DEVNULL, creationflags=0x08000000, timeout=5)
     gpu = card.stdout.strip().splitlines()[0].split(", ") if card.returncode == 0 and card.stdout.strip() else []
-    return {"cpu": round(min(100, max(0, cpu))), "ram": memory.percent,
+    return {"cpu": round(min(100, max(0, cpu))), "ram": main_memory()[0],
             **({"gpu": int(gpu[0]), "vram": round(100 * int(gpu[1]) / int(gpu[2]))} if len(gpu) == 3 else {})}
 
 
