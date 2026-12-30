@@ -41,7 +41,7 @@ MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August"
 
 POLITE = re.compile(
     r"^(?:(?:hey|hm|äh|ähm|ach|eigentlich|nebenbei|währenddessen|gleichzeitig|ok|okay|also|so|und|dann|jetzt|bitte|mal|kannst du|könntest du|würdest du|ich möchte dass du"
-    r"|ich will dass du) )+|(?: (?:bitte|mal|jetzt|für mich|danke))+$")
+    r"|ich will dass du) )+|(?: (?:bitte|mal|jetzt|für mich|danke|digga|alter|bro|ey|sir))+$")
 THING = r"(?:mir )?(?:mal )?(?:bitte )?(?:mal )?(?:den |die |das |dem |mein |meine |meinen )?(?:app |programm |spiel )?(?P<x>.+?)"
 MEDIA = [
     (r"(?:mach |stell )?(?:es |das |den ton |die musik |musik )?(?:ein bisschen |etwas |viel |noch )?lauter(?: machen| stellen)?", "volume_up", "Lauter."),
@@ -113,6 +113,13 @@ def dates_in(text: str) -> list[str]:
         name = hit[0].capitalize()
         found[f"next {name}"] = told(datetime.now() + timedelta(days=days_until(name, datetime.now(), text)))
     return [f"{name}: {what}" for name, what in found.items()]
+
+
+def minutes_from_now(text: str) -> list[tuple[str, int]]:
+    """"In zwanzig Minuten", "in ner Stunde", "in anderthalb Stunden": small models mix them up when there are two."""
+    count = {**{word: i for i, word in enumerate(UNITS)}, **NUMBERS, "eine": 1, "anderthalb": 1.5, "eineinhalb": 1.5, "zweieinhalb": 2.5, "einer halben": 0.5, "ner halben": 0.5, "dreißig": 30, "vierzig": 40, "fünfundvierzig": 45}
+    found = re.finditer(rf"\bin ({'|'.join(sorted(count, key=len, reverse=True))}|\d{{1,3}}) (minuten?|stunden?)\b", text, re.I)
+    return [(hit[0], round(float(count.get(hit[1].casefold(), hit[1])) * (60 if hit[2].casefold().startswith("stunde") else 1))) for hit in found]
 
 
 def days_until(name: str, today: datetime, text: str) -> int:

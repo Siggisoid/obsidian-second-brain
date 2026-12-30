@@ -72,6 +72,7 @@ from commands import (
     POLITE_WORDS,
     clock_time,
     dates_in,
+    minutes_from_now,
     politely,
     understand,
 )
@@ -158,7 +159,7 @@ def reminders(cancel: str) -> str:
     change_reminders(change)
     left = [i for i in change_reminders(lambda items: items) if i["due"] > time.time() and "made" not in i]
     listed = "\n".join(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(i['due']))} {i['text']}" + (f" (every {i['every']} days)" if i.get("every") else "") for i in sorted(left, key=lambda i: i["due"]))
-    said = "".join(f"Cancelled: {i['text']}\n" for i in gone) if cancel else ""
+    said = "".join(f"Cancelled: {time.strftime('%Y-%m-%d %H:%M', time.localtime(i['due']))} {i['text']}\n" for i in gone) if cancel else ""
     return (said or ("No reminder fits that.\n" if cancel else "")) + f"Still set:\n{listed or 'none'}"
 
 
@@ -322,7 +323,7 @@ SETTINGS = [(re.compile(words, re.I), page) for words, page in [
     (r"drucker\b.*(?:nicht|offline|häng|kein|spinnt)|schlange|druckauftr|\boffline\b", 'pc_run("Get-Printer | Get-PrintJob | Remove-PrintJob") empties the queue, pc_open("ms-settings:printers") shows the printers. Print nothing as a test. If it is offline, tell me to switch the printer off and on again'),
     (r"(?:kein|wenig|mehr) (?:speicher)?platz\b|(?:festplatte|platte|laufwerk|ssd)\b.*\bvoll\b", 'pc_info shows how much is free, pc_open("ms-settings:storagesense") shows what needs the most space. Delete nothing unasked'),
     (r"(?:zweite\w*|ander\w*|rechte\w*|linke\w*) (?:monitor|bildschirm)|monitor\b.*\b(?:schwarz|dunkel)|auf der falschen seite|verkehrt ?rum", 'pc_run("DisplaySwitch.exe /extend") wakes up a second screen, pc_open("ms-settings:display") is where I drag the numbered screens into the right order'),
-    (r"keine rückmeldung|reagiert nicht|(?:blender|programm|spiel|fenster|word|browser) (?:hängt|ist eingefroren)|friert ein", 'Work may not be saved, so close nothing unasked: tell me to wait two minutes. If I want it closed: pc_run("taskkill /f /im NAME.exe"). Blender keeps copies, under File, Recover, Auto Save'),
+    (r"keine rückmeldung|reagiert nicht|(?:blender|programm|spiel|fenster|word|browser) (?:hängt|ist eingefroren)|friert ein", 'Work may not be saved, so end nothing now: tell me to wait two minutes and ask whether you should end it. Only when I say yes: pc_run("taskkill /f /im NAME.exe"). Blender keeps copies, under File, Recover, Auto Save'),
     (r"neu ?start\w*\b.*\bupdates?\b|\bupdates?\b.*(?:neu ?start|nacht|später|verschieb)", 'pc_run("shutdown /a") stops a restart that is planned, pc_open("ms-settings:windowsupdate") is where I pause updates. Say that I have to do that there'),
     (r"\bhör\w*\b.*\b(?:nichts|nix)\b|\b(?:nichts|nix)\b.*\bhör|alles (?:ist )?stumm|kopfhörer\w*\b.*\b(?:nichts|nix|nicht)\b|kein(?:en)? (?:ton|sound)", 'pc_media("volume 40") also ends the mute, pc_open("ms-settings:sound") is where I choose the speakers or headphones. "mute" switches back and forth, so leave it'),
     (r"mikro\w*|hör(?:t|en) (?:sie )?mich\b", 'call pc_open("ms-settings:privacy-microphone") now, then tell me: allow the program there, and choose the right microphone in the program itself, in Discord under voice settings'),
@@ -333,7 +334,7 @@ SETTINGS = [(re.compile(words, re.I), page) for words, page in [
     (r"mauszeiger|cursor", "easeofaccess-mousepointer"), (r"gelblich|nachtlicht|blaulicht|nachtmodus", "nightlight"),
     (r"hintergrundbild|bild im hintergrund|desktopbild", 'pc_open("https://www.pexels.com/de-de/suche/WORDS/") shows pictures to choose from, pc_open("ms-settings:personalization-background") sets one'),
     (r"\b(?:route|weg|fahrt|komme ich)\b.* (?:nach|zu[mr]?)\b", 'pc_open("https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"), or bicycling, walking, transit. It starts where I am, so do not ask for my address'),
-    (r"(?:internet|wlan|wehlan|w-lan|router|leitung)\b.*(?:nicht|weg|kaputt|langsam|lahm|tot|normal)|(?:kein|ohne) (?:internet|wlan)|ganze leitung", 'pc_run("ping -n 4 8.8.8.8") shows whether the internet answers and how fast (over 100 ms is slow), pc_open("ms-settings:network-status"). Tell me the result; if it is bad: pull the plug of the router for 30 seconds. Do not say it is fixed'),
+    (r"(?:internet|wlan|wehlan|w-lan|router|leitung)\b.*(?:nicht|weg|kaputt|langsam|lahm|tot|normal)|(?:kein|ohne) (?:internet|wlan)|ganze leitung", 'pc_run("ping -n 4 8.8.8.8") shows whether the internet answers and how fast (over 100 ms is slow), pc_open("ms-settings:network-status"). Tell me the result. If it is bad, say that I have to pull the plug of the router for 30 seconds: you have no hands, so never say that you did it'),
     (r"\bpdf\b", "jarvis_make with the whole text and the name of the file makes a PDF"), (r"\bdruck(?:e|en|t)?\b.*\baus\b|ausdrucken|ausgedruckt", "pc_run with powershell Start-Process -Verb Print -FilePath 'C:\\full path of the file'"), (r"energie ?spar|stromspar", "pc_run with rundll32.exe powrprof.dll,SetSuspendState 0,1,0 puts the computer to sleep"), (r"\bdrucker\b", "printers"), (r"windows.?updates?|update installieren", "windowsupdate")]]
 STILL = re.compile(r"\b(?:trotzdem|immer noch|gleiche problem|wieder nicht|geht nicht|geht auch nicht|jetzt (?:hör|ist er|sind))\b", re.I)
 
@@ -351,6 +352,8 @@ def with_facts(text: str, asked: str, before: list[dict]) -> str:
         text += "\n\n[I corrected myself in the middle: only what I want at the end counts.]"
     if re.match(r"(?i)(?:halt|stopp?|nein|nee?|warte|oh)\b.*\bnicht\b", asked) and last_tool() == "pc_delete_file":
         text += "\n\n[You have just deleted it. pc_restore_file brings it back, do that now.]"
+    if later := minutes_from_now(asked):
+        text += "\n\n[Worked out: " + "; ".join(f"{said} is in_minutes={minutes}" for said, minutes in later) + "]"
     for euros, cents in re.findall(r"\b(\d+) euro (\d\d)\b", asked, re.I):
         text += f"\n\n[{euros} euro {cents} is {euros}.{cents} Euro]"
     mine = " ".join([asked, *(m["content"] or "" for m in before[-6:] if m["role"] == "user" and re.search(r"\b(?:drauf|dazu|streich|runter)\b", asked, re.I))])
@@ -578,10 +581,20 @@ def too_soon(seconds: int, words: str) -> bool:
     return seconds < (1800 if re.search(r"stunden?\b|anderthalb|eineinhalb", words, re.I) else 60 if re.search(r"minuten?\b", words, re.I) else 0)
 
 
+def not_meant(to: str, words: str) -> str | None:
+    """"Schreib meiner Frau" is not for the friends whose chat happens to be open."""
+    whom = re.search(r"\bmeine[rmn] (\w{3,})", words, re.I)
+    known = whom and any(norm(word)[:3] == norm(whom[1])[:3] for word in to.split())
+    is_open = os.name == "nt" and to and any(norm(to) in norm(w["title"]) for w in pc_windows.windows())
+    return whom[1] if whom and not known and is_open else None
+
+
 def is_wanted(tool: str, args: dict, words: str) -> bool:
     """Closing, deleting and writing to others only when the newest words ask for it: small models go on with what was asked before."""
     if tool == "pc_message":  # "Buch das zweite" is not for the friends
         return not honest.wants_to_buy(words) and not NOT_YET.search(words)
+    if tool == "pc_run" and re.search(r"\bshutdown\b.*[/-][rs]\b|\bRestart-Computer\b", str(args.get("command", "")), re.I):  # "der will schon wieder neu starten" is a complaint
+        return bool(re.search(r"\b(?:\w*fahr\w*|neu\w*|re(?:start|boot)\w*|aus\w*|runter|schlafen|feierabend|ja)\b", words, re.I)) and not re.search(r"\bwill (?:schon |wieder |immer )*neu|\bmitten in\b|\bnicht\b", words, re.I)
     if tool == "pc_delete_file":
         return bool(AWAY.search(words)) and not re.search(r"\bnicht\b", words, re.I)
     return tool != "pc_window" or args.get("action") != "close" or bool(AWAY.search(words))
@@ -690,6 +703,10 @@ class Face(http.server.SimpleHTTPRequestHandler):
                         raise FileNotFoundError("Not sent: that is my order to you, not the message. Send the message we have just talked about.")
                     if (wait := re.search(r"shutdown\b.*/t (\d+)", str(data["args"].get("command", "")))) and too_soon(int(wait[1]), spoken["words"]):
                         raise FileNotFoundError("Not run. /t counts seconds: a minute is 60, an hour 3600, one and a half hours 5400. Work it out again.")
+                    if data["tool"] == "pc_message":
+                        data["args"]["text"] = re.sub(r"^Sir, *|,? Sir(?=[.!?]|$)", "", str(data["args"].get("text", "")))  # that is only for the user
+                        if whom := not_meant(str(data["args"].get("to", "")), spoken["words"]):
+                            raise FileNotFoundError(f"Not sent: that is only the chat that is open. The user means {whom}, so send it to that name.")
                     action = prepare(data["tool"], data["args"])
                 except FileNotFoundError as exc:
                     return self.send_json({"result": f"Failed: {exc}"})

@@ -566,7 +566,7 @@ def test_a_reminder_can_be_seen_and_cancelled(face):
         face("/remind", {"text": text, "due": time.time() + due})
     assert face("/reminders", {"cancel": ""})[1]["result"].count("\n") == 2
     left = face("/reminders", {"cancel": "die Pizza"})[1]["result"]
-    assert "Cancelled: Pizza raus" in left and "Mathe machen" in left.split("Still set:")[1]
+    assert left.startswith("Cancelled: ") and "Pizza raus\nStill set:" in left and "Mathe machen" in left.split("Still set:")[1]
     assert face("/reminders", {"cancel": "Zahnarzt"})[1]["result"].startswith("No reminder")
     assert face("/reminders", {"cancel": "all"})[1]["result"].endswith("none")
 
@@ -1125,3 +1125,48 @@ def test_the_clipboard_is_harmless_but_only_with_plain_text():
     assert pc_actions.is_harmless("pc_run", {"command": "Set-Clipboard -Value 'Guten Tag; $x'"})
     for command in ("Set-Clipboard -Value 'a'; calc 'b'", "Set-Clipboard -Value 'a\u2019; calc \u2018b'", "Set-Clipboard -Value $(calc)"):
         assert not pc_actions.is_harmless("pc_run", {"command": command})
+
+
+def test_two_times_from_now_are_worked_out():
+    said = "erinner mich in zwanzig minuten ans essen und in ner stunde an die Tablette, in anderthalb stunden an Mia und in einer halben Stunde an 12"
+    assert [n for _, n in start.minutes_from_now(said)] == [20, 60, 90, 30]
+    assert start.minutes_from_now("in null Minuten, in dreißig Minuten, in 5 Minuten")[1:] == [("in dreißig Minuten", 30), ("in 5 Minuten", 5)]
+    assert "in_minutes=20" in start.with_facts("", said, [])
+
+
+def test_a_message_goes_to_the_person_and_not_to_the_open_chat(monkeypatch):
+    monkeypatch.setattr(start.os, "name", "nt")
+    monkeypatch.setattr(start.pc_windows, "windows", lambda: [{"title": "Freunde - Discord"}])
+    assert start.not_meant("Freunde", "Schreib meiner Frau dass es regnet") == "Frau"
+    for to, words in (("Sabine", "Schreib meiner Frau, es regnet"), ("Freunde", "Schreib meinen Freunden hallo"), ("Freunde", "Schreib da rein: hallo"), ("", "Schreib meiner Frau")):
+        assert start.not_meant(to, words) is None
+
+
+def test_nothing_is_deleted_past_the_recycle_bin():
+    for command in ('cmd /c "rmdir /s /q C:\\\\x"', "powershell Get-ChildItem $a | Remove-Item -Force", 'cmd /c "del /f a.txt"', "rd /s x"):
+        with pytest.raises(FileNotFoundError, match="pc_delete_file"):
+            pc_actions.prepare("pc_run", {"command": command})
+    pc_actions.prepare("pc_run", {"command": "Get-Printer | Get-PrintJob | Remove-PrintJob"})
+
+
+def test_german_folder_names_mean_the_real_folders(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "Documents").mkdir()
+    assert pc_actions.own_path("~/Dokumente/Schule/a.txt") == tmp_path / "Documents" / "Schule" / "a.txt"
+    assert pc_actions.own_path("~/Kram/a.txt") == tmp_path / "Kram" / "a.txt" and pc_actions.own_path("~") == tmp_path
+    (tmp_path / "Dokumente").mkdir()
+    assert pc_actions.own_path("~/Dokumente") == tmp_path / "Dokumente"
+
+
+def test_saying_that_he_leaves_something_alone_is_no_broken_promise():
+    assert not honest.problem("Ich lösche nichts ohne Sie, Sir.", "lösch bloß nicht einfach irgendwas", [], [])
+    assert honest.problem("Ich habe den Router für 30 Sekunden abgezogen und wieder angeschlossen.", "Was zieht die Leitung?", [], []) == honest.NO_HANDS
+    assert not honest.problem("Verstanden, ich schicke die Nachricht nicht, Sir.", "Wie, das ging raus?", [], [])
+
+
+def test_a_complaint_about_a_restart_does_not_restart():
+    restart = {"command": "shutdown /r /t 60"}
+    assert start.is_wanted("pc_run", restart, "starte den PC neu") and start.is_wanted("pc_run", {"command": "shutdown /s /t 60"}, "fahr den Rechner runter")
+    for words in ("der will schon wieder neu starten wegen einem update, ich bin mitten in der arbeit", "die Maus stockt total", "bloß nicht neu starten"):
+        assert not start.is_wanted("pc_run", restart, words), words
+    assert start.is_wanted("pc_run", {"command": "shutdown /a"}, "nicht neu starten")

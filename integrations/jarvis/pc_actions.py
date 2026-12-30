@@ -214,13 +214,19 @@ SHOWN = TEXTS | {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".mp3
                  ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".blend", ".stl", ".glb", ".obj", ".step"}
 
 
+GERMAN_FOLDERS = {"dokumente": "Documents", "bilder": "Pictures", "musik": "Music", "schreibtisch": "Desktop"}
+
+
 def own_path(text: str) -> Path:
     """A path as the language model writes it. It does not know the user's name, so C:\\Users\\Somebody means the home folder."""
     if text.lower().startswith("file:"):
         text = unquote(re.sub(r"(?i)^file:/*(?=[a-z]:|/)", "", text))
     path = Path(re.sub(r"(?i)^(?:%userprofile%|\$env:userprofile|\$home)", "~", text)).expanduser()
     parts = re.match(r"(?i)[a-z]:[\\/]users[\\/][^\\/]+[\\/]?(.*)", text)
-    return Path.home() / parts[1].replace("\\", "/") if parts and not path.exists() else path
+    path = Path.home() / parts[1].replace("\\", "/") if parts and not path.exists() else path
+    if path.is_relative_to(Path.home()) and (below := path.relative_to(Path.home()).parts) and not (Path.home() / below[0]).exists():
+        path = Path.home() / GERMAN_FOLDERS.get(below[0].casefold(), below[0]) / Path(*below[1:])  # Windows only shows these names
+    return path
 
 
 def is_own(path: str) -> bool:
@@ -564,7 +570,7 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
 BETTER_TOOL = [(re.compile(rf"^\s*(?:cd [^&]+&&? *)?(?:powershell(?:\.exe)?(?: -\w+)* [\"']?)?(?:{commands})", re.I | re.S), tool) for commands, tool in [
     (r"(?:mkdir|md)\b|New-Item\b.*Directory", "pc_new_folder"), (r"echo\b.*>|(?:Set|Add)-Content\b|Out-File\b|New-Item\b", "pc_write_file with the whole text"),
     (r"notepad(?:\.exe)?\b", "pc_write_file with the whole text to save something, pc_open to show it"),
-    (r"(?:move|ren|rename|mv|Move-Item|Rename-Item)\b", "pc_move_file"), (r"(?:del|rm|rmdir|rd|erase|Remove-Item)\b", "pc_delete_file"),
+    (r"(?:move|ren|rename|mv|Move-Item|Rename-Item)\b", "pc_move_file"), (r"(?:del|rm|rmdir|rd|erase)\b|.*\b(?:rmdir|Remove-Item|(?:rd|del|erase) [/\"']|rm -)", "pc_delete_file (or Clear-RecycleBin -Force, if I want the recycle bin empty)"),
     (r"ms-settings:|(?:explorer(?:\.exe)?|start|Start-Process|xdg-open)\b(?!.*-Verb Print)", "pc_open"), (r"echo\b", "words, not a command: say it"), (r"(?:type|cat|Get-Content)\b", "pc_read_file"),
     (r"(?:dir|ls|tree|find|where)\b", "pc_list_files or pc_find_files"),
     (r"(?!.*-Verb Print).*(?<!acrobat )\bpdf\b", "jarvis_make with the whole text of the document in task"),

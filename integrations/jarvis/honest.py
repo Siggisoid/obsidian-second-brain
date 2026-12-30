@@ -16,7 +16,7 @@ from contextlib import closing
 from pathlib import Path
 
 DONE = (r"(?:geöffnet|gestartet|geschlossen|gestellt|gesetzt|gemacht|erstellt|gebaut|gemalt|gezeichnet|gespeichert|"
-        r"notiert|gedruckt|ausgedruckt|abgebrochen|gestoppt|wiederhergestellt|geschoben|gelegt|gebracht|geholt|erinnert|abgemeldet|abgestellt|pausiert|geworfen|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|korrigiert|angepasst|kopiert|gedrückt|geklickt|"
+        r"notiert|gedruckt|ausgedruckt|abgebrochen|gestoppt|wiederhergestellt|geschoben|gelegt|gebracht|geholt|erinnert|abgemeldet|abgestellt|pausiert|geworfen|gelöscht|geschickt|gesendet|abgeschickt|abgesendet|versendet|versandt|eingestellt|angerufen|geändert|verschoben|korrigiert|angepasst|kopiert|gedrückt|geklickt|"
         r"eingegeben|abgespielt|eingeschaltet|ausgeschaltet|ausgeführt|heruntergefahren|fertiggestellt|erledigt|"
         r"aufgerufen|gedimmt|gesenkt|erhöht|gestrichen|ergänzt|minimiert|maximiert|hinzugefügt|eingetragen|entfernt|aktualisiert|umbenannt|stummgeschaltet|heruntergeregelt|zurückgesetzt|umgestellt|behoben|repariert)")
 MY_CLAIM = re.compile(rf"\bich habe\b(?!.{{0,80}}\bnicht\b)[^.!?]{{0,120}}\b{DONE}\b", re.I)
@@ -31,6 +31,9 @@ STATES = (r"(?:habe|hatte|hätte|würde|könnte|konnte|möchte|wäre|dürfte|sol
 PROMISE = re.compile(rf"\bich (?!{STATES}\b)\w+e\b|\b(?!{STATES}\b)\w+e ich\b|\bich (?:schreib|öffn|mach|such|start|schick|spiel|hör)\b|\blass(?:en sie)? mich\b|\bich muss (?:erst|zuerst|noch|nun|jetzt)\b|\bjetzt muss ich\b", re.I)
 LOOKS = re.compile(r"\bich (?:prüfe|überprüfe|schau\w*|suche|recherchiere|rufe|muss (?:erst|zuerst|noch))\b|\blass(?:en sie)? mich\b", re.I)
 ASKS = re.compile(r"\b(?:soll ich|möchtest du|möchten sie|willst du|wollen sie|darf ich)\b[^?]*\?\s*$", re.I)
+LEAVES = re.compile(r"\bich (?:lösche|schicke|sende|schließe|ändere|verschiebe|starte|öffne|mache) (?:\w+ ){0,3}(?:nichts?|kein\w*)\b", re.I)  # "Ich lösche nichts"
+BY_HAND = re.compile(r"\bich habe[^.!?]{0,60}\b(?:router|stecker|\w*kabel\w*|lüfter)\b[^.!?]{0,60}\b(?:gezogen|abgezogen|angezogen|angeschlossen|eingesteckt|ausgesteckt|gereinigt)\b", re.I)
+NO_HANDS = "You have no hands, you did not do that. Tell me in one sentence, in my language, that I have to do it myself."
 GIVES_UP = re.compile(
     r"\b(?:kann|konnte|könnte)\b[^.!?]{0,80}\b(?:nicht|kein\w*)\b|\b(?:nicht möglich|unmöglich|nicht in der lage|keinen zugriff|keine möglichkeit"
     r"|nicht gefunden|nichts gefunden|weiß ich (?:leider )?nicht|text-assistent|sprachmodell)\b|\bhabe? (?:leider )?(?:kein\w*|nicht)\b[^.!?]{0,40}"
@@ -69,6 +72,7 @@ LIKELY = [(re.compile(words, re.I), tool) for words, tool in [
     (r"\b(?:erinner\w*|reminder|wecker|timer|bescheid)\b", "jarvis_remind, or jarvis_reminders to cancel one"),
     (r"\b(?:whatsapp|wattsapp|discord|telegram)\b.{0,60}\b(?:schreib|send|schick)|\b(?:schreib|send|schick)\w*\b.{0,60}\b(?:whatsapp|wattsapp|discord|telegram|nachricht)", "pc_message(app, to, text)"),
     (r"\bschreib\w* (?:(?:der|dem|meine[rm]) )?\w+,? (?:dass|ob|wann|wo|er|sie)\b|\bschick\w*\b.{0,15}\bab\b|\bab damit\b|\bhäng\w*\b.*\bdran\b", "pc_message(app, to, text) with the whole text, on WhatsApp if we have named no app"),
+    (r"\b(?:lauter|leiser)\b", 'pc_media("volume_up") or pc_media("volume_down")'),
     (r"\bspiel\w*\b.{0,30}\b(?:von|musik|lied)\b", "pc_play(what)"),
     (r"\b(?:minuten?|stunden?)\b.{0,30}\b(?:drauf|länger|später|früher|mehr|weniger)\b", "jarvis_reminders to cancel the old one, then jarvis_remind with the new time"),
     (r"^(?:und )?(?:starte?|mach)\b.*\bneu[.!]?$", 'pc_open with the program we have just talked about'),
@@ -155,10 +159,12 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
         return LANGUAGE
     if wants_to_buy(order) and BOUGHT.search(said) and not re.search(r"\b(?:nicht|nichts|kein\w*|selbst)\b", said, re.I):
         return NOT_BOUGHT
+    if BY_HAND.search(said):
+        return NO_HANDS
     if used is not None:
         done = before + used
         waits = done and (done[-1]["name"] in IN_HAND or done[-1]["content"].startswith("Waiting for"))
-        if not waits and (PROMISE if is_order else LOOKS).search(said):
+        if not waits and (PROMISE if is_order else LOOKS).search(said) and not LEAVES.search(said):
             return GO_ON if used else AGAIN
         if done and UNWANTED in done[-1]["content"]:
             return STAYS if re.search(rf"\b{DONE}\b|\b(?:weg|zu|leer)\b", said, re.I) else None
@@ -179,7 +185,7 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
         if is_order and not done:
             if ASKS.search(said):
                 return DECIDE
-            if CLAIM.search(said) or TO_DO.search(order):
+            if CLAIM.search(said) or TO_DO.search(order) and not LEAVES.search(said):
                 return AGAIN
     return OTHER_WAY if GIVES_UP.search(said) and not said.endswith("?") else None
 

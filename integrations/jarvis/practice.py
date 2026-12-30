@@ -216,7 +216,7 @@ def pretend() -> None:
         return result
 
     start.run_action = run_action
-    start.send_to_phone = lambda text, file: note(tool="jarvis_send", args={"text": text, "file": file}, result="") or "It is on the user's phone and tablet now."
+    start.telegram.send = lambda text, file=None: note(tool="jarvis_send", args={"text": text, "file": str(file or "")}, result="") or True
 
     def order(text, improve=False):
         note(make=text, improve=improve)
