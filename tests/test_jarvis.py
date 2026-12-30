@@ -1056,3 +1056,12 @@ def test_on_the_phone_a_date_does_not_end_a_sentence(monkeypatch):
     monkeypatch.delitem(sys.modules, "phone")  # the next one gets the real library
     assert phone.sentences("Mia hat am 14. Februar Geburtstag, z. B. mit Torte. Um 8 Uhr! Ja?\nGut") == [
         "Mia hat am 14. Februar Geburtstag, z. B. mit Torte.", "Um 8 Uhr!", "Ja?", "Gut"]
+
+
+def test_a_second_start_only_opens_the_window(monkeypatch):
+    opened, answer = [], [b'{"window": null}']
+    monkeypatch.setattr(start.urllib.request, "build_opener", lambda *a: types.SimpleNamespace(open=lambda *a, **k: io.BytesIO(answer[0])))
+    monkeypatch.setattr(start, "open_window", opened.append)
+    assert start.main() == 0 and opened == [f"http://127.0.0.1:{start.UI_PORT}/"]
+    answer[0] = b"<html>something else</html>"
+    assert not start.is_running()

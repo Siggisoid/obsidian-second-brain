@@ -857,7 +857,19 @@ def open_window(url: str) -> None:
         webbrowser.open(url)
 
 
+def is_running() -> bool:
+    """Asked, because Windows lets two programs listen on one port."""
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{UI_PORT}/connect", timeout=3) as res:
+            return "window" in json.load(res)
+    except (OSError, ValueError):
+        return False
+
+
 def main() -> int:
+    if is_running():  # a second click on the icon only brings the window back
+        open_window(f"http://127.0.0.1:{UI_PORT}/")
+        return 0
     jarvis = shutil.which("jarvis")
     if not jarvis:
         sys.exit("OpenJarvis is not installed: see integrations/jarvis/README.md")
