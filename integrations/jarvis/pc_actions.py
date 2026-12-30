@@ -481,6 +481,7 @@ BETTER_TOOL = [(re.compile(rf"^\s*(?:cd [^&]+&&? *)?(?:powershell(?:\.exe)?(?: -
     (r"(?:move|ren|rename|mv|Move-Item|Rename-Item)\b", "pc_move_file"), (r"(?:del|rm|rmdir|rd|erase|Remove-Item)\b", "pc_delete_file"),
     (r"(?:explorer(?:\.exe)?|start|Start-Process|xdg-open)\b(?!.*-Verb Print)", "pc_open"), (r"echo\b", "words, not a command: say it"), (r"(?:type|cat|Get-Content)\b", "pc_read_file"),
     (r"(?:dir|ls|tree|find|where)\b", "pc_list_files or pc_find_files"),
+    (r".*(?<!acrobat )\bpdf\b", "jarvis_make with the whole text of the document in task"),
     (r"(?:wmic|systeminfo|hostname|uptime|ifconfig|ip)\b|ipconfig(?! */(?:rel|ren|flush))", "pc_info")]]
 
 

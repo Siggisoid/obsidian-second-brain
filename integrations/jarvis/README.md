@@ -60,7 +60,7 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 
 The first start downloads the speech model. Setup can be run again at any time: it keeps your other MCP servers, enabled tools and an edited persona, and saves the first `config.toml` as `config.toml.before-obsidian`.
 
-**Model.** Use `qwen3.5:4b`: `ollama pull qwen3.5:4b`, then `jarvis config set intelligence.default_model qwen3.5:4b`. In a test with 8 requests such as "Öffne Spotify" it called the right kind of tool every time, in about a second on an RTX 5070 Ti. `qwen3.5:9b` often only said it would (3 and 4 of 8), so bigger is not better here.
+**Model.** Use `qwen3.5:9b`: `ollama pull qwen3.5:4b`, then `jarvis config set intelligence.default_model qwen3.5:4b`. In a test with 8 requests such as "Öffne Spotify" it called the right kind of tool every time, in about a second on an RTX 5070 Ti. `qwen3.5:9b` often only said it would (3 and 4 of 8), so bigger is not better here.
 
 **Voice.** Answers use a German voice installed on your computer, never a cloud voice. If none is installed, the answer appears as text only. Add one in the system settings for speech.
 
