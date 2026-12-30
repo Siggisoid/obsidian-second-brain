@@ -23,7 +23,9 @@ export async function createMap(box, room) {
   await new Promise((done, failed) => { map.once("style.load", done); setTimeout(() => failed(new Error("no map")), 12000); });
   const layers = map.getStyle().layers, isLabel = (l) => l.type === "symbol" && JSON.stringify(l.layout?.["text-field"] ?? "").includes("name");
   for (const l of layers) if (isLabel(l)) map.setLayoutProperty(l.id, "text-field", ["coalesce", ["get", "name:de"], ["get", "name:latin"], ["get", "name"]]);
-  const label = layers.find((l) => l.type === "symbol")?.id, street = layers.find((l) => l["source-layer"] === "transportation")?.id;
+  for (const l of layers) if (/^label_(city|town)/.test(l.id)) map.setLayerZoomRange(l.id, l.minzoom ?? 0, 14); // nobody needs "Berlin" in the middle of a street
+  const houses = layers.filter((l) => l.type === "fill-extrusion").map((l) => l.id), high = layers.findIndex((l) => l.id === houses.at(-1));
+  const label = layers.find((l, i) => i > high && l.type === "symbol")?.id, street = layers.find((l) => l["source-layer"] === "transportation")?.id;
   map.addSource("above", ABOVE);
   map.addLayer({ id: "above", type: "raster", source: "above", layout: { visibility: "none" } }, street);
   map.addSource("way", { type: "geojson", data: shape([]) });
@@ -85,7 +87,12 @@ export async function createMap(box, room) {
       return state;
     },
     view(view) {
-      if (view === "satellite" || view === "map") map.setLayoutProperty("above", "visibility", view === "satellite" ? "visible" : "none");
+      if (view === "satellite" || view === "map") {
+        const above = view === "satellite";
+        map.setLayoutProperty("above", "visibility", above ? "visible" : "none");
+        for (const id of houses) map.setLayoutProperty(id, "visibility", above ? "none" : "visible");
+        if (above) { follows = false; move({ zoom: Math.min(14, map.getZoom()), pitch: 0, bearing: 0 }); } // closer than this the picture has no more detail
+      }
       else if (view === "follow") { follows = true; last = null; }
       else if (view === "whole") { follows = false; if (way) fit(way.line); }
       else move({ closer: { zoom: map.getZoom() + 1.6 }, farther: { zoom: map.getZoom() - 1.6 }, "3d": { zoom: Math.max(16, map.getZoom()), pitch: 62 }, flat: { pitch: 0, bearing: 0 }, turn: { bearing: map.getBearing() + 90 } }[view] || {});

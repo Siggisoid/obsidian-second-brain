@@ -76,8 +76,13 @@ def pictures(what: str) -> dict:
                   pithumbsize=640, exintro=1, explaintext=1, exsentences=2, exlimit=4, inprop="url").get("query", {}).get("pages", {})
     pages = sorted(pages.values(), key=lambda p: p["index"])
     found = [{"src": p["thumbnail"]["source"], "title": p["title"], "page": p["fullurl"]} for p in pages[:2] if "thumbnail" in p]
-    more = fetch(COMMONS, action="query", format="json", generator="search", gsrnamespace=6, gsrsearch=f"filetype:bitmap {what}", gsrlimit=6, prop="imageinfo",
-                 iiprop="url", iiurlwidth=640).get("query", {}).get("pages", {})
+    for _ in range(3):
+        more = fetch(COMMONS, action="query", format="json", generator="search", gsrnamespace=6, gsrsearch=f"filetype:bitmap {what}", gsrlimit=6, prop="imageinfo",
+                     iiprop="url", iiurlwidth=640)
+        if "error" not in more:
+            break
+        time.sleep(0.7)  # "too busy" now and then, for a moment
+    more = more.get("query", {}).get("pages", {})
     for page in sorted(more.values(), key=lambda p: p["index"]):
         info = page["imageinfo"][0]
         found.append({"src": info["thumburl"], "title": re.sub(r"^File:|\.\w+$", "", page["title"]), "page": info["descriptionurl"]})
