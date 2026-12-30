@@ -415,7 +415,9 @@ def try_change(folder: Path, run_browser, shot: Path, state: str = "idle") -> li
                 # The states come from outside: the module keeps them to itself.
                 page = page.replace("function setState(next) {", "addEventListener('pretend', (e) => setState(e.detail)); function setState(next) {", 1)
                 after = {"idle": "", "memory": 'document.querySelector("#memory").click();'}.get(state, f'dispatchEvent(new CustomEvent("pretend", {{ detail: "{state}" }}));')
-                return self.send((page[:begin] + SPY.replace("\n", " ") + f"<script>setTimeout(() => {{ {after} }}, 4500);</script>" + page[begin:]).encode(), "text/html; charset=utf-8")
+                return self.send((page[:begin] + SPY.replace("\n", " ") + f"<script>setTimeout(() => {{ {after} }}, 4500); new Image().src = '/wait';</script>" + page[begin:]).encode(), "text/html; charset=utf-8")
+            if path == "/wait":  # the browser takes the picture when everything is loaded: this comes last, whatever the speed of the computer
+                time.sleep(8)
             if path == "/events":
                 asked.append(1)
                 return self.send(json.dumps(EVENTS).encode())
@@ -431,7 +433,7 @@ def try_change(folder: Path, run_browser, shot: Path, state: str = "idle") -> li
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pretended) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         run_browser(f"http://127.0.0.1:{server.server_port}/", "--host-resolver-rules=MAP * 0.0.0.0, EXCLUDE 127.0.0.1", "--enable-unsafe-swiftshader", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
-                    "--window-size=1280,860", "--virtual-time-budget=9000", f"--screenshot={shot}")
+                    "--window-size=1280,860", f"--screenshot={shot}")
         server.shutdown()
     problems = list(dict.fromkeys(failed))[:6]
     if not asked:
