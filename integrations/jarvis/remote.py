@@ -128,10 +128,22 @@ class Telegram:
     def __init__(self, accounts: Accounts, answer, transcribe):
         self.accounts, self.answer, self.transcribe = accounts, answer, transcribe
 
-    def send(self, text: str):
+    def send(self, text: str, file: Path | None = None) -> bool:
+        """To the user's own phone and tablet. False while none is connected."""
         account = self.accounts.load().get("telegram") or {}
-        if "chat" in account:
-            telegram_call(account["token"], "sendMessage", chat_id=account["chat"], text=text[:4000])
+        if "chat" not in account:
+            return False
+        if file:
+            kind = "photo" if file.suffix.lower() in {".jpg", ".jpeg", ".png"} and file.stat().st_size < 10_000_000 else "document"
+            fields = {"chat_id": account["chat"], "caption": text[:1000]}
+            body = b"".join(f'--x7f3\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode() for key, value in fields.items())
+            body += f'--x7f3\r\nContent-Disposition: form-data; name="{kind}"; filename="{file.name.replace(chr(34), "")}"\r\n\r\n'.encode()
+            url = f"{TELEGRAM}/bot{account['token']}/send{kind.title()}"
+            request = urllib.request.Request(url, body + file.read_bytes() + b"\r\n--x7f3--\r\n", {"Content-Type": "multipart/form-data; boundary=x7f3"})
+            with urllib.request.urlopen(request, timeout=100):
+                return True
+        telegram_call(account["token"], "sendMessage", chat_id=account["chat"], text=text[:4000])
+        return True
 
     def handle(self, account: dict, message: dict):
         chat, text = message["chat"]["id"], message.get("text", "")

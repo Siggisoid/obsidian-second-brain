@@ -415,6 +415,7 @@ def test_telegram_answers_only_the_paired_chat(accounts, monkeypatch):
     assert len(write(7, "/start 12345678")) == 1 and accounts.load()["telegram"]["chat"] == 7
     assert write(7, "hallo") == ["echo hallo"]
     assert write(666, "/start 12345678") == [] and write(666, "hallo") == []
+    assert bot.send("Hallo") and sent[-1] == ("sendMessage", {"chat_id": 7, "text": "Hallo"})
     assert start.accounts.public()["telegram"] == {"name": "bot", "code": "12345678", "linked": True}
 
 

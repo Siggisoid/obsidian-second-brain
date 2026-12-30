@@ -28,12 +28,12 @@ NO_WINDOW = "Not possible: the Jarvis window (start.py) is not running."
 mcp = FastMCP("jarvis-pc")
 
 
-def call_face(path: str, data: dict) -> dict:
+def call_face(path: str, data: dict, timeout: int = 25) -> dict:
     request = urllib.request.Request(
         FACE + path, json.dumps(data).encode("utf-8"), {"Content-Type": "application/json"}
     )
     # No proxy: this never leaves the computer.
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=25) as res:
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=timeout) as res:
         return json.load(res)
 
 
@@ -232,6 +232,16 @@ def jarvis_make(task: str, improve: bool = False) -> str:
     improve=true changes the newest result, or the one you are working on ("mach die Beine dicker", "und in lila")."""
     try:
         return call_face("/make", {"task": task, "improve": improve})["result"]
+    except (OSError, KeyError):
+        return NO_WINDOW
+
+
+@mcp.tool()
+def jarvis_send(text: str, file: str = "") -> str:
+    """Send something to the user's OWN phone and tablet: a text, and with `file` a picture or document from this computer
+    ("Schick mir die Einkaufsliste aufs Handy"). For messages to other people use pc_message."""
+    try:
+        return call_face("/send", {"text": text, "file": file}, timeout=110)["result"]
     except (OSError, KeyError):
         return NO_WINDOW
 

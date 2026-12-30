@@ -47,7 +47,9 @@ import remote
 from pc_actions import (
     describe,
     is_harmless,
+    is_own,
     name_target,
+    own_path,
     prepare,
     run_action,
     spoken_names,
@@ -290,6 +292,20 @@ def converse(channel: str, text: str) -> str:
     return answer
 
 
+def send_to_phone(text: str, name: str) -> str:
+    file = own_path(name) if name else None
+    if file and not (is_own(name) and file.is_file()):
+        return f"Not sent: there is no file {name} among the user's own files. pc_find_files finds it."
+    if file and file.stat().st_size > 49_000_000:
+        return "Not sent: Telegram takes files up to 50 MB."
+    try:
+        sent = telegram.send(text, file)
+    except OSError as exc:
+        return f"Not sent: Telegram does not answer ({type(exc).__name__})."  # not the text: it can hold the key
+    return "It is on the user's phone and tablet now." if sent else (
+        "Not sent: no phone is connected yet. The user does that once in the Jarvis window, under Verbinden, Telegram.")
+
+
 def deliver_reminders(telegram: remote.Telegram) -> None:
     """Due reminders also go to Telegram, and by phone when the user wanted a call."""
     done = set()
@@ -322,6 +338,9 @@ def phone_service() -> None:
             if account and (process := start_helper("phone.py", ["pjsua2-wheel==2.15.3"], str(accounts.path), python="3.12")):
                 phone_process.append(process)
         time.sleep(1)
+
+
+telegram = remote.Telegram(accounts, converse, transcribe)
 
 
 def announce(text: str, model: str | None) -> None:
@@ -489,6 +508,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 item = {"text": str(data["text"]), "due": float(data["due"]), "call": data.get("call") is True}
                 change_reminders(lambda items: [*items, item])
                 return self.send_json({"ok": True})
+            if self.path == "/send":
+                return self.send_json({"result": send_to_phone(str(data["text"]), str(data["file"]))})
             if self.path == "/reminders":
                 return self.send_json({"result": reminders(str(data["cancel"]))})
             if self.path == "/decide":
@@ -675,7 +696,6 @@ def main() -> int:
         server = subprocess.Popen([jarvis, "serve", "--host", "127.0.0.1", "--port", str(API_PORT)],
                                   env=with_gpu_library({"JARVIS_NUM_CTX": "32768", **os.environ}))
         voice = start_helper("voice.py", ["supertonic==1.3.1", "sherpa-onnx==2.0.4"], os.environ.get("JARVIS_VOICE", "M5"))
-        telegram = remote.Telegram(accounts, converse, transcribe)
         for work in (telegram.run, phone_service, bench.run):
             threading.Thread(target=work, daemon=True).start()
         threading.Thread(target=deliver_reminders, args=(telegram,), daemon=True).start()

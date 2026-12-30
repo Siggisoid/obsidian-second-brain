@@ -189,6 +189,7 @@ def pretend() -> None:
         return result
 
     start.run_action = run_action
+    start.send_to_phone = lambda text, file: note(tool="jarvis_send", args={"text": text, "file": file}, result="") or "It is on the user's phone and tablet now."
     start.bench.order = lambda text, improve=False: note(make=text, improve=improve) or "started"
     start.bench.works = lambda: [USER / "2026-12-29 3D-Hand"]
 
