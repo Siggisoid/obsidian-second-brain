@@ -198,6 +198,8 @@ def understand(text: str) -> tuple[str, dict, str] | None:
     if level := re.fullmatch(rf"(?:mach |stell |stelle )?(?:die |den )?(?:lautstärke|ton|musik|volume)(?: auf)? (\d{{1,3}}|{'|'.join(NUMBERS)}) ?(?:%|prozent)?", said):
         share = min(100, int(NUMBERS.get(level[1], level[1])))
         return "pc_media", {"action": f"volume {share}"}, f"Lautstärke {share} Prozent."
+    if re.fullmatch(r"(?:kannst(?: du)? |du sollst |du kannst )?(?:rufe? mich(?: bitte| mal| doch| jetzt| kurz| gleich)* an|mich(?: bitte| mal| doch| jetzt| kurz| gleich)* anrufen)", said):
+        return "call", {}, "Ihr Telefon klingelt gleich, Sir."
     for pattern, action, answer in MEDIA:
         if re.fullmatch(pattern, said):
             return "pc_media", {"action": action}, answer

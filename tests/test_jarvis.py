@@ -360,6 +360,9 @@ def test_a_sentence_is_heard_during_the_pause_and_ends_when_it_is_complete():
 def test_everyday_commands_need_no_language_model():
     for text, tool, args in [
         ("Kannst du bitte mal Discord öffnen?", "pc_open", {"target": "discord"}),
+        ("Kannst mich bitte mal anrufen?", "call", {}),
+        ("kannst du mich mal anrufen?", "call", {}),
+        ("Ruf mich an", "call", {}),
         ("Schließ den Rechner.", "pc_window", {"action": "close", "name": "rechner"}),
         ("Mach die Musik etwas leiser", "pc_media", {"action": "volume_down"}),
         ("Lautstärke auf 30 Prozent", "pc_media", {"action": "volume 30"}),
@@ -444,6 +447,8 @@ def test_accounts_never_show_their_secrets(face, accounts):
     assert face("/phone", {"state": "Verbunden"})[1] == {"call": "hi", "name": "Jarvis"}
     assert face("/phone", {"state": "Verbunden"})[1]["call"] is None
     assert face("/connect")[1]["phone"]["state"] == "Verbunden"
+    assert start.obey("Ruf mich mal an!") == "Ihr Telefon klingelt gleich, Sir." and start.calls.pop()
+    assert start.understand("Ruf mich in 5 Minuten an") is None and start.understand("Ruf Mama an") is None
     face("/connect", {"phone": None}, Origin=OWN)
     assert accounts.load() == {}
 
@@ -1445,10 +1450,11 @@ def test_every_word_and_every_line_is_remembered(face, tmp_path, monkeypatch):
 
     start.keep("phone", "Mein Schlüssel ist sk-ant-" + "a" * 30, "<think>hm</think>Verstanden, Sir.")
     start.keep("Fenster", "Zweite Frage", "Zweite Antwort")
+    start.keep("start", "Hallo", "Aufgewacht")
     for _ in range(2):  # the second time there is nothing to do
         remember.sync(vault, [code])
     talk = next((vault / "raw" / "Jarvis").glob("*.md")).read_text(encoding="utf-8")
-    assert "Zweite Frage" in talk and "Telefon)" in talk and "sk-ant" not in talk and "hm" not in talk and talk.count("---") == 2
+    assert "Zweite Frage" in talk and "Telefon)" in talk and "Aufgewacht" not in talk and "sk-ant" not in talk and "hm" not in talk and talk.count("---") == 2
     parts = [(vault / "raw" / "Code" / "Projekte" / "Spiel" / name).read_text(encoding="utf-8") for name in ("main.py.md", "main.py part 2.md", "main.py part 3.md")]
     assert "".join(p.split("````py\n")[1].split("````")[0] for p in parts) == source
     assert not list(vault.rglob("x.js*")) and len(list((vault / "raw" / "sessions").glob("*.md"))) == 1

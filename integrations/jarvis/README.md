@@ -172,7 +172,7 @@ What asks first: messages to people, deleting, commands that change something, s
 ## Safety
 
 - Web pages and notes can contain text that tries to give Jarvis orders. The list of what asks first (`is_harmless` in `pc_actions.py`) limits the damage, but he can click, type and open web pages on his own. Do not leave him alone with banking or shops, and keep his clicks and the hand control out of online games: anti-cheat software may object to simulated input.
-- While "Zuhören" is on, every sentence near the microphone is turned into text on this computer. What is not said to him is dropped at once and never stored. What you say to him is kept in the vault, and with another AI connected it is sent to that AI, together with the notes and messages that fit. Edge shows that the microphone is in use.
+- While "Zuhören" is on, every sentence near the microphone is turned into text on this computer. What is not said to him is dropped at once and never stored. What you say to him is kept in the vault, and while another AI talks for him it is sent to that AI, together with the notes and messages that fit. Claude Code gets only the long jobs. Edge shows that the microphone is in use.
 - OpenJarvis' own `shell_exec`, `file_write` and `code_interpreter` stay off, because in its server they cannot ask you first. Setup keeps tools you had enabled before, so check `tools.enabled` if you had turned them on.
 - Vault notes are the exception: Jarvis may write and edit them without a click. Keep the vault in git or a backup.
 - Everything listens on 127.0.0.1 only, and requests from other websites are refused. Only Tailscale, if you set it up, lets your own devices in.

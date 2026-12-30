@@ -342,6 +342,12 @@ def obey(text: str) -> str | None:
     tool, args, answer = command
     if tool == "say":
         return answer
+    if tool == "call":
+        if not accounts.load().get("phone"):
+            return "Dafür fehlt mir noch eine Telefonnummer, Sir. Sie tragen sie unter Verbinden ein."
+        calls.append("Sie wollten, dass ich anrufe. Was kann ich für Sie tun, Sir?")
+        did(text, honest.tool_messages("jarvis_call", {"message": calls[-1]}, "The user's phone rings in a moment."))
+        return answer
     if tool in {"make", "improve", "progress", "show", "halt"}:
         answer = about_work(tool, **args)
         if answer and tool in {"make", "improve"}:
@@ -558,6 +564,8 @@ def think(complete, body: bytes, hint: str = "", channel: str = "Fenster") -> by
 
 def keep(channel: str, said: str, answer: str) -> None:
     """Into the memory, word for word. Never at the price of the answer."""
+    if channel == "start":  # his own greeting that loads the model
+        return
     try:
         remember.talk(vault_ops.resolve_vault(), {"phone": "Telefon", "telegram": "Telegram"}.get(channel, channel), said,
                       re.sub(r"<think>.*?</think>", "", answer, flags=re.S).strip())
