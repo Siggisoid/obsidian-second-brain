@@ -38,12 +38,17 @@ WHO = ("https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/7829d
 
 engine = TTS(auto_download=True, intra_op_num_threads=4)  # more threads are slower
 style = engine.get_voice_style(sys.argv[1] if len(sys.argv) > 1 else "M5")
-lock = threading.Lock()
+speaking, listening = threading.Lock(), threading.Lock()
+
+
+def wav(text: str) -> bytes:
+    with speaking:  # outside of the cache: who asks for a sentence that is just being made gets that one
+        return made(text)
 
 
 @functools.lru_cache(200)  # "Lauter." comes often
-def wav(text: str) -> bytes:
-    with lock, tempfile.TemporaryDirectory() as folder:
+def made(text: str) -> bytes:
+    with tempfile.TemporaryDirectory() as folder:
         sound, _ = engine.synthesize(text, voice_style=style, total_steps=STEPS, lang="de")
         path = Path(folder) / "a.wav"
         engine.save_audio(sound, str(path))
@@ -65,7 +70,7 @@ def listener() -> sherpa_onnx.SpeakerEmbeddingExtractor:
 def voiceprint(sound: bytes) -> list[float]:
     with wave.open(io.BytesIO(sound)) as file:
         samples = np.frombuffer(file.readframes(file.getnframes()), np.int16).astype(np.float32) / 32768
-    with lock:
+    with listening:
         stream = listener().create_stream()
         stream.accept_waveform(16000, samples)
         stream.input_finished()

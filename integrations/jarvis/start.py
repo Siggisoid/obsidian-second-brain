@@ -62,7 +62,7 @@ from pc_actions import (
 from setup_jarvis import HAND_FILES, REPO_ROOT, SERVER_NAME, SERVERS_FILE, openjarvis_home
 from work import PACKAGES, Workbench, works_home
 
-from commands import JOKES, clock_time, dates_in, politely, understand
+from commands import JOKES, MEDIA, POLITE_WORDS, clock_time, dates_in, politely, understand
 
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "obsidian-mcp-server"))
 
@@ -81,6 +81,8 @@ REMINDER_SECONDS = 10
 OPEN_TASK = re.compile(r"^\s*[-*+] \[ \] +(\S.*)$", re.M)
 
 # Keep the model loaded, and small next to a game.
+OLLAMA = "http://127.0.0.1:11434/api/"
+CONTEXT = os.environ.get("JARVIS_NUM_CTX", "32768")
 OLLAMA_SPEED = {"OLLAMA_KEEP_ALIVE": "-1", "OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_NUM_PARALLEL": "1"}
 
 lock = threading.Lock()
@@ -171,9 +173,30 @@ def wait_for_yes(action: dict) -> None:
             waiting[secrets.token_urlsafe(16)] = action
 
 
+def prepare_voice(text: str) -> None:
+    """Let the voice make these sentences now, so that they are ready when the window asks for them one by one."""
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for sentence in re.split(r"(?<=[.!?:])\s+", text.strip()):
+        try:
+            with direct.open(f"http://127.0.0.1:{VOICE_PORT}/say", sentence.encode(), timeout=30):
+                pass
+        except OSError:
+            return  # no voice, or still starting
+
+
+def last_tool() -> str:
+    """The tool of the newest order that needed one."""
+    return next((m["name"] for used in reversed(deeds.values()) for m in reversed(used) if m["role"] == "tool"), "")
+
+
+GO_ON_PLAYING = re.compile(r"(?:(?:ok|okay|so|gut|und|jetzt|dann|mach|es)[ ,.]*)*weiter(?: ?geht'?s| ?machen| ?spielen)?(?: bitte| jetzt)?[.!]?", re.I)
+
+
 def obey(text: str) -> str | None:
     """Carry out an everyday command at once. None: a matter for the language model."""
     command = understand(text)
+    if command is None and GO_ON_PLAYING.fullmatch(text.strip()) and last_tool() in {"pc_media", "pc_play"}:
+        command = "pc_media", {"action": "play_pause"}, "Weiter geht es, Sir."
     if command is None:
         return None
     tool, args, answer = command
@@ -191,6 +214,9 @@ def obey(text: str) -> str | None:
         if tool == "pc_run" and not is_harmless(**action):  # shutting down closes programs with unsaved work
             wait_for_yes(action)
             return answer
+        if tool in {"pc_open", "pc_window"}:
+            answer = politely(answer)
+        threading.Thread(target=prepare_voice, args=(answer,), daemon=True).start()
         result = run_action(**action)
     except (OSError, ValueError):
         return None  # the simple way is closed, the language model looks for another one
@@ -199,7 +225,7 @@ def obey(text: str) -> str | None:
     did(text, honest.tool_messages(tool, args, result))
     if "in front now" in result:
         return politely(f"{args['target']} ist schon offen, ich hole es nach vorn.")
-    return politely(answer) if tool in {"pc_open", "pc_window"} else answer
+    return answer
 
 
 def local_api(path: str, body: bytes | None = None, kind: str = "application/json"):
@@ -260,7 +286,8 @@ SETTINGS = [(re.compile(words, re.I), page) for words, page in [
     (r"dunkelmodus|dunkles design|dark ?mode|alles (?:in |auf )?(?:schwarz|dunkel)", DARK), (r"blue?tooth|blutuf|blutut", "bluetooth"),
     (r"riesig und verschwommen|auflösung|alles (?:ist )?(?:auf einmal )?(?:so )?(?:riesig|winzig|verschwommen)|auf dem kopf|bildschirm gedreht", "display"),
     (r"mauszeiger|cursor", "easeofaccess-mousepointer"), (r"gelblich|nachtlicht|blaulicht|nachtmodus", "nightlight"),
-    (r"hintergrundbild|bild im hintergrund|desktopbild", "personalization-background"), (r"mikro\w*|hör(?:t|en) mich nicht", "privacy-microphone"),
+    (r"hintergrundbild|bild im hintergrund|desktopbild", 'pc_open("https://www.pexels.com/de-de/suche/WORDS/") shows pictures to choose from, pc_open("ms-settings:personalization-background") sets one'),
+    (r"\b(?:route|weg|fahrt|komme ich)\b.* (?:nach|zu[mr]?)\b", 'pc_open("https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"), or bicycling, walking, transit. It starts where I am, so do not ask for my address'), (r"mikro\w*|hör(?:t|en) mich nicht", "privacy-microphone"),
     (r"(?:internet|wlan|wehlan|w-lan)\b.*(?:nicht|weg|kaputt|langsam|tot)|(?:kein|ohne) (?:internet|wlan)", "network-status"),
     (r"\bdruck(?:e|en|t)?\b.*\baus\b|ausdrucken|ausgedruckt", "pc_run with powershell Start-Process -Verb Print -FilePath 'C:\\full path of the file'"), (r"energie ?spar|stromspar", "pc_run with rundll32.exe powrprof.dll,SetSuspendState 0,1,0 puts the computer to sleep"), (r"drucker", "printers"), (r"windows.?updates?|update installieren", "windowsupdate"), (r"kein(?:en)? (?:ton|sound)", "sound")]]
 
@@ -273,7 +300,12 @@ def with_facts(text: str, asked: str, before: list[dict]) -> str:
         text += f"\n\n[A joke, if I want one: {random.choice([j for j in JOKES if j[:25] not in told_before] or JOKES)}]"
     if page := next((page for words, page in SETTINGS if words.search(asked)), None):
         text += f"\n\n[For this, if it is needed: {page if ' ' in page else 'pc_open ms-settings:' + page}]"
-    if hit := LISTS.search(asked):
+    if re.search(r"\b(?:nein|ne|nee|nö),? quatsch\b|\bach (?:ne|nee|nein)\b|\bnee,? warte\b", asked, re.I):
+        text += "\n\n[I corrected myself in the middle: only what I want at the end counts.]"
+    if re.match(r"(?i)(?:halt|stopp?|nein|nee?|warte|oh)\b.*\bnicht\b", asked) and last_tool() == "pc_delete_file":
+        text += "\n\n[You have just deleted it. pc_restore_file brings it back, do that now.]"
+    mine = " ".join([asked, *(m["content"] or "" for m in before[-6:] if m["role"] == "user" and re.search(r"\b(?:drauf|dazu|streich|runter)\b", asked, re.I))])
+    if hit := LISTS.search(mine):
         text += f"\n\n[Files with this name: {find_files(hit[1])}]"
     if when := clock_time(asked, before=earlier):
         text += f"\n\n[If this is about a reminder or an alarm, the time that is meant is at={when}]"
@@ -425,6 +457,8 @@ telegram = remote.Telegram(accounts, converse, transcribe)
 
 def announce(text: str, model: str | None) -> None:
     """A long job has ended: the window says it and shows the object, Telegram gets it too."""
+    if not bench.waiting:  # the job had the graphics card to itself
+        threading.Thread(target=warm_up, daemon=True).start()
     item = {"text": text, "due": time.time(), "made": model or ""}
     change_reminders(lambda items: [*items, item])
 
@@ -453,7 +487,7 @@ def about_work(kind: str, task: str = "") -> str | None:
     """Orders and questions about long jobs, in the words Jarvis says. None: a matter for the language model."""
     now = bench.status()
     if kind == "show":
-        if not is_recent(""):
+        if not now and not is_recent(""):
             return None
         work = next(iter(bench.works()), None)
         found = work and next((f for pattern in ("*.html", "*.docx", "*.xlsx", "*.pptx", "*.pdf", "picture.png", "scene.blend") for f in work.glob(pattern)), None)
@@ -482,8 +516,15 @@ AWAY = re.compile(r"\b(?:zu|zumachen|schließ\w*|schliess\w*|weg\w*|raus\w*|been
                   r"räum\w*|aufräum\w*|feierabend|nur|runter|close|delete|ja|jo|ok|okay|genau|mach das|mach es|bitte)\b", re.I)
 
 
+def too_soon(seconds: int, words: str) -> bool:
+    """Minutes or hours taken for seconds: the computer would go off in the middle of something."""
+    return seconds < (1800 if re.search(r"stunden?\b|anderthalb|eineinhalb", words, re.I) else 60 if re.search(r"minuten?\b", words, re.I) else 0)
+
+
 def is_wanted(tool: str, args: dict, words: str) -> bool:
-    """Closing and deleting only when the newest words ask for it: small models go on with what was asked before."""
+    """Closing, deleting and writing to others only when the newest words ask for it: small models go on with what was asked before."""
+    if tool == "pc_message":  # "Buch das zweite" is not for the friends
+        return not honest.BUY.search(words)
     if tool == "pc_delete_file":
         return bool(AWAY.search(words)) and not re.search(r"\bnicht\b", words, re.I)
     return tool != "pc_window" or args.get("action") != "close" or bool(AWAY.search(words))
@@ -588,6 +629,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
                         raise FileNotFoundError("The user wants a mail. Use pc_open with mailto:?subject=...&body=..., now.")
                     if not is_wanted(data["tool"], data["args"], spoken["words"]):
                         raise FileNotFoundError(f"Not done. {honest.UNWANTED}. Read the order again and do only what it says.")
+                    if (wait := re.search(r"shutdown\b.*/t (\d+)", str(data["args"].get("command", "")))) and too_soon(int(wait[1]), spoken["words"]):
+                        raise FileNotFoundError("Not run. /t counts seconds: a minute is 60, an hour 3600, one and a half hours 5400. Work it out again.")
                     action = prepare(data["tool"], data["args"])
                 except FileNotFoundError as exc:
                     return self.send_json({"result": f"Failed: {exc}"})
@@ -739,11 +782,19 @@ def warm_up() -> None:
         file.setsampwidth(2)
         file.setframerate(16000)
         file.writeframes(bytes(32000))
-    for work in (lambda: transcribe(quiet.getvalue()), lambda: chat("start", "Hallo")):
+    for work in (lambda: transcribe(quiet.getvalue()), lambda: chat("start", "Hallo"), keep_model):
         try:
             work()
         except (OSError, ValueError, KeyError):
             pass  # the first real request shows what is wrong
+    prepare_voice(" ".join([*filter(None, POLITE_WORDS), *(answer for *_, answer in MEDIA)]))
+
+
+def keep_model() -> None:
+    """An Ollama that runs on its own forgets the model after five quiet minutes, and the next answer takes many seconds."""
+    given = {"model": local_api("info")["model"], "keep_alive": -1, "options": {"num_ctx": int(CONTEXT)}}
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"{OLLAMA}generate", json.dumps(given).encode(), timeout=120):
+        pass
 
 
 def start_ollama() -> None:
@@ -806,7 +857,7 @@ def main() -> int:
     start_ollama()
     with ui:
         server = subprocess.Popen([jarvis, "serve", "--host", "127.0.0.1", "--port", str(API_PORT)],
-                                  env=with_gpu_library({"JARVIS_NUM_CTX": "32768", **os.environ}))
+                                  env=with_gpu_library({**os.environ, "JARVIS_NUM_CTX": CONTEXT}))
         voice = start_helper("voice.py", ["supertonic==1.3.1", "sherpa-onnx==2.0.4"], os.environ.get("JARVIS_VOICE", "M5"))
         for work in (telegram.run, phone_service, bench.run):
             threading.Thread(target=work, daemon=True).start()

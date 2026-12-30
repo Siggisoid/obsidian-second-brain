@@ -61,7 +61,7 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 
 The first start downloads the speech model. Setup can be run again at any time: it keeps your other MCP servers, enabled tools and an edited persona, and saves the first `config.toml` as `config.toml.before-obsidian`.
 
-**Model.** Use `qwen3.5:9b`: `ollama pull qwen3.5:9b`, then `jarvis config set intelligence.default_model qwen3.5:9b`. It takes 7 GB of the graphics card and answers most orders in one to three seconds on an RTX 5070 Ti. All practice talks (`practice.py`) ran with it. `qwen3.5:4b` takes 3 GB and is the choice for a card with 8 GB or less; it saw only a few of them.
+**Model.** Use `qwen3.5:9b`: `ollama pull qwen3.5:9b`, then `jarvis config set intelligence.default_model qwen3.5:9b`. Jarvis keeps it loaded while he runs, so the first order after a break is as fast as the others. It takes 7 GB of the graphics card and answers most orders in one to three seconds on an RTX 5070 Ti. All practice talks (`practice.py`) ran with it. `qwen3.5:4b` takes 3 GB and is the choice for a card with 8 GB or less; it saw only a few of them.
 
 **Voice.** Answers use a German voice installed on your computer, never a cloud voice. If none is installed, the answer appears as text only. Add one in the system settings for speech.
 

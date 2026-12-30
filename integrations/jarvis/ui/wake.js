@@ -38,6 +38,10 @@ export function verdict(text) {
   return /^(?:(?:ja|jap|jep|yes|okay|ok|klar) ?)+$|^(?:ja|jo|jawohl|ja bitte|ja mach|mach|mach das|mach es|ok|okay|klar|gerne)$/.test(said) ? true : null;
 }
 
+/** The user paused, but the sentence wants to go on: "Schreib Lukas, dass", "Mach das Licht und ähm". */
+export const isUnfinished = (text) => /(?:\.\.\.|,|-)\s*$/.test(text) ||
+  /(?:^| )(?:und|oder|aber|denn|dass|weil|wenn|ob|also|ähm?|öhm?|hm+|mit|für|von|vom|bei|beim|in|im|am|auf|zum|zur|nach|über|unter|der|die|den|dem|des|ein|eine|einen|einem|einer|mein|meine|meinen|meinem|meiner|ich|du|er|wie|was|wo|bitte noch|erinner mich)$/.test(words(text));
+
 /** What the recognition makes up when it hears music, steps or breathing. */
 export const isNoise = (text) => /untertitel|amara\.org|fürs? (?:zuschauen|zusehen)/i.test(text) || !words(text);
 

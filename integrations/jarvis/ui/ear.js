@@ -3,7 +3,7 @@
 // one sentence; the page sends it to the speech recognition on this computer.
 
 const RATE = 16000, BLOCK = 800; // 50 ms
-const LEAD = 8, QUIET = 11, LONGEST = 240, SHORTEST = 4; // in blocks
+const LEAD = 8, PAUSE = 4, QUIET = 16, LONGEST = 240, SHORTEST = 4; // in blocks; QUIET: if nobody said how long
 const LOUD = 0.008; // loudness no quiet room reaches
 
 const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {
@@ -31,9 +31,12 @@ function wav(blocks) {
   return new Blob([view], { type: "audio/wav" });
 }
 
-/** Cuts blocks of sound into utterances. push(block) reports through the callbacks. */
-export function createCutter({ onLevel, onStart, onVoice, onUtterance }) {
-  let floor = LOUD / 3, lead = [], said = null, loud = 0, quiet = 0;
+/** Cuts blocks of sound into utterances. push(block) reports through the callbacks.
+ * onPause gets the sentence as soon as the user pauses, so that it can be understood before it is
+ * certain that they are done, and a function that sets how much silence ends it. The sound that
+ * onUtterance gets is the very same one, unless the user went on. */
+export function createCutter({ onLevel, onStart, onVoice, onPause, onUtterance }) {
+  let floor = LOUD / 3, lead = [], said = null, loud = 0, quiet = 0, patience = QUIET, sound = null;
   return (block) => {
     let sum = 0;
     for (const x of block) sum += x * x;
@@ -51,11 +54,15 @@ export function createCutter({ onLevel, onStart, onVoice, onUtterance }) {
       return;
     }
     said.push(block);
-    if (speaking) { if (++loud === SHORTEST) onVoice(); quiet = 0; } else quiet++;
-    if (quiet < QUIET && said.length < LONGEST) return;
-    const blocks = said, enough = loud >= SHORTEST;
-    said = null;
-    onUtterance(enough ? wav(blocks) : null);
+    if (speaking) { if (++loud === SHORTEST) onVoice(); quiet = 0; patience = QUIET; sound = null; } else quiet++;
+    if (quiet === PAUSE && loud >= SHORTEST) {
+      const mine = sound = wav(said);
+      onPause(mine, (blocks) => { if (sound === mine) patience = blocks; });
+    }
+    if (quiet < patience && said.length < LONGEST) return;
+    const whole = loud >= SHORTEST ? sound || wav(said) : null;
+    said = sound = null; patience = QUIET;
+    onUtterance(whole);
   };
 }
 

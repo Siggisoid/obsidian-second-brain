@@ -18,11 +18,11 @@ from pathlib import Path
 DONE = (r"(?:geöffnet|gestartet|geschlossen|gestellt|gesetzt|gemacht|erstellt|gebaut|gemalt|gezeichnet|gespeichert|"
         r"notiert|gedruckt|ausgedruckt|abgebrochen|gestoppt|wiederhergestellt|geschoben|gelegt|gebracht|geholt|erinnert|geworfen|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|korrigiert|angepasst|kopiert|gedrückt|geklickt|"
         r"eingegeben|abgespielt|eingeschaltet|ausgeschaltet|ausgeführt|heruntergefahren|fertiggestellt|erledigt|"
-        r"aufgerufen|gedimmt|gesenkt|erhöht|gestrichen|ergänzt|minimiert|maximiert|hinzugefügt|eingetragen|entfernt|aktualisiert|umbenannt|stummgeschaltet|heruntergeregelt)")
+        r"aufgerufen|gedimmt|gesenkt|erhöht|gestrichen|ergänzt|minimiert|maximiert|hinzugefügt|eingetragen|entfernt|aktualisiert|umbenannt|stummgeschaltet|heruntergeregelt|zurückgesetzt|umgestellt|behoben|repariert)")
 MY_CLAIM = re.compile(rf"\bich habe\b(?!.{{0,80}}\bnicht\b)[^.!?]{{0,120}}\b{DONE}\b", re.I)
 CLAIM = re.compile(
     rf"{MY_CLAIM.pattern}|\b(?:wurde|wurden|ist|sind|wird)(?!.{{0,80}}\b(?:nicht|kein\w*)\b)(?: (?:\d+\.|[^\s.!?]+)){{0,16}} {DONE}\b"
-    r"|^(?:erledigt|fertig|notiert|gespeichert)\b|\b(?:läuft|laufen|steht) (?:jetzt|nun|wieder)\b|\bich habe die situation\b|\bbereit(?: für|,) ihre\b|\bwarte auf ihre\b", re.I)
+    r"|^(?:erledigt|fertig|notiert|gespeichert)\b|\b(?:läuft|laufen|steht) (?:jetzt|nun|wieder)\b|\bich habe die situation\b|\bbereit(?: für|,) ihre\b|\bwarte auf ihre\b|\bstartet (?:jetzt |nun |in )[^.!?]*\bneu\b", re.I)
 # "Ich bringe Discord nach vorn", "Dann schaue ich nach": a step that is still to come.
 STATES = (r"(?:habe|hatte|hätte|würde|könnte|konnte|möchte|wäre|dürfte|sollte|wollte|müsste|brauche|bräuchte|verstehe|sehe|denke|glaube|finde|"
           r"fände|kenne|bleibe|freue|hoffe|höre|vermute|empfehle|schlage|nenne|meine|wette|stehe|warte|wünsche|heiße|liebe|danke|bitte|"
@@ -39,6 +39,11 @@ NO_ORDER = re.compile(r"^(?!.*\b(?:kannst|könntest|würdest) du\b).*\?\s*$|^\s*
 TO_DO = re.compile(r"\b(?:mach|öffne|start|stell|schreib|such|zeig|spiel|lösch|erinner|pack|leg|schick|dreh|speicher|druck|schließ|schliess|hol|nimm|klick|drück|häng"
                    r"|trag|streich|kopier|verschieb|bau|mal|rechne|lies|les|guck|kuck|schau|check|ruf|installier|fahr|kill|merk|notier|setz|tipp|geh|wechsel|spul"
                    r"|weck|vergleich|räum|sortier|änder|korrigier|reparier|überspring|weiter|lauter|leiser|heller|dunkler|wieder|zurück|pause|rückgängig|nochmal|noch|zweimal|mehr|brauch|bescheid)(?:e|st|en)?\b", re.I)
+# Orders with several parts: the words of a part, and what has to run for it.
+PARTS = [(re.compile(words, re.I), tools) for words, tools in [
+    (r"\b(?:mach|stell|dreh)\w* (?:\w+ ){0,3}(?:lauter|leiser)\b", {"pc_media"}), (r"\bmerk dir\b|\bnotier\w*\b", {"obsidian_capture", "obsidian_save_note", "obsidian_update_note", "obsidian_replace_text", "pc_write_file"}),
+    (r"\b(?:erinner|weck) mich\b", {"jarvis_remind", "jarvis_reminders"})]]
+FORGOTTEN = "One part of my order is still open: {}. Do it now with {}, then tell me the outcome of everything in one sentence, in my language."
 ONLY_LOOKED = {"obsidian_search", "obsidian_read_note", "pc_find_files", "pc_list_files", "pc_read_file", "pc_look", "pc_info", "web_search", "jarvis_date", "think"}
 CHANGED = re.compile(r"\b(?:gespeichert|notiert|gelöscht|geändert|gestrichen|ergänzt|hinzugefügt|eingetragen|entfernt|aktualisiert|geworfen|aufgeräumt|sortiert|verschoben|umbenannt|ausgeführt|steh(?:t|en) (?:jetzt|nun))\b", re.I)
 OPENS = {"pc_open", "pc_window", "pc_play", "pc_run", "pc_click", "pc_keys", "jarvis_make"}
@@ -58,7 +63,7 @@ LIKELY = [(re.compile(words, re.I), tool) for words, tool in [
     (r"\b(?:pc|rechner|computer|system)\b.{0,20}\bneu\b", 'pc_run("shutdown /r /t 60")'),
     (r"\b(?:erinner\w*|reminder|wecker|timer|bescheid)\b", "jarvis_remind, or jarvis_reminders to cancel one"),
     (r"\b(?:whatsapp|wattsapp|discord|telegram)\b.{0,60}\b(?:schreib|send|schick)|\b(?:schreib|send|schick)\w*\b.{0,60}\b(?:whatsapp|wattsapp|discord|telegram|nachricht)", "pc_message(app, to, text)"),
-    (r"^(?:und )?(?:starte?|mach)\b.*\bneu$", 'pc_run("shutdown /r /t 60") for the computer, pc_open for a program'),
+    (r"^(?:und )?(?:starte?|mach)\b.*\bneu[.!]?$", 'pc_open with the program we have just talked about'),
     (r"^(?:ok(?:ay)?,? )?(?:mach )?weiter\b.*(?:geht|machen)?|\bmusik läuft (?:jetzt |nun )?(?:wieder|weiter)", 'pc_media("play_pause") for music or a video that stands still'),
     (r"\bwird\b.{0,120}\b(?:erstellt|gebaut|aktualisiert|korrigiert|angepasst|geändert|ergänzt)\b", "jarvis_make with improve=true and the wish in task, or the tool that changes the list or note"),
     (r"\bsortier|räum\w*\b.*\bauf\b|\baufräum", "pc_list_files, then pc_new_folder and pc_move_file, one call for each file"),
@@ -107,13 +112,21 @@ def fitting(wrong: str, said: str, order: str) -> str | None:
 
 
 def anew(messages: list[dict], order: dict, used: list[dict], said: str, hint: str, tool: str | None = None, again: bool = False) -> list[dict]:
-    """The talk for another try. His idle words are quoted at most, and with `tool` not even that: he would only repeat them."""
+    """The talk for another try. His idle words are quoted at most, and with `tool` not even that: he would only repeat them.
+    `again`: without the talk, which taught him to answer in words. Only the last lines, as a note."""
     if used:
         return [*messages, {"role": "assistant", "content": said}, {"role": "user", "content": hint}]
+    if tool and again:
+        lines = [f"{'I' if m['role'] == 'user' else 'You'}: {m['content'][:300]}" for m in messages[:-1] if m["role"] in {"user", "assistant"} and m["content"]][-4:]
+        return [{**order, "content": f"Call {tool} now, for this order, and say nothing before: {order['content']}"
+                                     + ("\n\n[Said just before, only so that you understand the order:\n" + "\n".join(lines) + "]" if lines else "")}]
     if tool:
-        return [*messages[:-1], {**order, "content": f"Call {tool} now, for this order, and say nothing before: {order['content']}" if again else
-                                 f"{order['content']}\n\n[This needs a tool: {tool}. You have everything you need, call it at once.]"}]
+        return [*messages[:-1], {**order, "content": f"{order['content']}\n\n[This needs a tool: {tool}. You have everything you need, call it at once.]"}]
     return [*messages[:-1], {**order, "content": f"{order['content']}\n\n[You only said: \"{said[:200]}\". {hint}]"}]
+
+
+def only_looked(message: dict) -> bool:
+    return message["name"] in ONLY_LOOKED or message["name"] == "jarvis_reminders" and not message["content"].startswith("Cancelled")
 
 
 def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) -> str | None:
@@ -137,12 +150,16 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
             return STAYS if re.search(rf"\b{DONE}\b|\b(?:weg|zu|leer)\b", said, re.I) else None
         if is_order and done and done[-1]["content"].startswith(REFUSED) and not GIVES_UP.search(said) and not said.endswith("?"):
             return OTHER_WAY
-        if is_order and done and all(m["role"] != "tool" or m["name"] in ONLY_LOOKED for m in done) and CHANGED.search(said) and TO_DO.search(order):
+        if is_order and done and all(m["role"] != "tool" or only_looked(m) for m in done) and CHANGED.search(said) and TO_DO.search(order):
             return CLAIMED
         if is_order and done and re.search(r"\b(?:aus)?gedruckt\b", said, re.I) and "pc_run" not in {m.get("name") for m in done}:
             return CLAIMED
         if is_order and done and re.search(r"\b(?:gestartet|geöffnet)\b", said, re.I) and not OPENS & {m.get("name") for m in done}:
             return CLAIMED
+        if is_order and done and not waits and not said.endswith("?"):
+            for words, tools in PARTS:
+                if (part := words.search(order)) and not tools & {m.get("name") for m in done}:
+                    return FORGOTTEN.format(part[0], " or ".join(sorted(tools)))
         if is_order and not done:
             if ASKS.search(said):
                 return DECIDE
@@ -157,7 +174,7 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path, ord
     first, talk = request["messages"][-1], request["messages"]
     order, asked, done = order or first["content"], first["content"], []
     answer = complete(request)
-    tries = 2 if NO_ORDER.search(order) else TRIES
+    tries, hinted = 2 if NO_ORDER.search(order) else TRIES, False
     while True:
         content = answer["choices"][0]["message"]["content"] or ""
         said = re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
@@ -169,10 +186,9 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path, ord
         tries -= 1
         if wrong == AGAIN and not any(idle.search(said) for idle in (CLAIM, LOOKS, PROMISE, GIVES_UP)):
             tries = 0  # perhaps only small talk: asked once, that has to do
-        tool, before = fitting(wrong, said, order), asked
-        messages = anew([*talk, *done], first, done, said, wrong, tool)
-        if messages[-1]["content"] == before:
-            messages = anew([*talk, *done], first, done, said, wrong, tool, again=True)
+        tool = fitting(wrong, said, order)
+        messages = anew([*talk, *done], first, done, said, wrong, tool, again=hinted)
+        hinted = bool(tool)
         asked = messages[-1]["content"]
         try:
             answer = complete({**request, "messages": messages})
@@ -183,7 +199,7 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path, ord
     elif wrong == STAYS:
         answer["choices"][0]["message"]["content"] = "Gut, Sir, es bleibt alles, wie es ist."
     elif wrong == CLAIMED or wrong == OTHER_WAY and done and done[-1]["content"].startswith(REFUSED) and CLAIM.search(said):
-        nothing = all(m["role"] != "tool" or m["name"] in ONLY_LOOKED or m["content"].startswith(REFUSED) for m in done)
+        nothing = all(m["role"] != "tool" or only_looked(m) or m["content"].startswith(REFUSED) for m in done)
         answer["choices"][0]["message"]["content"] = NOTHING_DONE if nothing else PARTLY
     elif wrong == NOT_BOUGHT:
         answer["choices"][0]["message"]["content"] = "Bestellt ist noch nichts, Sir. Den letzten Klick machen Sie bitte selbst."

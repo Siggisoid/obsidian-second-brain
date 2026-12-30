@@ -1,5 +1,6 @@
 """integrations/jarvis: config merging, and the gate in front of this computer."""
 
+import io
 import json
 import shutil
 import sqlite3
@@ -306,8 +307,35 @@ def test_wake_word_goodbye_and_spoken_approval():
     const own = "Das Wetter in Berlin wird heute sonnig, Sir.";
     same(afterNo("Nee, nicht die, die andere"), "nicht die, die andere"); same(afterNo("Nee warte, lass mal."), "");
     same(isEcho("Wetter in Berlin wird heute", own), true); same(isEcho("Stopp, mach lieber Musik an", own), false);
+    for (const open of ["Schreib Lukas, dass", "Mach das Licht aus und", "Erinner mich \u00e4hm...", "Such mir ein", "Milch, Eier,"]) same(isUnfinished(open), true);
+    for (const whole of ["\u00d6ffne Spotify.", "Jarvis.", "Mach das Licht an.", "Hund", "Wie sp\u00e4t ist es?", ""]) same(isUnfinished(whole), false);
     """
-    script = f"import {{ afterNo, calledFor, isEcho, isGoodbye, verdict }} from {json.dumps(module)};{cases}"
+    script = f"import {{ afterNo, calledFor, isEcho, isGoodbye, isUnfinished, verdict }} from {json.dumps(module)};{cases}"
+    done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_a_sentence_is_heard_during_the_pause_and_ends_when_it_is_complete():
+    module = (Path(start.__file__).parent / "ui" / "ear.js").as_uri()
+    script = f"import {{ createCutter }} from {json.dumps(module)};" + """
+    const loud = new Float32Array(800).fill(0.2), still = new Float32Array(800);
+    function run(blocks, wait) {
+      const log = []; let at = 0, paused;
+      const push = createCutter({ onLevel() {}, onStart() {}, onVoice() {},
+        onPause(sound, set) { log.push(["pause", at]); paused = sound; if (wait) set(wait); },
+        onUtterance(sound) { log.push(["end", at, sound === paused, Boolean(sound)]); } });
+      for (const b of blocks) { at++; push(b ? loud : still); }
+      return JSON.stringify(log);
+    }
+    const said = (n) => Array(n).fill(1), hush = (n) => Array(n).fill(0);
+    const same = (a, b) => { if (a !== JSON.stringify(b)) throw new Error(`${a} is not ${JSON.stringify(b)}`); };
+    same(run([...said(10), ...hush(30)], 7), [["pause", 14], ["end", 17, true, true]]);
+    same(run([...said(10), ...hush(30)], 20), [["pause", 14], ["end", 30, true, true]]);
+    same(run([...said(10), ...hush(30)]), [["pause", 14], ["end", 26, true, true]]);
+    same(run([...said(10), ...hush(5), ...said(9), ...hush(30)], 7), [["pause", 14], ["pause", 28], ["end", 31, true, true]]);
+    same(run([...said(2), ...hush(30)], 7), [["end", 18, false, false]]);
+    """
     done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
 
@@ -974,3 +1002,40 @@ def test_half_a_success_is_not_called_a_failure(monkeypatch):
     used = iter([done, [], [], [], []])
     monkeypatch.setattr(honest, "tools_used", lambda *_: next(used))
     assert honest.checked(lambda _: answer, request, Path("x"))[0]["choices"][0]["message"]["content"] == honest.PARTLY
+
+
+def test_forgotten_parts_corrections_and_the_last_deed(mind, monkeypatch):
+    both = "Mach Fortnite an und stell es lauter."
+    assert mind(both, ("Alles erledigt.", "pc_open"), ("Es l\u00e4uft und ist lauter.", "pc_media")) == ("Es l\u00e4uft und ist lauter.", 2)
+    assert "pc_media" in mind.requests[1]["messages"][-1]["content"]
+    assert mind("Erinner mich an das Geschenk", *[("Ich habe die Erinnerung gesetzt.", "")] * 2, ("Gesetzt.", "jarvis_remind")) == ("Gesetzt.", 3)
+    monkeypatch.setattr(start, "deeds", {})
+    assert start.obey("Okay, weiter gehts.") is None
+    start.did("Pause", honest.tool_messages("pc_media", {"action": "play_pause"}, "Done."))
+    monkeypatch.setattr(start, "prepare", lambda tool, args: {"tool": tool, "args": args})
+    monkeypatch.setattr(start, "run_action", lambda tool, args, window=None: f"Done: {args['action']}.")
+    monkeypatch.setattr(start, "prepare_voice", lambda text: None)
+    assert start.obey("Okay, weiter gehts.") == "Weiter geht es, Sir."
+    start.did("L\u00f6sch das", honest.tool_messages("pc_delete_file", {"path": "x"}, "Done."))
+    no = "Halt, die Liste nicht!"
+    assert "pc_restore_file" in start.with_facts(no, no, [])
+    assert "at the end counts" in start.with_facts("x", "Bestell das, nein Quatsch, erinner mich morgen", [])
+    assert not start.is_wanted("pc_message", {}, "Buch das zweite") and start.is_wanted("pc_message", {}, "Schreib Lukas")
+    assert start.too_soon(90, "mach anderthalb draus") and start.too_soon(5, "in f\u00fcnf Minuten aus")
+    assert not start.too_soon(120, "in zwei Minuten aus") and not start.too_soon(5400, "in anderthalb Stunden") and not start.too_soon(0, "sofort aus")
+
+
+def test_the_model_stays_and_the_voice_is_ready(monkeypatch):
+    asked = []
+
+    class Direct:
+        def open(self, request, body=None, timeout=0):
+            asked.append((request, body) if isinstance(request, str) else (request.full_url, request.data))
+            return io.BytesIO(b"{}")
+
+    monkeypatch.setattr(start.urllib.request, "build_opener", lambda *a: Direct())
+    monkeypatch.setattr(start, "local_api", lambda path: {"model": "m"})
+    start.keep_model()
+    assert json.loads(asked[0][1]) == {"model": "m", "keep_alive": -1, "options": {"num_ctx": int(start.CONTEXT)}}
+    start.prepare_voice("Gern, Sir. Ich \u00f6ffne Spotify.")
+    assert [body.decode() for _, body in asked[1:]] == ["Gern, Sir.", "Ich \u00f6ffne Spotify."]

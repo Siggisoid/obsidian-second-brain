@@ -133,7 +133,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
         <li>Tippe deine PIN auf dem Ziffernfeld ein und sprich einfach los.</li><li>"Ruf mich in zehn Minuten an" geht auch: Dann klingelt dein Handy.</li></ol>
       <button class="quiet off" type="button">Nummer entfernen</button></div>
     <form class="setup"><p>Jarvis braucht eine Nummer mit SIP-Zugang. Den Vertrag schließt du selbst ab, dafür musst du volljährig sein.</p>
-      <ol><li><b>Du hast eine FRITZ!Box mit Festnetz?</b> Öffne fritz.box, dann Telefonie, Telefoniegeräte, Neues Gerät einrichten, Telefon, LAN/WLAN (IP-Telefon). Vergib Benutzername und Kennwort und wähle die Nummer. Der Server heißt fritz.box.</li>
+      <ol><li><b>Du hast eine FRITZ!Box mit Festnetz?</b> Öffne fritz.box, dann Telefonie, Telefoniegeräte, Neues Gerät einrichten, Telefon, LAN/WLAN (IP-Telefon). Vergib Benutzername und Kennwort und wähle eine freie Nummer nur für Jarvis, sonst klingelt er bei jedem Anruf mit. Siehst du nur eine, frag deinen Anbieter nach einer zweiten. Der Server heißt fritz.box. Ruft Jarvis dein Handy an, kostet das so viel wie ein Anruf vom Festnetz.</li>
         <li><b>Sonst:</b> Bestelle eine Nummer bei einem Anbieter mit SIP-Zugang, zum Beispiel easybell. Server, Benutzername und Passwort stehen dort im Kundenkonto.</li>
         <li>Trag alles hier ein. Die PIN denkst du dir aus, 6 bis 12 Ziffern.</li></ol>
       <label>Nummer von Jarvis<input name="number" type="tel" required></label>
@@ -177,7 +177,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 <script type="module">
 import { openEar } from "./ear.js";
 import { createOrb, layoutMemory } from "./orb.js";
-import { afterNo, calledFor, isEcho, isGoodbye, isNoise, verdict } from "./wake.js";
+import { afterNo, calledFor, isEcho, isGoodbye, isNoise, verdict, isUnfinished } from "./wake.js";
 
 const HISTORY = 20;
 const $ = (s) => document.querySelector(s);
@@ -272,6 +272,7 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
   show(shown, "");
   abort = new AbortController();
   const mine = abort;
+  const patience = setTimeout(() => sayMoment(mine), 1500);
   try {
     if (shown === text) {
       const done = await askViewer(text).catch(() => "");
@@ -301,7 +302,7 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
     if (mine !== abort) return;
     show(shown, err.name === "AbortError" ? "Abgebrochen." : err.message);
     setState("idle");
-  }
+  } finally { clearTimeout(patience); }
 }
 
 // His voice comes from voice.py sentence by sentence, the next one while one is playing.
@@ -325,15 +326,33 @@ function play(buffer) {
     sound.start();
   });
 }
+// What he says when thinking takes longer, so that the user knows at once that he is on it.
+const MOMENTS = ["Einen Moment, Sir.", "Bin schon dabei.", "Sofort, Sir.", "Ich kümmere mich darum.", "Kleinen Augenblick, Sir."];
+let moments = null, moment = null, momentsSaid = Math.floor(Math.random() * MOMENTS.length);
+async function loadMoments() { // one after the other, so that an answer never waits for all of them
+  const ready = [];
+  for (const words of MOMENTS) ready.push(await fetchVoice(words));
+  return ready;
+}
+async function sayMoment(mine) {
+  const ready = await moments;
+  if (ready && mine === abort && state === "think" && !talking && speaker.state === "running") moment = play(ready[momentsSaid++ % ready.length]);
+}
+
 async function speak(text, talk = false) {
   const done = () => (talk ? takeTurn() : setState("idle"));
   setState("speak");
   const mine = ++speech;
   falseStops = 0;
+  await moment;
   while (talking) await new Promise((r) => setTimeout(r, 50)); // never into the user's sentence
   if (mine !== speech) return;
   const plain = text.replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2").replace(/https?:\/\/\S+/g, "").replace(/[*_`#]/g, "");
-  const parts = plain.match(/.+?(?:[.!?:](?=\s)|\n|$)/gs)?.map((p) => p.trim()).filter((p) => /[\p{L}\p{N}]/u.test(p)) || [];
+  // No sentence ends after "am 14." or "z. B."
+  let parts = plain.match(/.+?(?:(?:(?<!\d|(?<!\p{L})\p{L})\.|[!?:])(?=\s)|\n|$)/gsu)?.map((p) => p.trim()).filter((p) => /[\p{L}\p{N}]/u.test(p)) || [];
+  // The first words sooner: a long first sentence starts with its first clause.
+  const clause = parts[0]?.length > 45 && parts[0].match(/^(.{15,}?,(?: Sir,)?)\s+(.{15,})$/s);
+  if (clause) parts = [clause[1], clause[2], ...parts.slice(1)];
   const load = (i) => { const p = i < parts.length ? fetchVoice(parts[i]) : null; p?.catch(() => {}); return p; };
   try {
     if (speaker.state !== "running") throw new Error(); // no click yet
@@ -352,6 +371,7 @@ async function speak(text, talk = false) {
     }
     clearInterval(meter);
     done();
+    moments ||= loadMoments().catch(() => { moments = null; });
   } catch {
     clearInterval(meter);
     if (mine === speech) browserVoice(plain, () => { if (mine === speech) done(); });
@@ -425,6 +445,11 @@ async function startEar() {
       onLevel(level) { if (state === "listen") orb.setLevel(level); },
       onStart() { if (learning) return; hearing = true; phase = state; count++; },
       onVoice() { if (learning) return; talking = true; pauseVoice(); },
+      onPause(sound, wait) {
+        if (learning || backlog > 2) return;
+        early = { sound, result: recognise(sound) };
+        early.result.then(({ text, stranger }) => wait(!stranger && isUnfinished(text) ? GOES_ON : DONE)).catch(() => wait(DONE));
+      },
       onUtterance(sound) {
         if (learning) { if (sound) learning(sound); return; }
         hearing = talking = false;
@@ -451,16 +476,23 @@ function stopEar() {
   if (state === "listen") setState("idle");
 }
 
+// Silence that ends a sentence, in blocks of 50 ms: when it is complete, and when it wants to go on.
+const DONE = 7, GOES_ON = 20;
+let early = {}; // the sentence of the last pause, understood while the user may still go on
+function recognise(sound) {
+  const form = new FormData();
+  form.append("file", sound, "a.wav");
+  form.append("language", lang.slice(0, 2));
+  form.append("hotwords", hints);
+  return api("/v1/speech/transcribe", { method: "POST", body: form });
+}
+
 async function understand(sound, during, number) {
   // Said right after "Jarvis", while the recognition was still busy with that word.
   if (number > wokenBy && state === "listen") during = "listen";
   let text = "", stranger = false;
   try {
-    const form = new FormData();
-    form.append("file", sound, "a.wav");
-    form.append("language", lang.slice(0, 2));
-    form.append("hotwords", hints);
-    ({ text, stranger = false } = await api("/v1/speech/transcribe", { method: "POST", body: form }));
+    ({ text, stranger = false } = await (early.sound === sound ? early.result : recognise(sound)));
     text = text.trim();
   } catch (err) {
     resumeVoice();

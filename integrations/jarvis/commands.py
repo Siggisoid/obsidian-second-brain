@@ -160,9 +160,12 @@ def calculated(left: str, sign: str, right: str) -> str:
     return f"{round(result, 4):.10g}".replace(".", ",").replace("-", "minus ") + ", Sir."
 
 
+POLITE_WORDS = ["", "", "Sehr wohl, Sir.", "Gern, Sir.", "Natürlich, Sir.", "Schon dabei."]
+
+
 def politely(answer: str) -> str:
     """Not the same words every time."""
-    return random.choice(["", "", "Sehr wohl, Sir. ", "Gern, Sir. ", "Natürlich, Sir. ", "Schon dabei. "]) + answer
+    return f"{random.choice(POLITE_WORDS)} {answer}".strip()
 
 
 def understand(text: str) -> tuple[str, dict, str] | None:

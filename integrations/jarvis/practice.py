@@ -36,6 +36,7 @@ REAL = dict(os.environ)
 import pc_actions  # noqa: E402
 import pc_windows  # noqa: E402
 import start  # noqa: E402
+from work import title_of  # noqa: E402
 
 SHOWS = {
     "editor": "Datei|Bearbeiten|Ansicht|Textfeld|Schließen",
@@ -213,7 +214,13 @@ def pretend() -> None:
 
     start.run_action = run_action
     start.send_to_phone = lambda text, file: note(tool="jarvis_send", args={"text": text, "file": file}, result="") or "It is on the user's phone and tablet now."
-    start.bench.order = lambda text, improve=False: note(make=text, improve=improve) or "started"
+
+    def order(text, improve=False):
+        note(make=text, improve=improve)
+        start.bench.now = {"title": title_of(text), "folder": USER, "since": time.time()}
+        return "started"
+
+    start.bench.order = order
     start.bench.works = lambda: [USER / "2026-12-29 3D-Hand"]
 
 
@@ -241,6 +248,7 @@ def talk(order: dict) -> dict:
                   window("Freunde - Discord", "Discord.exe")]
     start.waiting.clear()
     start.deeds.clear()
+    start.bench.now = None
     for folder in (VAULT, USER):  # every talk starts in the same world
         shutil.rmtree(folder, ignore_errors=True)
         shutil.copytree(FRESH / folder.name, folder, dirs_exist_ok=True)
