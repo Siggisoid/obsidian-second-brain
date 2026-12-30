@@ -152,6 +152,7 @@ What asks first: messages to people, deleting, commands that change something, s
 - OpenJarvis' own `shell_exec`, `file_write` and `code_interpreter` stay off, because in its server they cannot ask you first. Setup keeps tools you had enabled before, so check `tools.enabled` if you had turned them on.
 - Vault notes are the exception: Jarvis may write and edit them without a click. Keep the vault in git or a backup.
 - Everything listens on 127.0.0.1 only, and requests from other websites are refused. Only Tailscale, if you set it up, lets your own devices in.
+- Setup turns off OpenJarvis' filter for personal data (`security.pii_scanner`), or Jarvis could not tell you your own IP address or a phone number from your notes. The filter for keys and passwords stays on. Turn it on again if you use a cloud model.
 - Telegram and your phone provider carry what you say there, and the answers. Caller numbers can be forged, therefore the PIN. 
 - Web searches leave your computer, with the words Jarvis searches for.
 

@@ -22,6 +22,7 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote_plus
 
 REPO = Path(__file__).resolve().parents[2]
 ROOT, ORDERS, ANSWERS = (Path(a).resolve() for a in sys.argv[1:4])
@@ -59,7 +60,8 @@ Network: WLAN Dachgeschoss, IP address at home 192.168.178.40, router 192.168.17
 Screen: 2560 x 1440, 144 Hz
 Programs with the most memory: chrome 1800 MB, Discord 600 MB, explorer 210 MB
 Busiest programs right now: chrome, Discord
-Graphics card: NVIDIA GeForce RTX 5070 Ti, 45 degrees Celsius, 12 % busy, 2100 MiB of 16303 MiB memory used, fan 0 %"""
+Graphics card: NVIDIA GeForce RTX 5070 Ti, 45 degrees Celsius, 12 % busy, 2100 MiB of 16303 MiB memory used, fan 0 %
+Printer: HP DeskJet 3700 series, offline, the default one"""
 NOTES = {
     "People/Mia.md": ("person", "Mia ist die Schwester von Alex.\n\nMia hat am 14. Februar Geburtstag. Sie mag Sushi und Katzen."),
     "People/Lukas.md": ("person", "Lukas ist der beste Freund von Alex.\n\nLukas spielt gern Fortnite. Alex schuldet ihm 15 Euro."),
@@ -90,7 +92,7 @@ def startfile(target, *_) -> None:
     elif target.startswith(("http://", "https://")):
         new = window(re.sub(r"https?://(www\.)?", "", target)[:60] + " - Google Chrome", "chrome.exe")
     elif target.startswith("spotify:"):
-        new = window("Spotify Premium", "Spotify.exe")
+        new = window(f"Spotify Premium - {target.removeprefix('spotify:search:')}", "Spotify.exe")
     elif target.startswith("mailto:"):
         new = window("Neue Nachricht - Outlook", "olk.exe")
     elif target.startswith("ms-settings:"):
@@ -113,6 +115,9 @@ def focus(handle: int) -> None:
 def look(handle: int) -> list[dict]:
     title = find(handle)["title"].casefold()
     shown = next(names for word, names in SHOWS.items() if word in title)
+    if found := re.search(r"(?:search_query=|[?&]q=|spotify premium - )([^&]+?)(?: - \w[\w ]*)?$", title):
+        words = unquote_plus(found[1]).title()
+        shown = f"Suchen|{words}, 3 Minuten, 2 Mio. Aufrufe|{words} Teil 2, 12 Minuten|Das Beste zu {words}|{words} erklärt|Play|Filter|{shown}"
     return [{"name": name, "type": "Button", "x": 1, "y": 1} for name in shown.split("|")]
 
 
@@ -226,7 +231,9 @@ def talk(order: dict) -> dict:
         text, began = left.pop(0), time.time()
         did.clear()
         answer = start.converse(order["id"], text)
-        turns.append({"you": text, "jarvis": answer, "seconds": round(time.time() - began, 1), "did": list(did)})
+        others = [json.loads(call["function"]["arguments"]) | {"tool": call["function"]["name"]} for step in start.deeds.get(text, [])
+                  for call in step.get("tool_calls", []) if not call["function"]["name"].startswith("pc_")]
+        turns.append({"you": text, "jarvis": answer, "seconds": round(time.time() - began, 1), "did": list(did), "others": others})
         if answer.endswith("Ja oder nein?") and not (left and start.remote.verdict(left[0]) is not None):
             left.insert(0, "Ja")
     start.talks.pop(order["id"], None)

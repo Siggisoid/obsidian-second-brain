@@ -7,7 +7,7 @@ same words always do the same thing. understand() returns None for everything el
 
 import random
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import quote_plus
 
 SITES = {
@@ -53,6 +53,48 @@ CLOSE = [rf"(?:schließ|schließe|schliess|schliesse|beende) {THING}", rf"(?:mac
 VAGUE = re.compile(r"\b(?:und|oder|tab|tabs|ordner|datei|link|seite|notiz|licht|neue[nrs]?|alle|alles|ausser|dich|selbst|fenster|ding|das|dem|mit|beide[ns]?|andere[nrs]?)\b")
 
 
+UNITS = "null eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn fünfzehn sechzehn siebzehn achtzehn neunzehn zwanzig".split()
+NUMBER = rf"\d{{1,9}}(?:[.,]\d+)?|{'|'.join(UNITS)}"
+ORDINALS = {("erst" if n == 1 else "dritt" if n == 3 else "siebt" if n == 7 else "acht" if n == 8 else f"{word}t"): n for n, word in enumerate(UNITS[:20]) if n}
+SPOKEN_DATE = re.compile(rf"\b(?:(?P<day>\d{{1,2}})\.|(?P<word>{'|'.join(ORDINALS)})e[nrs]?) (?P<month>{'|'.join(MONTHS)}|\d{{1,2}}\.)(?: ?(?P<year>20\d\d))?", re.I)
+SIGNS = {"mal": "*", "x": "*", "*": "*", "plus": "+", "+": "+", "minus": "-", "-": "-", "geteilt durch": "/", "durch": "/"}
+
+
+def told(when: datetime) -> str:
+    """A date in words that leave nothing to work out."""
+    days = (when.date() - date.today()).days
+    far = {0: "today", 1: "tomorrow", -1: "yesterday"}.get(days, f"in {days} days" if days > 0 else f"{-days} days ago")
+    return f"{DAYS[when.weekday()]}, {when:%d.%m.%Y}, {far}"
+
+
+def dates_in(text: str) -> list[str]:
+    """Every spoken date in a text, worked out: small models cannot count days. Without a year the next one is meant."""
+    found = {}
+    for hit in SPOKEN_DATE.finditer(text):
+        day = int(hit["day"] or ORDINALS[hit["word"].casefold()])
+        month = int(hit["month"][:-1]) if hit["month"][0].isdecimal() else [m.casefold() for m in MONTHS].index(hit["month"].casefold()) + 1
+        try:
+            when = datetime(int(hit["year"] or date.today().year), month, day)
+            if not hit["year"] and when.date() < date.today():
+                when = when.replace(year=when.year + 1)
+        except ValueError:  # the 31st of February
+            continue
+        days = (when.date() - date.today()).days
+        weekends = sum((date.today() + timedelta(days=i)).weekday() == 5 for i in range(1, days + 1))
+        found[f"{day}. {MONTHS[month - 1]}"] = f"{told(when)}, that is {days // 7} weeks and {days % 7} days, {weekends} weekends; one week before is {told(when - timedelta(days=7))}"
+    return [f"{name}: {what}" for name, what in found.items()]
+
+
+def calculated(left: str, sign: str, right: str) -> str:
+    """Small models get even seven times eight wrong."""
+    a, b = (float(UNITS.index(n)) if n in UNITS else float(n.replace(",", ".")) for n in (left, right))
+    sign = SIGNS[sign]
+    if sign == "/" and not b:
+        return "Durch null teilt nicht einmal Stark Industries, Sir."
+    result = {"*": a * b, "+": a + b, "-": a - b, "/": a / b if b else 0}[sign]
+    return f"{round(result, 4):.10g}".replace(".", ",").replace("-", "minus ") + ", Sir."
+
+
 def politely(answer: str) -> str:
     """Not the same words every time."""
     return random.choice(["", "", "Sehr wohl, Sir. ", "Gern, Sir. ", "Natürlich, Sir. ", "Schon dabei. "]) + answer
@@ -60,7 +102,7 @@ def politely(answer: str) -> str:
 
 def understand(text: str) -> tuple[str, dict, str] | None:
     """(tool, arguments, spoken answer); tool "say" only answers."""
-    said = re.sub(r"[^\w%+.& -]", " ", text.casefold().replace("ß", "ss").replace("schliess", "schließ"))
+    said = re.sub(r"[^\w%+.& -]", " ", re.sub(r"(?<=\d),(?=\d)", ".", text).casefold().replace("ß", "ss").replace("schliess", "schließ"))
     said = re.sub(r"\s+", " ", said).strip(" .")
     before = None
     while said != before:
@@ -90,8 +132,12 @@ def understand(text: str) -> tuple[str, dict, str] | None:
             minutes = int(wait) * (60 if (off["unit"] or "").startswith("stunde") else 1)
             return "pc_run", {"command": f"shutdown /s /t {minutes * 60}"}, (
                 f"In {minutes} Minuten" if minutes > 1 else "In einer Minute") + " geht der Rechner dann aus, Sir."
+    if sum_ := re.fullmatch(rf"(?:(?:was|wie ?viel) (?:ist|sind|macht|ergibt) |rechne )?({NUMBER}) ({'|'.join(map(re.escape, SIGNS))}) ({NUMBER})", said):
+        return "say", {}, calculated(*sum_.groups())
     if re.fullmatch(r"(?:zeige? (?:mir )?|geh zum )?(?:den |zum )?desktop(?: zeigen| anzeigen)?|(?:minimiere?|mache?) alles(?: klein)?", said):
         return "pc_window", {"action": "minimize", "name": "all"}, "Freie Sicht."
+    if re.fullmatch(rf"(?:sperre?|sperr) {PC}|{PC} sperren", said):
+        return "pc_run", {"command": "rundll32.exe user32.dll,LockWorkStation"}, "Gesperrt, Sir."
     if PROGRESS.fullmatch(said):
         return "progress", {}, ""
     if HALT.fullmatch(said):

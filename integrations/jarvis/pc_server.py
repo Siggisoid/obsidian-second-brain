@@ -20,9 +20,10 @@ from datetime import datetime, timedelta
 
 from mcp.server.fastmcp import FastMCP
 
+from commands import DAYS, told
+
 FACE = "http://127.0.0.1:5173"
 SYSTEM = {"Darwin": "macOS"}.get(platform.system(), platform.system())
-DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 NO_WINDOW = "Not possible: the Jarvis window (start.py) is not running."
 
 mcp = FastMCP("jarvis-pc")
@@ -56,7 +57,7 @@ def propose(tool: str, **args: str) -> str:
 def pc_media(action: str, app: str = "") -> str:
     """Volume, music and the light of the screen. action: "volume_up", "volume_down", "volume 30" (sets 30 percent),
     "mute" (again: sound on), "play_pause", "next", "previous", "brightness_up", "brightness_down" or "brightness 40".
-    app: only when the user wants one single program louder or quieter ("Discord", "Spotify")."""
+    After "play_pause" the music stands still, the same again lets it play on. app: only when the user wants one single program louder or quieter ("Discord", "Spotify")."""
     return propose("pc_media", action=action, **({"app": app} if app else {}))
 
 
@@ -93,14 +94,15 @@ def pc_type(text: str) -> str:
 def pc_keys(keys: str, times: int = 1) -> str:
     """Press one key or shortcut in the front window, `times` times. Everywhere: "enter", "ctrl+s" save, "ctrl+z" undo,
     "ctrl+c", "ctrl+v", "ctrl+a". Browser: "ctrl+w" closes the tab, "ctrl+tab" next tab, "ctrl+f" find, "alt+left" back,
-    "f5" reload, "pagedown" scroll. YouTube: "k" pause, "f" full screen, "l" 10 seconds forward, "j" 10 seconds back, "m" mute."""
+    "f5" reload, "pagedown" scroll. "Steuerung S" is "ctrl+s". YouTube: "k" pause and play, "f" full screen on and off, ">" faster, "<" slower, "l" 10 seconds forward, "j" 10 seconds back, "m" mute."""
     return propose("pc_keys", keys=keys, **({"times": str(times)} if times != 1 else {}))
 
 
 @mcp.tool(description=(
     f"Run one shell command on the user's {SYSTEM} computer, for what no other tool here can do. To start an app use pc_open, "
     "for facts about the computer pc_info, for files the pc_..._file tools."
-    + (" Shut down in one hour: shutdown /s /t 3600, not after all: shutdown /a, restart: shutdown /r /t 60. End a program that hangs: "
+    + (" Shut down in one hour: shutdown /s /t 3600, not after all: shutdown /a, restart: shutdown /r /t 60. "
+       "Energy saving: rundll32.exe powrprof.dll,SetSuspendState 0,1,0. End a program that hangs: "
        "taskkill /f /im name.exe. Install a program: winget install --accept-source-agreements --accept-package-agreements NAME. "
        "This is Windows: no ls, grep, ps or wmic." if os.name == "nt" else "")
 ))
@@ -120,16 +122,17 @@ def pc_open(target: str, browser: str = "") -> str:
 
 
 @mcp.tool()
-def pc_message(app: str, to: str, text: str) -> str:
+def pc_message(app: str, text: str, to: str = "") -> str:
     """Send a message to somebody from the user's own account ("Schreib Lukas auf Discord, dass ..."). app: "Discord" or
-    "WhatsApp". to: the name of the person. text: the message, worded as the user would write it, in the first person."""
-    return propose("pc_message", app=app, to=to, text=text)
+    "WhatsApp". to: the name of the person or group, "" for the talk that is open. text: the message, worded as the user would write it, in the first person, without "Sir"."""
+    return propose("pc_message", app=app, text=text, **({"to": to} if to else {}))
 
 
 @mcp.tool()
 def pc_info() -> str:
     """Facts about this computer right now: free disk space, processor, memory and its slots, graphics card and its
-    temperature, mainboard and BIOS, IP address, Wi-Fi, running time, and which programs slow it down."""
+    temperature, mainboard and BIOS, IP address, Wi-Fi, printers, running time, and which programs slow it down
+    ("Warum ist der PC so lahm?", "Kennt der PC den Drucker?")."""
     return propose("pc_info")
 
 
@@ -145,6 +148,12 @@ def pc_move_file(path: str, to: str) -> str:
     """Move or rename a file or folder. to: the new path, or the folder it goes into, which is made if it is new
     ("~/Desktop/Schule")."""
     return propose("pc_move_file", path=path, to=to)
+
+
+@mcp.tool()
+def pc_new_folder(path: str) -> str:
+    """Make a folder ("~/Desktop/Schule")."""
+    return propose("pc_new_folder", path=path)
 
 
 @mcp.tool()
@@ -189,14 +198,7 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
         call_face("/remind", {"text": text, "due": due.timestamp(), "call": call})
     except OSError:
         return NO_WINDOW
-    return f"Reminder saved for {told(due)}."
-
-
-def told(when: datetime) -> str:
-    """A date in words that leave nothing to work out."""
-    days = (when.date() - datetime.now().date()).days
-    far = {0: "today", 1: "tomorrow", -1: "yesterday"}.get(days, f"in {days} days" if days > 0 else f"{-days} days ago")
-    return f"{DAYS[when.weekday()]}, {when:%d.%m.%Y %H:%M}, {far}"
+    return f"Reminder saved for {told(due)}, {due:%H:%M}."
 
 
 @mcp.tool()
@@ -210,7 +212,7 @@ def jarvis_date(date: str = "", plus_days: int = 0) -> str:
     now, days = datetime.now(), (when.date() - datetime.now().date()).days
     saturdays = sum((now + timedelta(days=i)).weekday() == 5 for i in range(1, min(days, 40000) + 1))
     return (f"{told(when)}. Until then: {days} days or nights, that is {days // 7} weeks and {days % 7} days, {saturdays} weekends. "
-            f"Now it is {DAYS[now.weekday()]}, {now:%d.%m.%Y %H:%M}. "
+            f"Now it is {now:%H:%M}, {told(now)}. "
             "The next days: " + ", ".join(f"{DAYS[(now + timedelta(days=i)).weekday()]} {now + timedelta(days=i):%d.%m.}" for i in range(1, 8)) + ".")
 
 

@@ -15,6 +15,8 @@ ALIASES = [
     ["browser", "google chrome", "firefox", "brave", "opera gx browser", "opera", "microsoft edge"],
     ["explorer", "dateien", "datei explorer", "file explorer"],
     ["rechner", "calculator", "taschenrechner"], ["editor", "notepad"],
+    ["task manager", "taskmanager", "taskmgr", "task manager leistung"], ["paint", "mspaint"], ["eingabeaufforderung", "cmd", "command prompt"],
+    ["systemsteuerung", "control panel", "control"],
     ["einstellungen", "settings"], ["word", "microsoft word"],
     ["vs code", "vscode", "visual studio code"]]
 
@@ -22,7 +24,7 @@ def norm(text):
     return " ".join(re.findall(r"[\w+]+", text.casefold()))
 
 def best_app(name: str, apps: list[dict]) -> dict | None:
-    wanted = norm(name)
+    wanted = norm(name.removesuffix(".exe"))
     found = {}
     for app in apps:
         if not JUNK.search(app["Name"]) and not JUNK_ID.search(app["AppID"]):

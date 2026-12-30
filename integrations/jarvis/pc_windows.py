@@ -128,6 +128,7 @@ $now = Get-Process | Select-Object Name, WorkingSet64, @{n='busy';e={ if ($one.C
 Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { "Drive {0} {1:N0} GB free of {2:N0} GB" -f $_.DeviceID, ($_.FreeSpace / 1GB), ($_.Size / 1GB) }
 Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { "Network: $($_.InterfaceAlias) $($_.NetProfile.Name), IP address at home $($_.IPv4Address.IPAddress), router $($_.IPv4DefaultGateway.NextHop)" }
 Get-CimInstance Win32_VideoController | Where-Object { $_.CurrentHorizontalResolution } | ForEach-Object { "Screen: $($_.CurrentHorizontalResolution) x $($_.CurrentVerticalResolution), $($_.CurrentRefreshRate) Hz" }
+Get-CimInstance Win32_Printer | ForEach-Object { "Printer: $($_.Name)$(if ($_.WorkOffline) { ', offline' })$(if ($_.Default) { ', the default one' })" }
 Get-CimInstance Win32_Battery | ForEach-Object { "Battery: $($_.EstimatedChargeRemaining) %" }
 "Programs with the most memory: " + (($now | Group-Object Name | ForEach-Object { [pscustomobject]@{ n = $_.Name; s = ($_.Group | Measure-Object WorkingSet64 -Sum).Sum } } | Sort-Object s -Descending | Select-Object -First 10 | ForEach-Object { "$($_.n) {0:N0} MB" -f ($_.s / 1MB) }) -join ', ')
 "Busiest programs right now: " + (($now | Group-Object Name | ForEach-Object { [pscustomobject]@{ n = $_.Name; s = ($_.Group | Measure-Object busy -Sum).Sum } } | Where-Object { $_.s -gt 0.05 } | Sort-Object s -Descending | Select-Object -First 5 | ForEach-Object { $_.n }) -join ', ')
@@ -337,7 +338,9 @@ def press(keys: list[int]) -> None:
 def key_codes(combination: str) -> list[int]:
     codes = []
     for part in combination.lower().replace(" ", "").split("+"):
-        if part in KEYS:
+        if part in {"<", ">"}:  # shortcut: the place of these keys on a German keyboard, look it up when others need it
+            codes += [0x10, 0xE2] if part == ">" else [0xE2]
+        elif part in KEYS:
             codes.append(KEYS[part])
         elif len(part) == 1 and part.isalnum() and part.isascii():
             codes.append(ord(part.upper()))

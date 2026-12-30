@@ -258,6 +258,11 @@ def pc_move_file(path: str, to: str) -> str:
     return f"{source.name} is now {target}."
 
 
+def pc_new_folder(path: str) -> str:
+    own_path(path).mkdir(parents=True, exist_ok=True)
+    return f"There is a folder {own_path(path)} now."
+
+
 def pc_delete_file(path: str) -> str:
     target = own_path(path).resolve()
     if not target.exists():
@@ -336,8 +341,8 @@ def pc_keys(keys: str, window: dict, times: str = "1") -> str:
 MESSENGERS = {"discord": "ctrl+k", "whatsapp": "ctrl+f"}  # the key that finds a person
 
 
-def pc_message(app: str, to: str, text: str) -> str:
-    """Send a message, but only into the talk that carries this name."""
+def pc_message(app: str, text: str, to: str = "") -> str:
+    """Send a message, but only into the talk that carries this name. Without a name into the one that is open."""
     find = MESSENGERS.get(norm(app))
     if not find:
         raise ValueError(f"This works with {' and '.join(MESSENGERS)}. Elsewhere use pc_open, pc_click, pc_type and pc_keys.")
@@ -351,19 +356,20 @@ def pc_message(app: str, to: str, text: str) -> str:
             continue
     else:
         raise RuntimeError(f"{app} did not open.")
-    pc_keys(find, window)
-    time.sleep(0.5)
-    pc_type(to, window)
-    time.sleep(1.5)
-    pc_keys("enter", window)
-    time.sleep(1.5)
+    if to:
+        pc_keys(find, window)
+        time.sleep(0.5)
+        pc_type(to, window)
+        time.sleep(1.5)
+        pc_keys("enter", window)
+        time.sleep(1.5)
     title = next((w["title"] for w in pc_windows.windows() if w["handle"] == window["handle"]), "")
     shown = [title, *(i["name"] for i in pc_windows.look(window["handle"]) if i["type"] in {"Edit", "Document"} or "nachricht" in i["name"].casefold())]
-    if not any(norm(to) in norm(name) for name in shown):
+    if to and not any(norm(to) in norm(name) for name in shown):
         raise RuntimeError(f"No talk with {to} came up in {app}. Nothing was sent. pc_look shows what is there.")
     pc_type(text, window)
     pc_keys("enter", window)
-    return f"Sent to {to} in {app}: {text}"
+    return f"Sent to {to or title} in {app}: {text}"
 
 
 NO_SUCH_APP = ("There is no app or file called {}. Do not give up: is it a website? Then call pc_open with its full address, "
@@ -373,7 +379,7 @@ RISKY_WINDOW = re.compile(  # typing here runs programs
     r"ConsoleWindowClass|CASCADIA|#32770|PowerShell|Eingabeaufforderung|Terminal|Visual Studio Code|Registrierungs", re.I)
 RISKY_LABEL = re.compile(
     r"kauf|bezahl|bestell|send|löschen|entfern|überweis|abonnier|deinstall|format|buy|pay|order|delete|remove|erlauben", re.I)
-OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times"}}
+OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times"}, "pc_message": {"to"}}
 WINDOW_SIZES = {"minimize": 6, "maximize": 3, "restore": 9}
 PLACINGS = ["left", "right", "middle", "side by side", "other screen"]
 # These act on the window in front. It is fixed when Jarvis asks, so that what the
@@ -387,11 +393,12 @@ ACTIONS = {
     "pc_click": (pc_click, "Klicken", ["name"]),
     "pc_type": (pc_type, "Text eintippen", ["text"]),
     "pc_keys": (pc_keys, "Tasten drücken", ["keys"]),
-    "pc_message": (pc_message, "Nachricht senden", ["app", "to", "text"]),
+    "pc_message": (pc_message, "Nachricht senden", ["app", "text"]),
     "pc_run": (pc_run, "Befehl ausführen", ["command"]),
     "pc_open": (pc_open, "Öffnen", ["target"]),
     "pc_info": (pc_info, "PC-Werte ansehen", []),
     "pc_find_files": (pc_find_files, "Dateien suchen", ["words"]),
+    "pc_new_folder": (pc_new_folder, "Ordner anlegen", ["path"]),
     "pc_move_file": (pc_move_file, "Datei verschieben", ["path", "to"]),
     "pc_delete_file": (pc_delete_file, "In den Papierkorb legen", ["path"]),
     "pc_list_files": (pc_list_files, "Ordner ansehen", ["folder"]),
@@ -413,11 +420,11 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
     if tool in {"pc_media", "pc_window", "pc_look", "pc_info", "pc_find_files"}:
         return True
     if tool == "pc_run":
-        if args["command"].strip().lower() == "shutdown /a":
+        if args["command"].strip().lower() in {"shutdown /a", "rundll32.exe user32.dll,lockworkstation"}:
             return True
         looks = ONLY_LOOKS.fullmatch(args["command"].strip())
         return bool(looks) and not re.search(r"\s-c(?!lass)", looks[1], re.I)  # -ComputerName, -CimSession: only this computer
-    if tool in {"pc_list_files", "pc_read_file"}:
+    if tool in {"pc_list_files", "pc_read_file", "pc_new_folder"}:
         return is_own(args.get("path") or args["folder"])
     if tool == "pc_write_file":  # an old version is kept
         return is_own(args["path"]) and own_path(args["path"]).suffix.lower() in TEXTS
@@ -428,7 +435,7 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
         if target.startswith("https://"):
             return len(target) <= MAX_FREE_URL  # a long address could carry a note out
         # One page of the Windows settings, a search in Spotify, or a mail that is only written, not sent.
-        if re.fullmatch(r"ms-settings:[a-z-]*|spotify:search:.{1,100}|mailto:[^\r\n]{0,1500}", target):
+        if re.fullmatch(r"ms-settings:[a-z-]*|spotify:search:.{0,100}|mailto:[^\r\n]{0,1500}", target):
             return True
         if (path := own_path(target)).exists():
             return is_own(target) and (path.is_dir() or path.suffix.lower() in SHOWN)
@@ -444,6 +451,15 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
     return True
 
 
+# What a language model tries on the command line although a tool does it better, and without asking.
+BETTER_TOOL = [(re.compile(rf"^\s*(?:cd [^&]+&&? *)?(?:powershell(?:\.exe)?(?: -\w+)* [\"']?)?(?:{commands})", re.I | re.S), tool) for commands, tool in [
+    (r"(?:mkdir|md)\b|New-Item\b.*Directory", "pc_new_folder"), (r"echo\b.*>|(?:Set|Add)-Content\b|Out-File\b|New-Item\b", "pc_write_file with the whole text"),
+    (r"(?:move|ren|rename|mv|Move-Item|Rename-Item)\b", "pc_move_file"), (r"(?:del|rm|rmdir|rd|erase|Remove-Item)\b", "pc_delete_file"),
+    (r"(?:explorer(?:\.exe)?|start|Start-Process|xdg-open)\b", "pc_open"), (r"(?:type|cat|Get-Content)\b", "pc_read_file"),
+    (r"(?:dir|ls|tree|find|where)\b", "pc_list_files or pc_find_files"),
+    (r"(?:wmic|systeminfo|hostname|uptime|ifconfig|ip)\b|ipconfig(?! */(?:rel|ren|flush))", "pc_info")]]
+
+
 def is_unknown(target: str) -> bool:
     return not (re.match(r"[a-z-]+:", target) or own_path(target).exists() or best_app(target, start_menu()) or shutil.which(target))
 
@@ -453,6 +469,8 @@ def prepare(tool: str, args: dict) -> dict:
     if tool in WINDOWS_ONLY and os.name != "nt":
         raise ValueError(f"{tool} needs Windows")
     describe(tool, args)  # refuse what the window could not show
+    if tool == "pc_run" and (better := next((name for command, name in BETTER_TOOL if command.match(args["command"])), None)):
+        raise FileNotFoundError(f"Not run. Use {better} for this, now.")
     if tool == "pc_open" and os.name == "nt" and is_unknown(args["target"]):  # no question to the user that ends in nothing
         raise FileNotFoundError(NO_SUCH_APP.format(args["target"]))
     if tool not in IN_WINDOW:

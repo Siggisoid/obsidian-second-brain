@@ -59,7 +59,7 @@ VAULT_TOOLS = [
 ]
 PC_TOOLS = [
     "pc_run", "pc_open", "pc_list_files", "pc_read_file", "pc_write_file", "pc_media",
-    "pc_window", "pc_look", "pc_click", "pc_type", "pc_keys", "pc_info", "pc_find_files", "pc_move_file", "pc_delete_file", "pc_message",
+    "pc_window", "pc_look", "pc_click", "pc_type", "pc_keys", "pc_info", "pc_find_files", "pc_move_file", "pc_new_folder", "pc_delete_file", "pc_message",
     "jarvis_remind", "jarvis_reminders", "jarvis_date", "jarvis_send", "jarvis_call", "jarvis_make",
 ]
 HAND_DOWNLOADS = [
@@ -208,6 +208,7 @@ def main() -> int:
         "agent.default_agent": "orchestrator",
         "agent.max_turns": "25",
         "intelligence.temperature": "0.3",  # small models call the wrong tool when they are creative
+        "security.pii_scanner": "false",  # it blanks out the user's own IP address and phone numbers; keys and passwords stay blanked
         "tools.enabled": ",".join(enabled),
         "tools.mcp.enabled": "true",
         "tools.mcp.servers": str(servers_path),

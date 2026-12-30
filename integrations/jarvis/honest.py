@@ -18,10 +18,10 @@ from pathlib import Path
 DONE = (r"(?:geöffnet|gestartet|geschlossen|gestellt|gesetzt|gemacht|erstellt|gebaut|gemalt|gezeichnet|gespeichert|"
         r"notiert|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|kopiert|gedrückt|geklickt|"
         r"eingegeben|abgespielt|eingeschaltet|ausgeschaltet|ausgeführt|heruntergefahren|fertiggestellt|erledigt|"
-        r"minimiert|maximiert|hinzugefügt|eingetragen|entfernt|aktualisiert|umbenannt|stummgeschaltet|heruntergeregelt)")
+        r"aufgerufen|gedimmt|gesenkt|erhöht|gestrichen|ergänzt|minimiert|maximiert|hinzugefügt|eingetragen|entfernt|aktualisiert|umbenannt|stummgeschaltet|heruntergeregelt)")
+MY_CLAIM = re.compile(rf"\bich habe\b(?!.{{0,80}}\bnicht\b)[^.!?]{{0,120}}\b{DONE}\b", re.I)
 CLAIM = re.compile(
-    rf"\bich habe\b(?!.{{0,80}}\bnicht\b)[^.!?]{{0,120}}\b{DONE}\b"
-    rf"|\b(?:wurde|wurden|ist|sind|wird)(?: [\w-]+){{0,4}} {DONE}\b"
+    rf"{MY_CLAIM.pattern}|\b(?:wurde|wurden|ist|sind|wird)(?: [\w-]+){{0,4}} {DONE}\b"
     r"|^(?:erledigt|fertig|notiert|gespeichert)\b", re.I)
 # "Ich bringe Discord nach vorn", "Dann schaue ich nach": a step that is still to come.
 STATES = (r"(?:habe|hatte|hätte|würde|könnte|konnte|möchte|wäre|dürfte|sollte|wollte|müsste|brauche|bräuchte|verstehe|sehe|denke|glaube|finde|"
@@ -34,10 +34,15 @@ GIVES_UP = re.compile(
     r"\b(?:kann|konnte|könnte)\b[^.!?]{0,80}\b(?:nicht|kein\w*)\b|\b(?:nicht möglich|unmöglich|nicht in der lage|keinen zugriff|keine möglichkeit"
     r"|nicht gefunden|nichts gefunden|weiß ich (?:leider )?nicht|text-assistent|sprachmodell)\b|\bhabe? (?:leider )?(?:kein\w*|nicht)\b[^.!?]{0,40}"
     r"\b(?:werkzeug|zugriff|funktion|informationen?|gefunden)\b", re.I)
-NO_ORDER = re.compile(r"\?\s*$|^\s*(?:\[Result of|wer|was|wann|wo|wie|wieso|warum|welche|erzähl|erklär)", re.I)
+# "Kannst du das reparieren?" is an order, "Wie warm ist es?" is not.
+NO_ORDER = re.compile(r"^(?!.*\b(?:kannst|könntest|würdest) du\b).*\?\s*$|^\s*(?:\[Result of|(?:und |jarvis,? |ey |hey |du,? )*(?:wer|was|wann|wo|wie|wieso|warum|welche|erzähl|erklär)\w*\b(?!.*[.!] ?\w))", re.I | re.S)
+TO_DO = re.compile(r"\b(?:mach|öffne|start|stell|schreib|such|zeig|spiel|lösch|erinner|pack|leg|schick|dreh|speicher|druck|schließ|schliess|hol|nimm|klick|drück|häng"
+                   r"|trag|streich|kopier|verschieb|bau|mal|rechne|lies|les|guck|kuck|schau|check|ruf|installier|fahr|kill|merk|notier|setz|tipp|geh|wechsel|spul"
+                   r"|weck|vergleich|räum|sortier|änder|korrigier|reparier|überspring)(?:e|st|en)?\b", re.I)
 IN_HAND = {"jarvis_make", "jarvis_remind", "jarvis_call"}  # after these a promise is true
-AGAIN = ("You called no tool, so nothing has happened yet. Call the right tool now. "
-         "If there is none, say in one sentence, in my language, that you did not do it. If I only wanted to talk, give your answer again without promising anything.")
+AGAIN = ("You called no tool, so nothing has happened yet. Do not announce it, do it: your answer has to be a tool call. Is it about something you "
+         "make or made? jarvis_make with improve=true. Something to look up? web_search. A list, file or note? pc_find_files and obsidian_search. "
+         "If I only wanted to talk, answer me without announcing anything.")
 GO_ON = ("You stopped in the middle. Do what you just announced now, with the tools, until my order is done. "
          "Then tell me the outcome in one sentence, in my language.")
 DECIDE = ("Do not ask, decide: take what I most likely mean and do it now, with a tool. Ask only if you would have to guess "
@@ -71,28 +76,39 @@ def tools_used(database: Path, query: str) -> list[dict] | None:
             tool_messages(json.loads(given)["tool"], json.loads(given).get("arguments") or {}, str(json.loads(came).get("result", "")), str(key))]
 
 
+def anew(messages: list[dict], order: dict, used: list[dict], said: str, hint: str) -> list[dict]:
+    """The talk for another try. His idle words are quoted and not left standing as his own: he would only repeat them."""
+    if used:
+        return [*messages, {"role": "assistant", "content": said}, {"role": "user", "content": hint}]
+    return [*messages[:-1], {**order, "content": f"{order['content']}\n\n[You only said: \"{said[:200]}\". {hint}]"}]
+
+
 def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) -> str | None:
     """What to tell the model about its answer. `used`: its tools for this answer, `before`: for the order until then."""
     is_order = not NO_ORDER.search(order)
+    invented = used is not None and not before + used and "hast du" not in order.casefold() and not order.startswith("[Result of") and MY_CLAIM.search(said)
+    if invented and not is_order:
+        return AGAIN
     if used is not None:
         done = before + used
         waits = done and (done[-1]["name"] in IN_HAND or done[-1]["content"].startswith("Waiting for"))
         if not waits and (PROMISE if is_order else LOOKS).search(said):
             return GO_ON if used else AGAIN
         if is_order and not done:
-            if CLAIM.search(said):
-                return AGAIN
             if ASKS.search(said):
                 return DECIDE
+            if CLAIM.search(said) or TO_DO.search(order):
+                return AGAIN
     return OTHER_WAY if GIVES_UP.search(said) and not said.endswith("?") else None
 
 
-def checked(complete: Callable[[dict], dict], request: dict, database: Path) -> tuple[dict, list[dict]]:
+def checked(complete: Callable[[dict], dict], request: dict, database: Path, order: str = "") -> tuple[dict, list[dict]]:
     """Answer a chat request with `complete`; also returns the tool calls. An answer that claims, promises or
-    gives up goes back, TRIES times at most."""
-    answer, order = complete(request), request["messages"][-1]["content"]
-    asked, done = order, []
-    tries = 1 if NO_ORDER.search(order) else TRIES  # a question may stay open, after one look
+    gives up goes back, TRIES times at most. `order`: the bare words of the user."""
+    first, talk = request["messages"][-1], request["messages"]
+    order, asked, done = order or first["content"], first["content"], []
+    answer = complete(request)
+    tries = 2 if NO_ORDER.search(order) else TRIES
     while True:
         content = answer["choices"][0]["message"]["content"] or ""
         said = re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
@@ -101,13 +117,13 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path) -> 
         done += used or []
         if not wrong or not tries:
             break
-        tries, asked = tries - 1, wrong
-        request = {**request, "messages": [*request["messages"], *(used or []), {"role": "assistant", "content": content},
-                                           {"role": "user", "content": wrong}]}
+        tries -= 1
+        messages = anew([*talk, *done], first, done, said, wrong)
+        asked = messages[-1]["content"]
         try:
-            answer = complete(request)
+            answer = complete({**request, "messages": messages})
         except OSError:
             break
-    if wrong == AGAIN and CLAIM.search(said):
+    if wrong == AGAIN and (CLAIM.search(said) or LOOKS.search(said)):
         answer["choices"][0]["message"]["content"] = NOTHING_DONE
     return answer, done

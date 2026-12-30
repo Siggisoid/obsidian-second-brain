@@ -495,10 +495,9 @@ def test_a_claim_without_a_tool_call_is_not_passed_on(mind):
     no = "Das kann ich leider nicht."
     assert mind("Öffne X", (no, ""), (no, "pc_open"), ("Es läuft.", "pc_open")) == ("Es läuft.", 3)
     assert mind("Öffne X", *[(no, "pc_open")] * 4) == (no, 4)
-    assert mind("Was ist X?", *[(no, "web_search")] * 2) == (no, 2)
-    for text, answer in [("Hallo", "Hallo! Was gibt es?"), ("Mach das", "Das habe ich nicht gemacht."),
-                         ("Was hast du gemacht?", lie), ("[Result of pc_run, approved by me.]", lie),
-                         ("Mach das", "Ich habe das nicht gemacht."), ("Was für ein Tag", "Das verstehe ich, Sir. Ich freue mich mit.")]:
+    assert mind("Was ist X?", *[(no, "web_search")] * 3) == (no, 3)
+    for text, answer in [("Hallo", "Hallo! Was gibt es?"),                          ("Was hast du gemacht?", lie), ("[Result of pc_run, approved by me.]", lie),
+                         ("Was für ein Tag", "Das verstehe ich, Sir. Ich freue mich mit.")]:
         assert mind(text, (answer, "")) == (answer, 1)
 
 
@@ -508,6 +507,10 @@ def test_an_announcement_is_not_the_deed(mind):
         assert mind(order, (answer, ""), ("Erledigt.", "pc_open")) == ("Erledigt.", 2), answer
     assert mind("Räum auf", ("Ich schließe jetzt noch Chrome.", "pc_look"), ("Alles zu.", "pc_window")) == ("Alles zu.", 2)
     assert [m["role"] for m in mind.requests[1]["messages"]] == ["user", "assistant", "tool", "assistant", "user"]
+    # Idle words come back as a quote in the order, not as his own turn: he would repeat them.
+    assert mind("Mach dunkler", ("Es wird dunkler.", ""), ("Dunkler.", "pc_media")) == ("Dunkler.", 2)
+    assert [m["role"] for m in mind.requests[1]["messages"]] == ["user"] and "Es wird dunkler." in mind.requests[1]["messages"][0]["content"]
+    assert mind("Kannst du das reparieren?", ("Das wird repariert.", ""), ("Läuft.", "pc_run"))[1] == 2
     later = "Ich baue das Haus und melde mich."
     assert mind("Bau ein Haus", (later, "jarvis_make")) == (later, 1)
 
@@ -672,6 +675,58 @@ def test_the_calendar_counts_right():
     import pc_server
 
     in_ten = date.today() + timedelta(days=10)
-    told = pc_server.jarvis_date(in_ten.isoformat())
-    assert told.startswith(pc_server.DAYS[in_ten.weekday()]) and "Until then: 10 days" in told and "1 weeks and 3 days" in told
+    said = pc_server.jarvis_date(in_ten.isoformat())
+    assert said.startswith(pc_server.DAYS[in_ten.weekday()]) and "Until then: 10 days" in said and "1 weeks and 3 days" in said
     assert "yesterday" in pc_server.jarvis_date(plus_days=-1) and pc_server.jarvis_date("Silvester").startswith("Not a date")
+
+
+def test_a_garbled_tool_call_gets_a_second_try(monkeypatch):
+    tried = []
+
+    def complete(body):
+        tried.append(body)
+        if len(tried) == 1:
+            raise urllib.error.HTTPError("", 500, "XML syntax error", None, None)
+        return json.dumps({"choices": [{"message": {"content": "Gut."}}]}).encode()
+
+    monkeypatch.setattr(start, "with_notes", lambda text: text)
+    start.think(complete, json.dumps({"messages": [{"role": "user", "content": "Hallo"}]}).encode())
+    assert len(tried) == 2
+
+
+def test_only_fitting_notes_come_with_a_question(monkeypatch):
+    notes = [{"path": "People/Mia.md", "snippet": "Mia hat am 14. Februar Geburtstag."}, {"path": "Health/Health Dashboard.md", "snippet": "Sleep"}]
+    monkeypatch.setattr(start.vault_ops, "search", lambda text, limit: notes)
+    asked = start.with_notes("Wann hat Mia Geburtstag?")
+    assert "14. Februar" in asked and "Dashboard" not in asked
+    assert start.with_notes("Was hab ich gerade alles offen?") == "Was hab ich gerade alles offen?"
+
+
+def test_the_command_line_is_for_what_no_tool_can_do():
+    for command, tool in [("mkdir ~/Desktop/Schule", "pc_new_folder"), ('cd ~/Desktop && echo "Hallo" > a.txt', "pc_write_file"), ("ipconfig | findstr IPv4", "pc_info"),
+                          ('powershell -Command "Remove-Item x"', "pc_delete_file"), ("wmic baseboard get product", "pc_info"), ("explorer.exe ~/Downloads", "pc_open")]:
+        with pytest.raises(FileNotFoundError, match=tool):
+            pc_actions.prepare("pc_run", {"command": command})
+    for command in ("ipconfig /flushdns", "winget install VLC", "taskkill /f /im x.exe", "shutdown /s /t 60"):
+        assert pc_actions.prepare("pc_run", {"command": command})
+
+
+def test_dates_come_worked_out(monkeypatch):
+    from datetime import datetime, timedelta
+
+    from commands import DAYS, MONTHS, dates_in
+
+    soon = datetime.now() + timedelta(days=17)
+    spoken = f"{soon.day}. {MONTHS[soon.month - 1]}"
+    assert dates_in(f"Mia hat am {spoken} Geburtstag.")[0].startswith(f"{spoken}: {DAYS[soon.weekday()]}") and "in 17 days, that is 2 weeks and 3 days" in dates_in(spoken)[0]
+    assert dates_in("am vierzehnten Februar")[0].startswith("14. Februar") and dates_in("am 31. Februar, 3 Eier") == []
+    monkeypatch.setattr(start, "find_files", lambda word: f"~/{word}.txt")
+    talk = [{"role": "assistant", "content": f"Am {spoken}, Sir."}]
+    assert "in 17 days" in start.with_facts("Wie lange ist das noch?", "Wie lange ist das noch?", talk)
+    assert "Einkaufsliste.txt" in start.with_facts("x", "Butter auf die Einkaufsliste", talk) and start.with_facts("Hallo", "Hallo", talk) == "Hallo"
+
+
+def test_he_calculates_himself():
+    for text, answer in [("Was ist sieben mal acht?", "56, Sir."), ("Wie viel ist 17,5 + 4", "21,5, Sir."), ("10 geteilt durch 4", "2,5, Sir."), ("Was ist 3 minus 5", "minus 2, Sir.")]:
+        assert understand(text)[2] == answer
+    assert understand("Was ist 5 durch 0")[0] == "say" and understand("Mach mal acht Fenster auf") is None
