@@ -1688,6 +1688,77 @@ assert.deepEqual(stops, [3]);
     assert done.returncode == 0, done.stderr
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_device_goes_on_without_the_pc():
+    script = """
+import assert from "node:assert";
+const kept = new Map(), sent = [];
+globalThis.caches = { open: async () => ({ match: async (k) => kept.get(k)?.clone(), put: async (k, v) => { kept.set(k, v); }, delete: async (k) => kept.delete(k) }) };
+let says = "", refused = 0;
+const house = (name, lon, id) => ({ geometry: { coordinates: [lon, 52.52] }, properties: { name, street: "Weg", housenumber: "1", city: "Berlin", osm_type: "N", osm_id: id } });
+globalThis.fetch = async (url, options = {}) => {
+  sent.push([String(url), options]);
+  const ok = (value) => new Response(JSON.stringify(value));
+  if (refused) return new Response("{}", { status: refused });
+  if (url.endsWith("/models")) return ok({ data: [{ id: "models/gemini-flash-latest" }, { id: "models/gemini-2.5-pro" }] });
+  if (url.includes(":generateContent")) return ok({ candidates: [{ content: { parts: [{ text: "secret", thought: true }, { text: "Es regnet, Sir." }] } }] });
+  if (url.includes("/chat/completions")) return ok({ choices: [{ message: { content: says } }] });
+  if (url.includes("photon")) return ok({ features: url.includes("osm_tag") ? [house("Fern", 13.42, 2), house("Nah", 13.401, 1)] : [house("Haus", 13.4, 3)] });
+  if (url.includes("overpass")) return ok({ elements: [{ type: "node", id: 1, tags: { opening_hours: "Mo-Su 08:00-20:00; PH off" } }] });
+  if (url.includes("routing")) return ok({ routes: [{ distance: 1520, duration: 600, geometry: { coordinates: [[13.4, 52.52], [13.42, 52.52]] }, legs: [{ steps: [
+    { maneuver: { type: "depart", bearing_after: 90, location: [13.4, 52.52] }, name: "Hauptstraße", distance: 200 },
+    { maneuver: { type: "turn", modifier: "left", location: [13.41, 52.52] }, name: "Lindenweg", distance: 1320 }, { maneuver: { type: "arrive", location: [13.42, 52.52] }, distance: 0 }] }] }] });
+  throw new Error(url);
+};
+const { answer, unsent } = await import(AWAY);
+const post = async (path, body) => (await answer(path, new Request("http://x" + path, { method: "POST", body: JSON.stringify(body) }))).json();
+const get = async (path) => (await answer(path, new Request("http://x" + path))).json();
+const ask = async (words, reply) => { says = reply; return (await post("/v1/chat/completions", { messages: [{ role: "user", content: words }] })).choices[0].message.content; };
+const cards = async () => (await get("/events")).cards;
+
+assert.match((await post("/v1/chat/completions", { messages: [{ role: "user", content: "Hallo" }] })).detail, /Verbinden/);
+assert.match((await post("/connect", { mind: { new: { text: "hallo" } } })).problem, /Schlüssel/);
+const key = "AIza" + "x".repeat(35);
+refused = 400;
+assert.match((await post("/connect", { mind: { new: { text: key } } })).problem, /nimmt diesen Schlüssel nicht an/);
+refused = 0;
+assert.deepEqual(await post("/connect", { mind: { new: { text: "key: " + key } } }), { ok: true });
+const { minds } = await get("/connect");
+assert.equal(minds[0].model, "gemini-flash-latest");
+assert(!JSON.stringify(minds).includes(key));
+
+assert.match(await ask("Apotheken hier", "[orte: Apotheken | amenity:pharmacy]"), /weiß gerade nicht, wo Sie sind/);
+await post("/here", { device: "iPhone", lat: 52.52, lon: 13.4, accuracy: 9 });
+assert.match(await ask("Apotheken hier", "Sofort.\\n[orte: Apotheken | amenity:pharmacy]"), /^Ich habe 2 gefunden. Nummer eins: Nah, 70 Meter/);
+assert.equal((await cards()).at(-1).places[0].hours, "Mo-So 08:00-20:00; Feiertag zu");
+assert.equal(await ask("Führ mich zu Nummer 2", "[weg: Nummer 2 | foot]"), "Fern: 1,5 Kilometer, zu Fuß etwa 10 Minuten. Zuerst Richtung Osten losgehen auf Hauptstraße, dann nach 200 Meter links abbiegen auf Lindenweg.");
+const way = (await cards()).at(-1);
+assert(way.kind === "way" && way.device === "iPhone" && way.steps.length === 3 && way.line[1][1] === 13.42);
+await post("/way", { device: "iPhone", lat: 52.521, lon: 13.4 });
+assert.equal((await cards()).at(-1).again, true);
+assert.equal(await ask("Merk dir das", "[merken: Der Hund heißt Balu.]"), "Sehr wohl, Sir.");
+await ask("Wie heißt er?", "Balu, Sir.");
+assert.match(sent.at(-1)[1].body, /Der Hund heißt Balu/);
+assert.equal(await ask("Wie wird das Wetter?", ""), "Es regnet, Sir.");
+assert.match(sent.at(-1)[1].body, /The user is at: Weg 1, Berlin/);
+assert(sent.every(([url, { body }]) => !url.includes(key) && !String(body).includes(key))); // only ever in a header
+
+let given = [];
+await unsent(async (talks) => { given = talks; return { ok: false }; });
+assert.equal(given.length, 6);
+await unsent(async () => ({ ok: true }));
+await unsent(async () => { throw new Error("sent twice"); });
+""".replace("AWAY", json.dumps((Path(start.__file__).parent / "ui" / "away.js").as_uri())).replace("\\\\n", "\\n")
+    done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+def test_talks_without_the_pc_come_into_the_vault(tmp_path):
+    remember.talk(tmp_path, "iPhone ohne PC", "Wo bin ich?", "In Berlin, Sir.", at=1767225600)
+    note, = (tmp_path / "raw" / "Jarvis").iterdir()
+    assert note.name.startswith(("2025-12-31", "2026-01-01")) and "iPhone ohne PC" in note.read_text(encoding="utf-8")
+
+
 class Hands:
     """A pretended screen for eyes.py. may(): "Kaufen" needs a yes."""
 

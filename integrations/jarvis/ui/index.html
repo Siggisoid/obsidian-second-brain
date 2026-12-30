@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Jarvis">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23120d0a' stroke='%23c99a5b' stroke-width='2'/><circle cx='16' cy='16' r='6' fill='%23ffdf9a'/></svg>">
 <style>
 :root { --bg: #141518; --text: #f3e6d2; --dim: #a8967e; --line: #4a3a2b; --gold: #ffd993; }
@@ -209,7 +210,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
       <p class="big" role="status"></p><p class="problem" role="alert"></p><button>Stimme einlernen</button></form></section>
 
   <h2>Jarvis unterwegs</h2>
-  <p>Ruf Jarvis an, schreib ihm oder öffne ihn auf Handy und iPad. Er steuert dann diesen PC. Der PC muss dafür an sein und Jarvis laufen.</p>
+  <p>Ruf Jarvis an, schreib ihm oder öffne ihn auf Handy und iPad. Er steuert dann diesen PC. Anrufen und Telegram gehen nur, solange der PC an ist und Jarvis läuft. Die App auf Handy und iPad geht immer.</p>
 
   <section data-account="phone" aria-labelledby="t1"><h3 id="t1">Telefonnummer</h3>
     <div class="on" hidden><p class="big"></p><p class="state" role="status"></p>
@@ -256,7 +257,10 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
   <section aria-labelledby="t3"><h3 id="t3">Handy und iPad</h3>
     <ol><li>Installiere <b>Tailscale</b> auf dem Gerät und melde dich mit demselben Konto an wie auf dem PC.</li>
       <li>Einmalig am PC: Öffne die Eingabeaufforderung und gib <code>tailscale serve --bg 5173</code> ein.</li>
-      <li>Öffne auf dem Gerät <a id="window"></a> und wähle im Teilen-Menü "Zum Home-Bildschirm".</li></ol></section>
+      <li>Öffne auf dem Gerät <a id="window"></a> und wähle im Teilen-Menü "Zum Home-Bildschirm" (Android: im Menü "App installieren"). Jarvis ist dann eine App mit eigenem Symbol. Öffne sie einmal, während der PC an ist.</li></ol>
+    <h3>Auch wenn der PC aus ist</h3>
+    <p>Dann denkt die App selbst weiter, mit einer KI aus dem Internet: reden, Standort, Karte, Wege, Bilder, Fotos ansehen und Dinge merken. Öffne dafür <b>auf dem Handy oder iPad</b> in der App dieses Fenster und füge oben unter "Neue KI verbinden" einen Schlüssel ein, zum Beispiel den kostenlosen von Gemini. Das machst du auf jedem Gerät einmal.</p>
+    <p>Den PC steuern, anrufen und Notizen nachschlagen geht ohne PC nicht. Was du unterwegs mit Jarvis redest, kommt ins Gedächtnis, sobald der PC wieder an ist und du die App öffnest. Der Schlüssel liegt auf dem Gerät. Der Betreiber der KI bekommt, was du sagst, deine Fotos und bei Fragen zu deiner Umgebung deinen Standort.</p></section>
 
   <section data-account="claude" aria-labelledby="t4"><h3 id="t4">Claude-Abo für große Aufgaben</h3>
     <div class="on" hidden><p>Verbunden. Was Jarvis herstellen soll, macht Claude. Reden und Befehle bleiben bei seiner eigenen KI, damit es schnell geht.</p><button class="quiet off" type="button">Claude trennen</button></div>
@@ -530,6 +534,7 @@ const FOLLOW_UP_MS = 8000, APPROVAL_MS = 25000;
 let hints = "Jarvis"; // names of the installed programs, so that they are understood
 fetch("/names").then((r) => r.json()).then(({ names }) => { hints = names; }).catch(() => {});
 let learning = null; // takes the next sentence while he learns the voice
+let isAway = false; // the PC is off, the device does everything alone (away.js)
 let ear = null, alwaysOn = false, turnTimer = 0, hearing = false, heard = Promise.resolve(), backlog = 0;
 let phase = "idle"; // what Jarvis was doing when the sentence began
 let count = 0, wokenBy = Infinity; // sentences, and the one that was only his name
@@ -566,7 +571,7 @@ async function startEar() {
       onStart() { if (learning) return; hearing = true; phase = state; count++; },
       onVoice(level) { if (learning || isBehind(level)) return; talking = true; pauseVoice(); },
       onPause(sound, wait) {
-        if (learning || backlog > 2) return;
+        if (learning || backlog > 2 || isAway && phase !== "listen") return;
         early = { sound, result: recognise(sound) };
         early.result.then(({ text, stranger }) => {
           wait(!stranger && isUnfinished(text) ? GOES_ON : DONE);
@@ -577,7 +582,7 @@ async function startEar() {
         if (learning) { if (sound) learning(sound); return; }
         hearing = talking = false;
         if (state === "listen") waitForTurn();
-        if (!sound || backlog > 2) return resumeVoice();
+        if (!sound || backlog > 2 || isAway && phase !== "listen") return resumeVoice(); // at rest nothing goes to the AI in the internet that understands him then
         backlog++;
         const during = phase, number = count;
         heard = heard.then(() => understand(sound, during, number, level)).finally(() => backlog--);
@@ -1270,8 +1275,15 @@ function wear({ id, name, color, hud }) {
 
 async function checkEvents() {
   try {
-    const { actions, reminders, work, mind, ready, cards, spots } = await (await fetch("/events")).json();
+    const { actions, reminders, work, mind, ready, cards, spots, away } = await (await fetch("/events")).json();
     wear(mind);
+    if (isAway !== (isAway = Boolean(away))) {
+      document.body.classList.toggle("away", isAway);
+      model = "";
+      if (me) sendPlace();
+      if (isAway) isUp("voice"); // the device has one of its own
+      if (state === "idle") show("", isAway ? "Ihr PC ist aus. Ich bin trotzdem da, Sir. Tippen Sie auf den Kern und sprechen Sie." : "Ihr PC ist wieder da, Sir.");
+    }
     if (ready) isUp("model");
     seenSpots = me?.accuracy <= 2000 ? { ...spots, [myDevice]: me } : spots;
     if (!$("#map").hidden) { if (walk) drawWay(); else mapping?.then((m) => m.spots(seenSpots), () => {}); }
@@ -1311,6 +1323,7 @@ async function poll() {
   setTimeout(poll, 1000);
 }
 poll();
+if (location.protocol === "https:") navigator.serviceWorker?.register("/sw.js", { type: "module" }).catch(() => {}); // on the phone Jarvis stays when the PC goes off
 
 $("#work button").onclick = () => ask("Brich die Arbeit ab", undefined, false);
 

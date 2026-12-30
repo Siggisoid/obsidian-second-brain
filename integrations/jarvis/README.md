@@ -19,7 +19,7 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 - **Makes things, however long it takes.** "Bau mir ein Haus", "Mach mir eine 3D-Hand", "Programmiere mir ein Spiel". He works in the background for minutes or hours, checks his own result, opens it and says "Sir, ich bin fertig" (see below).
 - **Knows your voice.** Read seven sentences to him under "Verbinden" and he ignores everybody else (see below).
 - **Lets you interrupt him.** He falls silent the moment you speak. If it was only noise or his own echo he goes on.
-- **Without the computer.** `cloud/index.html` is a page for the user's own Claude account (publish it there with `ui/orb.js` and `ui/core.js` beside it): talking by text or dictation, reading aloud, pictures, web search, route links and a memory of its own. It cannot steer devices or read the location, and it does not share the vault.
+- **Goes on when the PC is off.** On phone and tablet Jarvis is an app of its own. While the PC cannot be reached, `ui/away.js` answers on the device: talking, place, map, ways, pictures, photos and remembering, with an AI the user connected on that device (Gemini and Groq have a free allowance). It cannot steer the PC, call or read the vault. The key stays on the device, and the talks come into the vault when the PC is back. Speech is understood by Gemini, Groq or ChatGPT then, and only after a tap.
 - **Works by looking.** "Vergleich mir die Preise auf den ersten drei Seiten", "Klick dich durch die Einstellungen und mach das aus": `eyes.py` takes a screenshot, does one step with mouse or keyboard, and looks again, on this computer or a connected Android phone. In a test on a pretended page `qwen3.5:9b` hit 13 of 14 targets, half a second each. The own model alone sees the screenshots, none is saved. He asks before anything is sent, bought, deleted or installed, and lets go when you move the mouse or say "Stopp".
 - **Shows pictures and looks at yours.** "Zeig mir ein Bild vom Eiffelturm." Pick, paste or drop a picture into the talk and ask about it; the model has to be able to see, like `qwen3.5:9b`.
 - **Knows where you are and shows the way** on a large map that he alone moves (see below).
@@ -222,7 +222,7 @@ language = "de"
 | `remember.py` | Keeps every message and every line of code in the vault |
 | `minds.py` | The other AIs: providers, names, colours, and the spoken order to switch |
 | `places.py` | Pictures, places, ways, opening hours, and where the devices are |
-| `cloud/index.html` | Jarvis as a page in the Claude account, for when the computer is off |
+| `ui/sw.js`, `ui/away.js` | Keep the app on the phone and answer there while the PC is off |
 | `eyes.py` | Works at a screen by screenshots: look, one step, look again |
 | `mobile.py` | Steers Android by `adb`, and opens apps and Shortcuts on iPhone and iPad |
 | `honest.py` | Catches answers that claim an action although no tool ran or give up, and asks again |

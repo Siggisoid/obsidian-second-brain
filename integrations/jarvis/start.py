@@ -1025,7 +1025,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if device := self.headers.get("X-Jarvis-Device"):
             talks["device"] = device
-        from_window = self.path in {"/decide", "/command", "/say", "/who", "/meant", "/kept", "/here", "/see", "/way"} or self.path in CHAT_PATHS
+        from_window = self.path in {"/decide", "/command", "/say", "/who", "/meant", "/kept", "/here", "/see", "/way", "/away"} or self.path in CHAT_PATHS
         if self.path in {"/hand", "/connect"}:
             allowed = LOCAL_ORIGINS if self.path == "/hand" else ORIGINS  # not from the phone: nobody there sees the screen
         else:
@@ -1060,6 +1060,10 @@ class Face(http.server.SimpleHTTPRequestHandler):
                     except OSError:
                         return self.send_error(503)
                     show_card("way", **on_way[device], device=device, again=True)
+                return self.send_json({"ok": True})
+            if self.path == "/away":  # what a phone or tablet did alone while this PC was off
+                for one in data["talks"]:
+                    remember.talk(vault_ops.resolve_vault(), f"{talks['device'] or 'Handy'} ohne PC", str(one["you"]), str(one["answer"]), at=float(one["at"]))
                 return self.send_json({"ok": True})
             if self.path == "/see":
                 name = keep_picture(str(data["picture"]))

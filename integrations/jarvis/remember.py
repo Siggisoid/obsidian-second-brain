@@ -41,8 +41,8 @@ def block(who: str, when: str, words: str) -> str:
     return f"**{who}** ({when})\n\n{session_archive.redact(words)[0].strip()}\n\n" if words.strip() else ""
 
 
-def talk(vault: Path, channel: str, said: str, answer: str, tools: list[dict] = ()) -> None:
-    now = datetime.now()
+def talk(vault: Path, channel: str, said: str, answer: str, tools: list[dict] = (), at: float | None = None) -> None:
+    now = datetime.fromtimestamp(at) if at else datetime.now()
     when = f"{now:%Y-%m-%d %H:%M:%S}, {channel}"
     note = vault / "raw" / "Jarvis" / f"{now:%Y-%m-%d} Jarvis.md"
     deeds = "".join(block("Action", when, f"{call['function']['name']} {call['function']['arguments']}") for m in tools for call in m.get("tool_calls", ())) + \
