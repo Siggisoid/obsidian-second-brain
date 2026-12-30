@@ -830,5 +830,12 @@ def test_no_joke_twice(monkeypatch):
     assert "joke" not in start.with_facts("Hallo", "Hallo", [])
 
 
+def test_nothing_is_bought_in_words(mind):
+    lie = "Das zweite Hotel ist gebucht, Sir."
+    assert mind("Buch das zweite", (lie, ""), ("Die Seite ist offen, der letzte Klick gehört Ihnen.", "pc_open"))[1] == 2
+    assert mind("Bestell die beim günstigsten", *[(lie, "pc_open")] * 4) == ("Bestellt ist noch nichts, Sir. Den letzten Klick machen Sie bitte selbst.", 4)
+    assert mind("Das Holz hab ich gekauft, schreib das auf", ("Ist notiert, 120 Euro sind bezahlt.", "obsidian_update_note"))[1] == 1
+
+
 def test_nothing_is_started_by_a_reminder(mind):
     assert mind("Merk dir das und mach Fortnite an", ("Fortnite ist gestartet.", "obsidian_update_note"), ("Fortnite ist gestartet.", "pc_open")) == ("Fortnite ist gestartet.", 2)

@@ -42,6 +42,10 @@ TO_DO = re.compile(r"\b(?:mach|öffne|start|stell|schreib|such|zeig|spiel|lösch
 ONLY_LOOKED = {"obsidian_search", "obsidian_read_note", "pc_find_files", "pc_list_files", "pc_read_file", "pc_look", "pc_info", "web_search", "jarvis_date", "think"}
 CHANGED = re.compile(r"\b(?:gespeichert|notiert|gelöscht|geändert|gestrichen|ergänzt|hinzugefügt|eingetragen|entfernt|aktualisiert|geworfen|aufgeräumt|sortiert|verschoben|umbenannt|ausgeführt|steh(?:t|en) (?:jetzt|nun))\b", re.I)
 OPENS = {"pc_open", "pc_window", "pc_play", "pc_run", "pc_click", "pc_keys", "jarvis_make"}
+BUY = re.compile(r"\b(?:buche?|bestelle?|kaufe?|reserviere|bezahle?)n?\b", re.I)
+BOUGHT = re.compile(r"\b(?:gebucht|bestellt|gekauft|reserviert|bezahlt|bestätigt)\b", re.I)
+NOT_BOUGHT = ("You did not order, book or pay anything, and you never do: the user presses that last button. Open the right page with pc_open and say "
+              "in one sentence, in my language, that the last click is mine.")
 IN_HAND = {"jarvis_make", "jarvis_remind", "jarvis_call"}  # after these a promise is true
 AGAIN = ("You called no tool, so nothing has happened yet. Do not announce it, do it: your answer has to be a tool call. Is it about something you "
          "make or made? jarvis_make with improve=true. Something to look up? web_search. Pause, go on, back or forward in music or a video? pc_media, pc_play or pc_keys. A list, file or note? pc_find_files and obsidian_search. "
@@ -92,6 +96,8 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
     invented = used is not None and not before + used and "hast du" not in order.casefold() and not order.startswith("[Result of") and MY_CLAIM.search(said)
     if invented and not is_order:
         return AGAIN
+    if BUY.search(order) and BOUGHT.search(said) and not re.search(r"\b(?:nicht|nichts|kein\w*|selbst)\b", said, re.I):
+        return NOT_BOUGHT
     if used is not None:
         done = before + used
         waits = done and (done[-1]["name"] in IN_HAND or done[-1]["content"].startswith("Waiting for"))
@@ -137,4 +143,6 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path, ord
             break
     if wrong == AGAIN and (CLAIM.search(said) or LOOKS.search(said) or PROMISE.search(said) and TO_DO.search(order)):
         answer["choices"][0]["message"]["content"] = NOTHING_DONE
+    elif wrong == NOT_BOUGHT:
+        answer["choices"][0]["message"]["content"] = "Bestellt ist noch nichts, Sir. Den letzten Klick machen Sie bitte selbst."
     return answer, done
