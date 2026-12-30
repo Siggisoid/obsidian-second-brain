@@ -181,7 +181,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     const px = 1 / (base * view.z);
     ctx.font = `600 ${11 * px}px system-ui, sans-serif`; ctx.textBaseline = "middle";
     [["CPU", busy.cpu, Math.PI - 0.52], ["RAM", busy.ram, Math.PI + 0.04], ["GPU", busy.gpu, -0.56], ["VRAM", busy.vram, 0]].forEach(([name, value, from], i) => {
-      if (value === undefined) return;
+      if (value === undefined || isTight) return;
       const [start, end] = [from, from + 0.48], left = i < 2;
       arc(1.215, start, end, 5, gold(0.13));
       const share = 0.48 * Math.min(1, value / 100);
@@ -231,6 +231,49 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     if (!isSmall()) {
       ctx.font = "300 58px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = pale(0.85);
       ctx.fillText(title, CX, CY, BEZEL * 1.05); ctx.textBaseline = "alphabetic";
+    }
+  }
+
+  // The panels of the menu: a line from the core to each, with a light that runs along it. The words in them are real buttons.
+  let panels = [], isTight = false;
+  function drawPanels(t, alpha) {
+    const [fx, fy] = focus(), R = BEZEL * base * view.z, light = (a) => rgba(255, 196, 116, a * alpha), pale = (a) => rgba(255, 228, 175, a * alpha);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const line = (points, width, color) => {
+      ctx.lineWidth = width; ctx.strokeStyle = color; ctx.beginPath();
+      points.forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](x, y)); ctx.stroke();
+    };
+    for (const [i, p] of panels.entries()) {
+      p.glow = (p.glow ?? 0) + ((p.lit() ? 1 : 0) - (p.glow ?? 0)) * 0.18;
+      const s = p.side, inner = s > 0 ? p.x : p.x + p.w, outer = s > 0 ? p.x + p.w : p.x, low = p.y + p.h, g = p.glow, cut = 13;
+      // Frame: open at the outer end, with a cut corner and a bracket.
+      ctx.beginPath();
+      [[inner, low], [inner, p.y + cut], [inner + s * cut, p.y], [outer, p.y], [outer, low - cut], [outer - s * cut, low]].forEach(([x, y], n) => ctx[n ? "lineTo" : "moveTo"](x, y));
+      ctx.closePath();
+      const fill = ctx.createLinearGradient(inner, 0, outer, 0);
+      fill.addColorStop(0, light(0.2 + g * 0.2)); fill.addColorStop(0.7, light(0.05 + g * 0.1)); fill.addColorStop(1, light(0.02 + g * 0.06));
+      ctx.fillStyle = fill; ctx.fill();
+      line([[inner, low - 6], [inner, p.y + cut], [inner + s * cut, p.y], [inner + s * p.w * 0.62, p.y]], 1.2, light(0.6 + g * 0.4));
+      line([[outer - s * 16, p.y], [outer, p.y], [outer, p.y + 14]], 1.2, light(0.6 + g * 0.4));
+      line([[outer, low - 24], [outer, low - cut], [outer - s * cut, low]], 1.2, light(0.6 + g * 0.4));
+      line([[inner + s * 1.5, p.y + 20], [inner + s * 1.5, low - 14]], 3, pale(0.55 + g * 0.45));
+      for (let n = 0; n < 5; n++) line([[inner + s * (p.w * 0.66 + n * 7), p.y], [inner + s * (p.w * 0.66 + n * 7 + 3), p.y]], 2.4, light(0.3 + 0.6 * ((Math.floor(t * 2) + i) % 5 === n)));
+      // The way from the core.
+      const a = Math.atan2((low - fy) * 0.62, s * R), from = [fx + Math.cos(a) * R * 1.05, fy + Math.sin(a) * R * 1.05];
+      const bend = [inner - s * Math.min(34, Math.abs(inner - from[0]) * 0.35), low], way = [from, bend, [inner, low], [outer - s * cut, low]];
+      line(way, 1.2, light(0.5 + g * 0.5));
+      line([bend, [bend[0] + s * 12, low]], 3, light(0.7 + g * 0.3));
+      ctx.fillStyle = pale(0.9); ctx.beginPath(); ctx.arc(...from, 3.2, 0, TAU); ctx.fill();
+      const turn = t * (0.8 + g * 2) + i;
+      for (const at of [0, Math.PI]) { ctx.lineWidth = 1.4; ctx.strokeStyle = light(0.8); ctx.beginPath(); ctx.arc(...from, 8 + g * 2, turn + at, turn + at + 1.9); ctx.stroke(); }
+      if (calm.matches) continue;
+      const parts = way.slice(1).map((to, n) => [way[n], to, Math.hypot(to[0] - way[n][0], to[1] - way[n][1])]), whole = parts.reduce((sum, [, , l]) => sum + l, 0);
+      for (let n = 0; n < 9; n++) { // the light and its tail
+        let d = ((t * (0.22 + level * 0.3) + i * 0.29) % 1.25) * whole - n * 4;
+        if (d < 0 || d > whole) continue;
+        const [p1, p2, l] = parts.find(([, , length]) => d <= length || ((d -= length), false)) || parts.at(-1);
+        ctx.fillStyle = pale((1 - n / 9) * 0.95); ctx.beginPath(); ctx.arc(p1[0] + (p2[0] - p1[0]) * d / l, p1[1] + (p2[1] - p1[1]) * d / l, 2.6 - n * 0.2, 0, TAU); ctx.fill();
+      }
     }
   }
 
@@ -284,6 +327,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     if (inside > 0) drawMemory(t, inside);
     if (inside < 1 && !isSmall() && w > 700) drawInstruments(t, 1 - inside);
     if (inside < 1 && look.hud > 0.01) drawHud(t, (1 - inside) * look.hud);
+    if (inside < 1 && panels.length) drawPanels(t, 1 - inside);
     ctx.globalCompositeOperation = "source-over";
     run();
   }
@@ -369,6 +413,10 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     setLevel(value) { levelTarget = value; },
     pulse() { beat = 1; },
     setLoad(load) { busy = load; },
+    /** Where the core rests: its middle and its radius in pixels. */
+    place() { resize(); return [...focus(), BEZEL * base]; },
+    /** [{ x, y, w, h, side: 1 or -1, lit() }]; tight: there is no room beside them for how busy the computer is. */
+    setPanels(list, tight) { panels = list; isTight = tight; },
     setLook(color, hud, isGold, name) { title = name; const accent = parse(color); wanted = { accent, deep: shade(accent), tint: isGold ? 0 : 1, hud: hud ? 1 : 0 }; },
     setMemory(next) { memory = next; hover = open = null; },
     enter() { Object.assign(goal, { x: CX - 30, y: CY, z: 2.6 }); settle(); },

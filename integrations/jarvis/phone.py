@@ -180,7 +180,7 @@ class Call(pj.Call):
                     return text
         return None
 
-    def answer(self, text: str) -> str:
+    def reply(self, text: str) -> str:  # not "answer": pj.Call picks up with that
         """What Jarvis says to that. He lets the caller know when it takes longer."""
         job = pool.submit(post, f"{FACE}/talk", json.dumps({"channel": "phone", "text": text}).encode())
         for patience, words in ((1.3, random.choice(MOMENTS)), (9, "Das dauert etwas länger, Sir. Bleiben Sie dran.")):
@@ -215,7 +215,7 @@ class Call(pj.Call):
             silent = 0
             if BYE.search(text):
                 break
-            self.say(self.answer(text))
+            self.say(self.reply(text))
         self.say("Bis bald, Sir.")
 
     def end(self):

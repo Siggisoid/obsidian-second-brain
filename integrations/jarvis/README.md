@@ -82,6 +82,18 @@ Say what you want, then "Wie weit bist du?", "Brich die Arbeit ab" or "Mach die 
 
 The Python code he writes for this runs through `guard.py`: it can write only into the folder of the piece, cannot start programs and has no internet. That stops mistakes, it is no wall against malware. A plan for a house is no structural calculation: let an engineer check it before anybody builds it.
 
+## Other AIs
+
+Under "Verbinden", then "KIs", you connect another AI with a key from its provider: ChatGPT, Gemini, Claude, Mistral, DeepSeek, Grok or OpenRouter. "Andere" takes any address that speaks the OpenAI format, for example LM Studio on your own computer. Jarvis tries it out before he saves it, picks a suitable model, and then lets it think for him: in the window, on Telegram and on the phone.
+
+- **Switch by voice**, also in a phone call: "Wechsel zu Gemini", "Zurück zu deiner eigenen KI", "Welche KI benutzt du?"
+- **Name and colour:** "Nenn Gemini Friday", "Mach Friday grün", or in the list. Jarvis himself is gold, Claude is blue, every other AI is red and orange. The name works for waking him, too. While Claude Code works on a job the window is blue.
+- **If it does not answer** (no internet, limit reached), your own model goes on at the same point and Jarvis tells you once. If the key is wrong or the credit used up, he switches back.
+- **A subscription is not a key.** ChatGPT Plus and Claude Pro do not include the interface. With a Claude subscription you can still give Claude Code the big jobs ("Claude-Abo für große Aufgaben"); the talk then stays with your own model.
+- **What leaves your computer:** while another AI thinks, its provider gets what you say, the notes Jarvis looks up for it, and what his tools return, screenshots included. Keys and passwords he recognizes are blanked out first. The keys of the AIs are in `~/.openjarvis/connect.json` on your computer.
+
+`minds.py` knows the providers; OpenJarvis asks them through `start.py`, in the place of its `nim` engine.
+
 ## Only your voice
 
 "Verbinden", then "Stimme einlernen": read seven sentences aloud. From then on every recording is compared with your voice before it is turned into text, in about 40 ms and only on this computer. In a test with 30 German speakers it recognized the right one in 30 of 30 sentences and let 4 of 174 from strangers pass. Similar voices, such as brothers, pass more often, and a recording of you can fool it, so it is comfort and not a lock. It applies to the window, not to the phone (PIN) and Telegram (pairing). The voiceprint is stored in `~/.openjarvis/connect.json`, "Stimme vergessen" deletes it.
@@ -179,6 +191,7 @@ language = "de"
 | `commands.py`, `app_match.py` | Everyday commands and program names without the language model |
 | `voice.py` | The voice, and whose voice he hears |
 | `phone.py` | The phone line |
+| `minds.py` | The other AIs: providers, names, colours, and the spoken order to switch |
 | `honest.py` | Catches answers that claim an action although no tool ran or give up, and asks again |
 | `remote.py` | Accounts, Telegram, and what counts as yes or no |
 | `work.py`, `make.py` | The queue of long jobs, and the maker that works on one |

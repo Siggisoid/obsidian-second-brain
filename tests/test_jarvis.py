@@ -1334,3 +1334,10 @@ def test_claude_is_blue_and_works_on_the_big_jobs(face, tmp_path, monkeypatch):
     assert "wieder ganz ich" in start.about_minds("Zurück zu dir selbst") and start.look()["color"] == minds.GOLD and start.helper() == ""
     monkeypatch.setattr(start.bench, "status", lambda: {"title": "Haus", "step": "x", "since": 0, "waiting": 0, "helper": "claude"})
     assert start.look()["color"] == minds.ICE
+
+
+def test_the_phone_keeps_the_names_of_pjsua():
+    """A method called answer() would hide the one that picks up."""
+    source = Path(start.__file__).with_name("phone.py").read_text(encoding="utf-8")
+    ours = {line.split("(")[0][8:] for line in source.split("class Call(pj.Call)")[1].split("\nclass ")[0].splitlines() if line.startswith("    def ")}
+    assert not ours & {"answer", "hangup", "makeCall", "getInfo", "getAudioMedia", "dialDtmf", "reinvite", "transfer"}

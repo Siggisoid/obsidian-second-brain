@@ -26,6 +26,23 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #answer { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
 #top { position: fixed; top: 16px; right: 16px; display: flex; gap: 8px; z-index: 1; }
 @media (max-width: 700px) { #top { left: 16px; flex-wrap: wrap; justify-content: flex-end; } #number { top: 128px; left: 16px; } }
+/* With room beside the core the menu becomes panels around it. orb.js draws their frames and the lines. */
+.callouts #top { inset: 0; pointer-events: none; }
+.callouts #top button { position: absolute; width: 196px; height: 58px; pointer-events: auto; padding: 0 16px 0 66px; text-align: left; background: none; border: 0; border-radius: 0;
+  font-size: 15px; font-weight: 600; line-height: 1.25; letter-spacing: .13em; text-transform: uppercase; text-shadow: 0 0 14px color-mix(in srgb, var(--gold) 45%, transparent); }
+.callouts #top button.left { text-align: right; padding: 0 66px 0 16px; }
+.callouts #top button::before { content: ""; position: absolute; left: 12px; top: 6px; width: 44px; height: 47px; background: var(--gold); mask: var(--icon) center / contain no-repeat; transition: scale .2s; }
+.callouts #top button.left::before { left: auto; right: 12px; }
+.callouts #top button:hover::before { scale: 1.1; }
+.callouts #top button::after { content: attr(data-info); display: block; font-size: 12px; font-weight: 400; letter-spacing: .04em; text-transform: none; color: var(--dim); white-space: nowrap; }
+.callouts #ear { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 47' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2l18.5 10.700v21.600L22 45 3.5 34.300V12.700z' stroke-width='1.3'/%3E%3Cpath d='M22 14a4 4 0 0 0-4 4v5a4 4 0 0 0 8 0v-5a4 4 0 0 0-4-4zM14 22.500a8 8 0 0 0 16 0M22 30.500v4'/%3E%3C/svg%3E"); }
+.callouts #overlay { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 47' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2l18.5 10.700v21.600L22 45 3.5 34.300V12.700z' stroke-width='1.3'/%3E%3Crect x='12' y='16' width='20' height='15' rx='2'/%3E%3Cpath d='M22 24h7v4h-7z'/%3E%3C/svg%3E"); }
+.callouts #hand { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 47' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2l18.5 10.700v21.600L22 45 3.5 34.300V12.700z' stroke-width='1.3'/%3E%3Cpath d='M17 24v-7a1.7 1.7 0 0 1 3.4 0v5-7.500a1.7 1.7 0 0 1 3.4 0v7.5-6a1.7 1.7 0 0 1 3.4 0v8c0 5-2 8.5-6 8.5-3.5 0-5-2-7-5.500l-1.8-3a1.6 1.6 0 0 1 2.6-1.700z'/%3E%3C/svg%3E"); }
+.callouts #works { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 47' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2l18.5 10.700v21.600L22 45 3.5 34.300V12.700z' stroke-width='1.3'/%3E%3Cpath d='M22 14l8.5 4.800v9.400L22 33l-8.5-4.800v-9.400zM13.5 18.800L22 23.500l8.5-4.700M22 23.500V33'/%3E%3C/svg%3E"); }
+.callouts #connect { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 47' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2l18.5 10.700v21.600L22 45 3.5 34.300V12.700z' stroke-width='1.3'/%3E%3Cpath d='M20 26a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1 1M24 21a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1-1'/%3E%3C/svg%3E"); }
+.callouts #tasks { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 47' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2l18.5 10.700v21.600L22 45 3.5 34.300V12.700z' stroke-width='1.3'/%3E%3Cpath d='M13.5 17l1.6 1.6 2.7-3M13.5 24l1.6 1.6 2.7-3M21 17.500h9.500M21 24.500h9.500M21 31h9.500M14 31h3'/%3E%3C/svg%3E"); }
+.callouts #memory { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 47' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2l18.5 10.700v21.600L22 45 3.5 34.300V12.700z' stroke-width='1.3'/%3E%3Ccircle cx='22' cy='23.5' r='2.8'/%3E%3Ccircle cx='14.5' cy='17' r='2'/%3E%3Ccircle cx='29.5' cy='17' r='2'/%3E%3Ccircle cx='15.5' cy='31' r='2'/%3E%3Ccircle cx='29' cy='30' r='2'/%3E%3Cpath d='M19.9 21.700L16 18.300M24.1 21.700l3.9-3.400M20.1 25.500l-3.2 4M24.2 25.300l3.3 3.3'/%3E%3C/svg%3E"); }
+@media (prefers-reduced-motion: reduce) { .callouts #top button::before { transition: none; } }
 #top input { width: min(280px, 50vw); flex: none; }
 .quiet { background: #111215; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
 #note { position: fixed; top: 76px; right: 16px; bottom: 16px; width: min(420px, 100% - 32px); overflow-y: auto;
@@ -55,7 +72,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (max-width: 700px) { .showing #core, .showing #stage { width: 96px; height: 96px; inset: 128px 12px auto auto; } .showing #bar { right: 0; }
   #work { top: auto; bottom: 176px; } #viewer h2 { top: 136px; left: 16px; } }
 #number { position: fixed; top: 112px; left: 28px; color: var(--gold); text-decoration: none; }
+#hud:has(#mind:not(:empty)) ~ #number { top: 134px; }
 #camera:not([hidden]) ~ #number { top: 240px; }
+#load { display: none; position: fixed; top: 28px; right: 28px; margin: 0; text-align: right; font-size: 13px; line-height: 1.6; letter-spacing: .06em; color: var(--dim); white-space: pre; }
+.callouts.tight #load { display: block; }
 #links { width: min(680px, 100% - 32px); max-height: calc(100dvh - 48px); overflow-y: auto; border-color: var(--line); }
 #links h2:not(:first-of-type) { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 24px; } #links h2 + section { border-top: 0; padding-top: 0; margin-top: 12px; }
 #links .x { position: absolute; top: 16px; right: 16px; padding: 4px 11px; }
@@ -107,9 +127,9 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 <div id="top">
   <input id="find" list="titles" placeholder="Notiz suchen" aria-label="Notiz im Gedächtnis suchen" hidden>
   <datalist id="titles"></datalist>
-  <button id="ear" class="quiet" type="button" aria-pressed="false">Zuhören</button>
-  <button id="overlay" class="quiet" type="button" aria-pressed="false" hidden>Overlay</button>
-  <button id="hand" class="quiet" type="button" aria-pressed="false" hidden>Hand</button>
+  <button id="ear" class="quiet" type="button" aria-pressed="false" data-info="Aus">Zuhören</button>
+  <button id="overlay" class="quiet" type="button" aria-pressed="false" data-info="Kleines Fenster" hidden>Overlay</button>
+  <button id="hand" class="quiet" type="button" aria-pressed="false" data-info="Kamera aus" hidden>Hand</button>
   <button id="works" class="quiet" type="button">Werke</button>
   <button id="connect" class="quiet" type="button">Verbinden</button>
   <button id="tasks" class="quiet" type="button">Aufgaben</button>
@@ -123,6 +143,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 </aside>
 <div id="hud"><time></time><p></p><p id="mind"></p></div>
 <a id="number" hidden></a>
+<p id="load"></p>
 <dialog id="links" aria-labelledby="linksTitle">
   <button class="quiet x" type="button" aria-label="Schließen">&times;</button>
   <h2 id="linksTitle">Jarvis einrichten</h2>
@@ -495,6 +516,7 @@ function stopEar() {
   ear = null; hearing = talking = false;
   resumeVoice();
   $("#ear").setAttribute("aria-pressed", "false");
+  $("#ear").dataset.info = "Aus";
   if (state === "listen") setState("idle");
 }
 
@@ -587,6 +609,7 @@ async function setAlwaysOn(on) {
   if (on) alwaysOn = await startEar();
   else stopEar();
   $("#ear").setAttribute("aria-pressed", String(alwaysOn));
+  $("#ear").dataset.info = alwaysOn ? "Hört auf Jarvis" : "Aus";
   if (alwaysOn && ear.audio.state === "running") show("", "Sag Jarvis und was du möchtest. Zoom in den Kern, um das Gedächtnis zu sehen.");
 }
 $("#ear").onclick = () => setAlwaysOn(!alwaysOn);
@@ -605,10 +628,12 @@ $("#overlay").onclick = async () => {
   const parts = [$("#core"), $("#stage")];
   orb.leave();
   small.document.body.append(...parts);
+  placeMenu();
   $("#overlay").setAttribute("aria-pressed", "true");
   orb.run();
   small.addEventListener("pagehide", () => {
     document.body.prepend(...parts);
+    placeMenu();
     $("#overlay").setAttribute("aria-pressed", "false");
     orb.run();
   });
@@ -657,6 +682,7 @@ async function loadMemory() {
     memory = layoutMemory(await res.json());
   } catch { return; } // the talk still works without the picture of the memory
   orb.setMemory(memory);
+  countThings();
   $("#titles").replaceChildren(...memory.nodes.map((n) => new Option("", n.title)));
 }
 function showMemoryTools(on) {
@@ -919,6 +945,7 @@ function wear({ id, name, color, hud }) {
     root.style.setProperty("--accent", color);
   }
   setName(name);
+  $("#connect").dataset.info = `${name} denkt`;
   $("#mind").textContent = id === "own" && name === "Jarvis" ? "" : name;
 }
 
@@ -963,12 +990,51 @@ poll();
 
 $("#work button").onclick = () => ask("Brich die Arbeit ab", undefined, false);
 
+// The menu around the core. Without the room for it, or while something else is shown, it stays a row at the top.
+const LEFT = ["ear", "overlay", "hand"], RIGHT = ["works", "connect", "tasks", "memory"];
+const PANEL = { w: 196, h: 58 };
+let placed = "";
+function placeMenu() {
+  const [x, y, r] = orb.place(), edge = 20, room = x - edge - PANEL.w;
+  const on = $("#stage").ownerDocument === document && room > r * 1.12 && innerHeight > 560 && !inMemory && !document.body.classList.contains("showing")
+    && $("#note").hidden && $("#camera").hidden;
+  document.body.classList.toggle("callouts", on);
+  document.body.classList.toggle("tight", room < r * 1.47);
+  const panels = [];
+  for (const [side, ids] of [[-1, LEFT], [1, RIGHT]]) {
+    const shown = ids.map((id) => $(`#${id}`)).filter((button) => !button.hidden);
+    const first = Math.max(166, y - r * 0.8), last = Math.min(innerHeight - 200 - PANEL.h, y + r * 0.92) - PANEL.h / 2, step = shown.length > 1 ? (last - first) / (shown.length - 1) : 0;
+    shown.forEach((button, i) => {
+      const from = Math.min(room, Math.max(r * 1.5, room * 0.86)), left = side > 0 ? x + from : x - from - PANEL.w, top = first + step * i;
+      button.classList.toggle("left", on && side < 0);
+      Object.assign(button.style, on ? { left: `${left}px`, top: `${top}px` } : { left: "", top: "" });
+      panels.push({ ...PANEL, x: left, y: top, side, lit: () => button.matches(":hover, :focus-visible, [aria-pressed=true]") });
+    });
+  }
+  if (placed !== (placed = JSON.stringify([on, room, r, panels]))) orb.setPanels(on ? panels : [], on && room < r * 1.47);
+}
+new MutationObserver(placeMenu).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["hidden"] });
+addEventListener("resize", placeMenu);
+placeMenu();
+
+async function countThings() {
+  const get = (path) => fetch(path).then((r) => r.json()).catch(() => null);
+  const [works, open] = await Promise.all([get("/works"), get("/tasks")]);
+  if (memory) $("#memory").dataset.info = `${memory.nodes.length} Notizen`;
+  if (works) $("#works").dataset.info = works.works.length === 1 ? "1 Stück" : `${works.works.length} Stück`;
+  if (open) $("#tasks").dataset.info = `${open.tasks.length + open.reminders.length} offen`;
+}
+
 // The clock, and how busy the computer is.
 async function tick() {
   const now = new Date();
   $("#hud time").textContent = now.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
   $("#hud p").textContent = now.toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" });
-  if (!document.hidden) orb.setLoad(await fetch("/load").then((r) => r.json()).catch(() => ({})));
+  if (!document.hidden) {
+    const load = await fetch("/load").then((r) => r.json()).catch(() => ({}));
+    orb.setLoad(load);
+    $("#load").textContent = [["cpu", "ram"], ["gpu", "vram"]].map((row) => row.filter((key) => load[key] !== undefined).map((key) => `${key.toUpperCase()} ${load[key]} %`).join("   ")).join("\n");
+  }
   setTimeout(tick, 3000);
 }
 tick();
