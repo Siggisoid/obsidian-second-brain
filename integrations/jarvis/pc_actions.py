@@ -372,8 +372,9 @@ def pc_keys(keys: str, window: dict, times: str = "1") -> str:
 MESSENGERS = {"discord": "ctrl+k", "whatsapp": "ctrl+f"}  # the key that finds a person
 
 
-def pc_message(app: str, text: str, to: str = "") -> str:
-    """Send a message, but only into the talk that carries this name. Without a name into the one that is open."""
+def pc_message(app: str, to: str, text: str) -> str:
+    """Send a message, but only into the talk that carries this name, or with "open" into the one that is open."""
+    to = "" if to == "open" else to
     find = MESSENGERS.get(norm(app))
     if not find:
         raise ValueError(f"This works with {' and '.join(MESSENGERS)}. Elsewhere use pc_open, pc_click, pc_type and pc_keys.")
@@ -453,7 +454,7 @@ RISKY_WINDOW = re.compile(  # typing here runs programs
     r"ConsoleWindowClass|CASCADIA|#32770|PowerShell|Eingabeaufforderung|Terminal|Visual Studio Code|Registrierungs", re.I)
 RISKY_LABEL = re.compile(
     r"kauf|bezahl|bestell|send|löschen|entfern|überweis|abonnier|deinstall|format|buy|pay|order|delete|remove|erlauben", re.I)
-OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times"}, "pc_message": {"to"}, "pc_play": {"app"}}
+OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times"}, "pc_play": {"app"}}
 WINDOW_SIZES = {"minimize": 6, "maximize": 3, "restore": 9}
 PLACINGS = ["left", "right", "middle", "side by side", "other screen"]
 # These act on the window in front. It is fixed when Jarvis asks, so that what the
@@ -468,7 +469,7 @@ ACTIONS = {
     "pc_click": (pc_click, "Klicken", ["name"]),
     "pc_type": (pc_type, "Text eintippen", ["text"]),
     "pc_keys": (pc_keys, "Tasten drücken", ["keys"]),
-    "pc_message": (pc_message, "Nachricht senden", ["app", "text"]),
+    "pc_message": (pc_message, "Nachricht senden", ["app", "to", "text"]),
     "pc_run": (pc_run, "Befehl ausführen", ["command"]),
     "pc_open": (pc_open, "Öffnen", ["target"]),
     "pc_info": (pc_info, "PC-Werte ansehen", []),

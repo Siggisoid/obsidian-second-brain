@@ -27,7 +27,7 @@ CLAIM = re.compile(
 STATES = (r"(?:habe|hatte|hätte|würde|könnte|konnte|möchte|wäre|dürfte|sollte|wollte|müsste|brauche|bräuchte|verstehe|sehe|denke|glaube|finde|"
           r"fände|kenne|bleibe|freue|hoffe|höre|vermute|empfehle|schlage|nenne|meine|wette|stehe|warte|wünsche|heiße|liebe|danke|bitte|"
           r"schätze|gestehe|fürchte|dachte|sage|laufe|arbeite|melde|wüsste|gebe|rate|fühle|ahne|bedaure|bevorzuge|halte|lebe|esse|tue|eine|keine)")
-PROMISE = re.compile(rf"\bich (?!{STATES}\b)\w+e\b|\b(?!{STATES}\b)\w+e ich\b|\bich (?:schreib|öffn|mach|such|start|schick|spiel)\b|\blass(?:en sie)? mich\b|\bich muss (?:erst|zuerst|noch|nun|jetzt)\b", re.I)
+PROMISE = re.compile(rf"\bich (?!{STATES}\b)\w+e\b|\b(?!{STATES}\b)\w+e ich\b|\bich (?:schreib|öffn|mach|such|start|schick|spiel)\b|\blass(?:en sie)? mich\b|\bich muss (?:erst|zuerst|noch|nun|jetzt)\b|\bjetzt muss ich\b", re.I)
 LOOKS = re.compile(r"\bich (?:prüfe|überprüfe|schau\w*|suche|recherchiere|rufe|muss (?:erst|zuerst|noch))\b|\blass(?:en sie)? mich\b", re.I)
 ASKS = re.compile(r"\b(?:soll ich|möchtest du|möchten sie|willst du|wollen sie|darf ich)\b[^?]*\?\s*$", re.I)
 GIVES_UP = re.compile(
@@ -41,6 +41,7 @@ TO_DO = re.compile(r"\b(?:mach|öffne|start|stell|schreib|such|zeig|spiel|lösch
                    r"|weck|vergleich|räum|sortier|änder|korrigier|reparier|überspring|weiter|lauter|leiser|heller|dunkler|wieder|zurück|pause|rückgängig|nochmal|noch|zweimal|mehr|brauch)(?:e|st|en)?\b", re.I)
 ONLY_LOOKED = {"obsidian_search", "obsidian_read_note", "pc_find_files", "pc_list_files", "pc_read_file", "pc_look", "pc_info", "web_search", "jarvis_date", "think"}
 CHANGED = re.compile(r"\b(?:gespeichert|notiert|gelöscht|geändert|gestrichen|ergänzt|hinzugefügt|eingetragen|entfernt|aktualisiert|geworfen|aufgeräumt|sortiert|verschoben|umbenannt|ausgeführt|steh(?:t|en) (?:jetzt|nun))\b", re.I)
+OPENS = {"pc_open", "pc_window", "pc_play", "pc_run", "pc_click", "pc_keys", "jarvis_make"}
 IN_HAND = {"jarvis_make", "jarvis_remind", "jarvis_call"}  # after these a promise is true
 AGAIN = ("You called no tool, so nothing has happened yet. Do not announce it, do it: your answer has to be a tool call. Is it about something you "
          "make or made? jarvis_make with improve=true. Something to look up? web_search. Pause, go on, back or forward in music or a video? pc_media, pc_play or pc_keys. A list, file or note? pc_find_files and obsidian_search. "
@@ -99,6 +100,8 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
         if is_order and done and done[-1]["content"].startswith(("Failed", "Could not")) and not GIVES_UP.search(said) and not said.endswith("?"):
             return OTHER_WAY
         if is_order and done and all(m["role"] != "tool" or m["name"] in ONLY_LOOKED for m in done) and CHANGED.search(said) and TO_DO.search(order):
+            return GO_ON
+        if is_order and done and re.search(r"\b(?:gestartet|geöffnet)\b", said, re.I) and not OPENS & {m.get("name") for m in done}:
             return GO_ON
         if is_order and not done:
             if ASKS.search(said):

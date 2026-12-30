@@ -601,6 +601,8 @@ def test_a_message_goes_only_to_its_receiver(monkeypatch):
     assert "Nothing was sent" in pc_actions.run_action("pc_message", message) and typed == ["Lukas"]
     front["title"] = "@Lukas - Discord"
     assert pc_actions.run_action("pc_message", message).startswith("Sent") and typed[1:] == ["Lukas", "Hi"]
+    with pytest.raises(ValueError):  # without a name it would go to whoever is on the screen
+        pc_actions.prepare("pc_message", {"app": "Discord", "text": "Hi"}) if pc_actions.os.name == "nt" else pc_actions.describe("pc_message", {"app": "Discord", "text": "Hi"})
 
 
 def test_shutting_down_can_be_taken_back():
@@ -826,3 +828,7 @@ def test_no_joke_twice(monkeypatch):
     before = [{"role": "user", "content": "Erzähl mal nen Witz."}, *({"role": "assistant", "content": j} for j in JOKES[1:])]
     assert JOKES[0] in start.with_facts("Noch einen", "Noch einen", before)
     assert "joke" not in start.with_facts("Hallo", "Hallo", [])
+
+
+def test_nothing_is_started_by_a_reminder(mind):
+    assert mind("Merk dir das und mach Fortnite an", ("Fortnite ist gestartet.", "obsidian_update_note"), ("Fortnite ist gestartet.", "pc_open")) == ("Fortnite ist gestartet.", 2)

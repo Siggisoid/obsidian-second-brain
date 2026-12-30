@@ -550,6 +550,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if self.path == "/action":
                 try:
+                    if data["tool"] == "pc_message" and re.search(r"\b(?:e-?)?mails?\b", spoken["words"], re.I):
+                        raise FileNotFoundError("The user wants a mail. Use pc_open with mailto:?subject=...&body=..., now.")
                     action = prepare(data["tool"], data["args"])
                 except FileNotFoundError as exc:
                     return self.send_json({"result": f"Failed: {exc}"})

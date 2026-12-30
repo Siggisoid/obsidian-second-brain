@@ -14,6 +14,7 @@ an approval may take longer; the result comes back as the next chat message.
 import json
 import os
 import platform
+import re
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta
@@ -133,11 +134,14 @@ def pc_open(target: str, browser: str = "") -> str:
 
 
 @mcp.tool()
-def pc_message(app: str, text: str, to: str = "") -> str:
+def pc_message(app: str, to: str, text: str) -> str:
     """Send a message to somebody from the user's own account ("Schreib Lukas auf Discord, dass ..."). app: "Discord" or
-    "WhatsApp". to: the name of the person or group, "" for the talk that is open. text: the message, worded as the user would write it, in the first person, without "Sir" ("mit nem Herz dahinter": put the heart there, not the words).
-    What is sent stays sent: this tool cannot delete a message."""
-    return propose("pc_message", app=app, text=text, **({"to": to} if to else {}))
+    "WhatsApp". to: the name of the person or group; "open" only if the user wants it in the chat that is open right now. text: the message, worded as the user would write it, in the first person, without "Sir" ("mit nem Herz dahinter": put the heart there, not the words).
+    What is sent stays sent: this tool cannot delete a message. Not for mails."""
+    text = re.sub(r",? \bSir\b", "", text)  # that is for the user, not for his friends
+    if not to.strip():
+        return "Not sent: to is missing. Take the name from the talk, or \"open\" if the user means the chat that is open."
+    return propose("pc_message", app=app, to=to, text=text)
 
 
 @mcp.tool()
@@ -199,6 +203,8 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
     call=true also rings the user's phone ("ruf mich in 10 Minuten an").
     To shut the computer down later use pc_run. Give either in_minutes,
     or `at` as local time like 2026-01-31T14:30."""
+    if not at and in_minutes <= 0:
+        return "Not saved: when? Give at or in_minutes. To remember a fact, write it into the notes: obsidian_search, then obsidian_update_note."
     try:
         due = datetime.fromisoformat(at) if at else datetime.now() + timedelta(minutes=in_minutes)
         due = due.astimezone()
