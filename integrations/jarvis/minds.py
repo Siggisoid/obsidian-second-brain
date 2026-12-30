@@ -12,6 +12,7 @@ the keys stay in connect.json and no other program sees them.
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from ipaddress import ip_address
@@ -86,6 +87,8 @@ def find(words: str, data: dict) -> str | None:
     names = {norm(mind["name"]): key for key, mind in known(data).items() if key != OWN or mind["name"] != NAMES[OWN]}
     if words in names:
         return names[words]
+    if re.fullmatch(r"(?:mein\w* )?eigene\w* (?:ki|modell)|mein\w* (?:ki|modell)", words):
+        return next((k for k in reversed(data.get("minds", {})) if k not in KNOWN), OWN)
     key = next((k for k, heard in HEARD.items() if re.fullmatch(heard, words)), None)
     return "anthropic" if key == CLAUDE and "anthropic" in data.get("minds", {}) else key
 
@@ -137,9 +140,9 @@ def newest(ids: list[str], patterns: list[str]) -> str | None:
 
 def is_near(host: str) -> bool:
     try:
-        return ip_address(host).is_private
+        return not ip_address(host).is_global  # Tailscale's addresses count as near, too
     except ValueError:
-        return host == "localhost" or host.endswith(".local")
+        return "." not in host.strip(".") and bool(host) or host.endswith((".local", ".fritz.box", ".ts.net"))
 
 
 def call(mind: dict, path: str, data: dict | None = None, timeout: int = 60) -> dict:
@@ -169,39 +172,71 @@ def reason(exc: Exception) -> tuple[str, bool]:
     return f"meldet einen Fehler ({exc.code})", False
 
 
+def try_out(mind: dict, patterns: list[str], is_own: bool) -> None:
+    """It has to answer and to use tools. The user's own AI may do without a list of its models and without a slot for tools."""
+    if not mind["model"]:
+        try:
+            ids = [m["id"].removeprefix("models/") for m in call(mind, "models", timeout=120)["data"]]
+        except (urllib.error.HTTPError, KeyError, TypeError, ValueError) as exc:
+            if not is_own or getattr(exc, "code", 0) in {401, 403}:
+                raise
+            ids = []
+        mind["model"] = newest(ids, patterns) or ("default" if is_own else "")
+        if not mind["model"]:
+            raise ValueError(f"{mind['name']} hat kein passendes Modell genannt. Trag den Namen des Modells ein.")
+    tool = {"type": "function", "function": {"name": "ready", "description": "Say that you are ready.", "parameters": {"type": "object", "properties": {}}}}
+    question = {"model": mind["model"], "messages": [{"role": "user", "content": "Call the tool ready now."}], "tools": [tool]}
+    try:
+        if call(mind, "chat/completions", question, 120)["choices"][0]["message"].get("tool_calls"):
+            return
+    except urllib.error.HTTPError as exc:
+        if not is_own or exc.code in {401, 402, 403, 429}:
+            raise
+    if not is_own:
+        raise ValueError(f"{mind['model']} kann keine Werkzeuge benutzen und deshalb den PC nicht steuern. Nimm ein anderes Modell.")
+    mind["plain"] = True
+    mind["only_talks"] = not ask("", mind, question, quick=False)["choices"][0]["message"].get("tool_calls")
+
+
 def connect(given: dict) -> tuple[str, dict]:
-    """A new AI from the form, tried out: it has to answer and to use tools."""
+    """A new AI from the form, tried out."""
     kind, key = str(given.get("kind", "")), str(given.get("key", "")).strip()
-    called = " ".join(str(given.get("name", "")).split())[:30]
-    if kind in KNOWN:
+    called, is_own = " ".join(str(given.get("name", "")).split())[:30], kind not in KNOWN
+    if not is_own:
         name, url, patterns, _ = KNOWN[kind]
+        urls = [url]
         if not key:
             raise ValueError("Der Schlüssel fehlt.")
     else:
-        name, url, patterns = called, re.sub(r"/chat/completions$", "", str(given.get("url", "")).strip().rstrip("/")), [r"(?!.*embed).+"]
+        name, patterns = called or "Meine KI", [r"(?!.*embed).+"]
+        url = re.sub(r"/(?:(?:chat/)?completions|models)$", "", str(given.get("url", "")).strip().rstrip("/"))
+        if "://" not in url:
+            url = f"{'http' if is_near(urlsplit(f'//{url}').hostname or '') else 'https'}://{url}"
         where = urlsplit(url)
         if not re.search(r"\w", name) or not where.hostname:
-            raise ValueError("Name und Adresse fehlen. Die Adresse sieht aus wie http://localhost:1234/v1")
+            raise ValueError("Die Adresse fehlt. Sie sieht aus wie https://meine-ki.de/v1 oder http://localhost:1234/v1")
         if where.scheme != "https" and not (where.scheme == "http" and is_near(where.hostname)):
-            raise ValueError("Die Adresse muss mit https:// anfangen. Nur im eigenen Netz geht http://")
+            raise ValueError("Die Adresse muss mit https:// anfangen, sonst kann jeder unterwegs den Schlüssel lesen. Nur im eigenen Netz geht http://")
         kind = norm(name)
         if kind in {*NAMES, *KNOWN}:
             raise ValueError("Diesen Namen gibt es schon. Nimm einen anderen.")
-    mind = {"name": name, "url": url, "key": key, "model": str(given.get("model", "")).strip()}
-    try:
-        if not mind["model"]:
-            mind["model"] = newest([m["id"].removeprefix("models/") for m in call(mind, "models")["data"]], patterns) or ""
-            if not mind["model"]:
-                raise ValueError(f"{name} hat kein passendes Modell genannt. Trag den Namen des Modells ein.")
-        tool = {"type": "function", "function": {"name": "ready", "description": "Say that you are ready.", "parameters": {"type": "object", "properties": {}}}}
-        said = call(mind, "chat/completions", {"model": mind["model"], "messages": [{"role": "user", "content": "Call the tool ready now."}], "tools": [tool]})
-        if not said["choices"][0]["message"].get("tool_calls"):
-            raise ValueError(f"{mind['model']} kann keine Werkzeuge benutzen und deshalb den PC nicht steuern. Nimm ein anderes Modell.")
-    except OSError as exc:
-        raise ValueError(f"{name} {reason(exc)[0]}.") from exc
-    except (KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
-        raise ValueError(f"{name} antwortet nicht so, wie es sein soll. Stimmt die Adresse?") from exc
-    return kind, {**mind, **({"called": called} if called and called != name else {})}
+        urls = [url] if re.search(r"/v\d", where.path) else [f"{url}/v1", url]
+    for url in urls:
+        mind = {"name": name, "url": url, "key": key, "model": str(given.get("model", "")).strip()}
+        try:
+            try_out(mind, patterns, is_own)
+            return kind, {**mind, **({"called": called} if called and called != name else {})}
+        except (KeyError, IndexError, TypeError, AttributeError, json.JSONDecodeError):
+            problem = "antwortet nicht so, wie es sein soll. Stimmt die Adresse? Sie muss das Format von OpenAI sprechen"
+        except OSError as exc:
+            problem = reason(exc)[0]
+            if is_own and getattr(exc, "code", 0) in {400, 404, 405, 422}:
+                problem = f"nimmt die Frage nicht an ({exc.code}). Prüf die Adresse und trag den genauen Namen des Modells ein"
+            elif is_own and not hasattr(exc, "code"):
+                problem = "ist nicht zu erreichen. Prüf die Adresse, und ob sie gerade läuft"
+            if getattr(exc, "code", 0) in {401, 402, 403, 429}:
+                break
+    raise ValueError(f"{name} {problem}.")
 
 
 kept: dict[str, dict] = {}  # answers as they came: some AIs want their own notes back with the next question
@@ -261,13 +296,59 @@ def as_ollama(message: dict) -> dict:
             **({"tool_name": message["name"]} if message["role"] == "tool" and message.get("name") else {})}
 
 
+def in_words(messages: list[dict], tools: list[dict]) -> list[dict]:
+    """The same talk for an AI without a slot for tools: they are described to it, and it writes down which one it wants."""
+    rules = "\n".join([
+        'You can use the tools below. To use one, answer with nothing but this JSON: {"tool": "its name", "arguments": {}}',
+        "You then get its result and go on. Never say that something is done before a tool did it. If no tool is needed, just answer.",
+        *(json.dumps(t["function"], ensure_ascii=False) for t in tools)])
+    if tools:
+        first = 1 if messages and messages[0]["role"] == "system" else 0
+        messages = [*messages[:first], {"role": "system", "content": rules}, *messages[first:]]
+    out = []
+    for message in messages:
+        role, text = message["role"], message["content"] or ""
+        for one in message.get("tool_calls") or []:
+            text += f'{chr(10) if text else ""}{{"tool": {json.dumps(one["function"]["name"])}, "arguments": {one["function"]["arguments"] or "{}"}}}'
+        if role == "tool":
+            role, text = "user", f"[Result of the tool]\n{text}"
+        elif role == "system" and out and out[-1]["role"] != "system":
+            role = "user"  # many allow it at the start only
+        if out and out[-1]["role"] == role and isinstance(text, str) and isinstance(out[-1]["content"], str):
+            out[-1]["content"] += f"\n\n{text}"  # and two in a row not at all
+        else:
+            out.append({"role": role, "content": text})
+    return out
+
+
+def written_call(text: str, tools: list[dict]) -> dict | None:
+    names = [t["function"]["name"] for t in tools]
+    for hit in re.finditer(r"\{", text):
+        try:
+            made = json.JSONDecoder().raw_decode(text, hit.start())[0]
+        except ValueError:
+            continue
+        if made.get("tool") in names:
+            args = made.get("arguments")
+            return {"id": f"said_{time.time_ns()}", "type": "function", "function": {"name": made["tool"], "arguments": json.dumps(args if isinstance(args, dict) else {})}}
+    return None
+
+
 def ask(key: str, mind: dict, request: dict, quick: bool = True) -> dict:
     """The answer of another AI, in the OpenAI format."""
     # No temperature and no limit: several models refuse a question that comes with one.
     given = {"model": mind["model"], "messages": as_openai(request["messages"], key == "gemini"), **({"tools": request["tools"]} if request.get("tools") else {}),
              **(KNOWN[key][3] if quick and key in KNOWN else {})}
+    tools = given.get("tools", [])
+    if mind.get("plain"):
+        given.pop("tools", None)
+        given["messages"] = in_words(given["messages"], tools)
     answer = call(mind, "chat/completions", given, 60 if quick else 600)
     message = answer["choices"][0]["message"]
+    if isinstance(message.get("content"), str):
+        message["content"] = re.sub(r"(?s)^.*?</think>\s*", "", message["content"])  # nobody wants to hear that
+    if mind.get("plain") and (one := written_call(message.get("content") or "", tools)):
+        message.update(content=None, tool_calls=[one])
     if calls := message.get("tool_calls"):
         kept[calls[0]["id"]] = message
         while len(kept) > 300:

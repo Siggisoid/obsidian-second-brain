@@ -1255,7 +1255,7 @@ def test_the_talk_reaches_a_strict_ai_in_order():
 @pytest.fixture
 def ai(monkeypatch):
     """Another AI. code: what it answers with."""
-    state = types.SimpleNamespace(code=200, seen=[], tools=True)
+    state = types.SimpleNamespace(code=200, seen=[])
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -1265,7 +1265,7 @@ def ai(monkeypatch):
             asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             state.seen.append((self.headers.get("Authorization"), asked))
             calls = [{"id": "c1", "type": "function", "function": {"name": "ready", "arguments": "{}"}, "extra": "back"}]
-            self.out({"choices": [{"message": {"role": "assistant", "content": "Hier.", **({"tool_calls": calls} if state.tools else {})}}]})
+            self.out({"choices": [{"message": {"role": "assistant", "content": "Hier.", "tool_calls": calls}}]})
 
         def out(self, data):
             self.send_response(state.code)
@@ -1289,9 +1289,6 @@ def test_another_ai_thinks_and_the_own_one_steps_in(face, ai, tmp_path, monkeypa
     new = {"kind": "", "name": "Vision", "url": ai.url, "key": "SECRET", "model": ""}
     assert face("/connect", {"mind": {"new": new}})[0] == 403
     assert "https" in face("/connect", {"mind": {"new": {**new, "url": "http://example.com/v1"}}}, Origin=OWN)[1]["problem"]
-    ai.tools = False
-    assert "Werkzeuge" in face("/connect", {"mind": {"new": new}}, Origin=OWN)[1]["problem"]
-    ai.tools = True
     assert face("/connect", {"mind": {"new": new}}, Origin=OWN)[1] == {"ok": True}
     shown = face("/connect")[1]["minds"]
     assert [(m["id"], m["active"], m["model"]) for m in shown] == [("own", False, ""), ("vision", True, "chat-1")] and "SECRET" not in json.dumps(shown)
@@ -1323,6 +1320,58 @@ def test_another_ai_thinks_and_the_own_one_steps_in(face, ai, tmp_path, monkeypa
     assert start.helper() == "" and start.about_minds("Nimm Ultron") and start.helper() == "mind"
     face("/connect", {"mind": {"forget": "vision"}}, Origin=OWN)
     assert list(minds.known(start.accounts.load())) == ["own"]
+
+
+class OldServer(BaseHTTPRequestHandler):
+    """An AI of the user's own: no list of models, no tools, only under /v1, and it thinks aloud."""
+    says, seen = "", []
+
+    def do_GET(self):
+        self.send_error(404)
+
+    def do_POST(self):
+        asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.seen.append(asked)
+        roles = [m["role"] for m in asked["messages"]]
+        if self.path != "/v1/chat/completions" or "tools" in asked or any(a == b for a, b in zip(roles, roles[1:], strict=False)) or "system" in roles[1:]:
+            return self.send_error(400)
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps({"choices": [{"message": {"role": "assistant", "content": f"<think>hm {{</think>{self.says}"}}]}).encode())
+
+    def log_message(self, *args):
+        pass
+
+
+def test_an_own_ai_without_tools_gets_them_in_words():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), OldServer)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    address = f"127.0.0.1:{server.server_port}"
+    try:
+        OldServer.says = "Hello."
+        assert minds.connect({"kind": "", "url": address})[1]["only_talks"]
+        OldServer.says = 'Sure:\n```json\n{"tool": "ready", "arguments": {}}\n```'
+        for url in (address, f"http://{address}/v1/", f"http://{address}/v1/chat/completions"):
+            kind, mind = minds.connect({"kind": "", "url": url, "key": "k"})
+            assert (kind, mind["name"], mind["url"], mind["model"], mind["plain"], mind["only_talks"]) == ("meine ki", "Meine KI", f"http://{address}/v1", "default", True, False)
+        tools = [{"type": "function", "function": {"name": "pc_look", "description": "Look.", "parameters": {}}}]
+        talk = [{"role": "system", "content": "You are Jarvis."}, {"role": "user", "content": "Look."}, {"role": "assistant", "content": "", "tool_calls": [{"id": "q", "function": {"name": "pc_look", "arguments": {"a": 1}}}]},
+                {"role": "tool", "tool_call_id": "q", "content": "a window"}, {"role": "system", "content": "Hint."}]
+        OldServer.says = "A window, Sir."
+        said = minds.ask("meine ki", mind, {"messages": talk, "tools": tools})["choices"][0]["message"]
+        assert said["content"] == "A window, Sir." and "tool_calls" not in said
+        system, _, called, result = OldServer.seen[-1]["messages"]
+        assert "pc_look" in system["content"] and json.loads(called["content"]) == {"tool": "pc_look", "arguments": {"a": 1}} and "a window" in result["content"]
+        OldServer.says = '{"tool": "format_disk", "arguments": {}}'  # there is no such tool
+        assert "tool_calls" not in minds.ask("meine ki", mind, {"messages": talk, "tools": tools})["choices"][0]["message"]
+    finally:
+        server.shutdown()
+        server.server_close()
+    with pytest.raises(ValueError, match="nicht zu erreichen"):
+        minds.connect({"kind": "", "url": address})
+    own = {"minds": {"gemini": {"name": "Gemini"}, "meine ki": {"name": "Meine KI"}}}
+    assert minds.wish("Wechsel zu meiner eigenen KI", own) == minds.wish("nimm meine KI", own) == ("use", "meine ki", "")
+    assert minds.wish("Zurück zu deiner eigenen KI", own) == ("use", "own", "")
 
 
 def test_claude_is_blue_and_works_on_the_big_jobs(face, tmp_path, monkeypatch):

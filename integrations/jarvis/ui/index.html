@@ -150,17 +150,17 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
   <section id="minds" aria-labelledby="t5"><h3 id="t5">KIs</h3>
     <p>Wer für Jarvis denkt. Am schnellsten wechselst du mit der Stimme, auch am Telefon: "Jarvis, wechsel zu Gemini", "Mach Gemini grün", "Nenn Gemini Friday", "Zurück zu deiner eigenen KI".</p>
     <ul></ul>
-    <details><summary>Weitere KI verbinden</summary>
+    <details><summary>Eigene KI oder Anbieter verbinden</summary>
     <form><label>Welche KI<select name="kind">
+        <option value="">Meine eigene KI (Adresse und Schlüssel)</option>
         <option value="gemini">Gemini (Google)</option><option value="chatgpt">ChatGPT (OpenAI)</option><option value="anthropic">Claude (mit API-Schlüssel, auch zum Reden)</option>
-        <option value="mistral">Mistral</option><option value="deepseek">DeepSeek</option><option value="grok">Grok (xAI)</option><option value="openrouter">OpenRouter (viele Modelle)</option>
-        <option value="">Eine andere</option></select></label>
+        <option value="mistral">Mistral</option><option value="deepseek">DeepSeek</option><option value="grok">Grok (xAI)</option><option value="openrouter">OpenRouter (viele Modelle)</option></select></label>
       <p class="how"></p>
-      <label class="other" hidden>Adresse<input name="url" placeholder="http://localhost:1234/v1" autocomplete="off"></label>
-      <label><span>Schlüssel</span><input name="key" type="password" autocomplete="off"></label>
+      <label class="other" hidden>Adresse (URL)<input name="url" inputmode="url" spellcheck="false" placeholder="https://meine-ki.de/v1" autocomplete="off"></label>
+      <label><span>API-Schlüssel</span><input name="key" type="password" autocomplete="off"></label>
       <label><span>Wie soll sie heißen? (freiwillig)</span><input name="name" autocomplete="off" maxlength="30"></label>
       <label>Modell (freiwillig, sonst sucht Jarvis das passende)<input name="model" autocomplete="off"></label>
-      <p><b>Was dabei nach draußen geht:</b> Solange diese KI denkt, bekommt der Anbieter, was du sagst, die Notizen, die Jarvis dafür nachschlägt, und die Namen deiner offenen Fenster. Der Schlüssel bleibt auf diesem PC.</p>
+      <p><b>Was dabei nach draußen geht:</b> Solange diese KI denkt, bekommt ihr Betreiber, was du sagst, die Notizen, die Jarvis dafür nachschlägt, und die Namen deiner offenen Fenster. Der Schlüssel bleibt auf diesem PC.</p>
       <p class="problem" role="alert"></p><button>Verbinden und benutzen</button></form></details></section>
   <section data-account="voice" aria-labelledby="t0"><h3 id="t0">Nur auf deine Stimme hören</h3>
     <div class="on" hidden><p>Jarvis kennt deine Stimme und beachtet nur noch dich. Mit einer guten Aufnahme von dir ließe er sich täuschen.</p><button class="quiet off" type="button">Stimme vergessen</button></div>
@@ -854,9 +854,9 @@ const mindForm = $("#minds form");
 mindForm.kind.onchange = () => {
   const how = HOW[mindForm.kind.value], text = mindForm.querySelector(".how");
   text.replaceChildren(...(how ? ["Schlüssel holen: ", Object.assign(document.createElement("a"), { href: how[0], target: "_blank", rel: "noreferrer", textContent: new URL(how[0]).host }), `. ${how[1]}`]
-    : ["Alles, was das OpenAI-Format spricht, zum Beispiel LM Studio auf diesem PC, das kostet nichts. Den Schlüssel lässt du leer, wenn es keinen gibt."]));
+    : ["Jede KI, die das Format von OpenAI spricht: auf deinem Server, bei einem Anbieter oder auf diesem PC, zum Beispiel mit LM Studio. Ohne Schlüssel lässt du das Feld leer."]));
   mindForm.querySelector(".other").hidden = Boolean(how);
-  mindForm.key.required = Boolean(how); mindForm.url.required = mindForm.elements.name.required = !how;
+  mindForm.key.required = Boolean(how); mindForm.url.required = !how;
 };
 mindForm.kind.onchange();
 mindForm.onsubmit = async (e) => {

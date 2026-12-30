@@ -84,7 +84,7 @@ The Python code he writes for this runs through `guard.py`: it can write only in
 
 ## Other AIs
 
-Under "Verbinden", then "KIs", you connect another AI with a key from its provider: ChatGPT, Gemini, Claude, Mistral, DeepSeek, Grok or OpenRouter. "Andere" takes any address that speaks the OpenAI format, for example LM Studio on your own computer. Jarvis tries it out before he saves it, picks a suitable model, and then lets it think for him: in the window, on Telegram and on the phone.
+Under "Verbinden", then "KIs", you connect another AI with a key from its provider: ChatGPT, Gemini, Claude, Mistral, DeepSeek, Grok or OpenRouter. "Meine eigene KI" takes the address and the key of your own AI, on your server or on this computer (LM Studio, vLLM, llama.cpp and so on). It has to speak the OpenAI format. It needs no list of models and no slot for tools: then Jarvis describes the tools to it in words. Jarvis tries it out before he saves it, picks a suitable model, and then lets it think for him: in the window, on Telegram and on the phone.
 
 - **Switch by voice**, also in a phone call: "Wechsel zu Gemini", "Zurück zu deiner eigenen KI", "Welche KI benutzt du?"
 - **Name and colour:** "Nenn Gemini Friday", "Mach Friday grün", or in the list. Jarvis himself is gold, Claude is blue, every other AI is red and orange. The name works for waking him, too. While Claude Code works on a job the window is blue.

@@ -933,11 +933,13 @@ class Face(http.server.SimpleHTTPRequestHandler):
         stored = accounts.load().get("minds", {})
         if "new" in given:
             key, mind = minds.connect(given["new"])
-            called = mind.pop("called", "")
+            called, only_talks = mind.pop("called", ""), mind.pop("only_talks", False)
             accounts.save("minds", {**stored, key: mind})
             if called:
                 set_look(key, {"name": called})
             use_mind(key)
+            if only_talks:
+                tell(f"Sir, {mind['name']} ist verbunden und kann reden, aber keine Werkzeuge benutzen. Einfache Befehle erledige ich trotzdem selbst.")
         elif "forget" in given:
             accounts.save("minds", {k: v for k, v in stored.items() if k != given["forget"]})
             looks = accounts.load().get("looks", {})
