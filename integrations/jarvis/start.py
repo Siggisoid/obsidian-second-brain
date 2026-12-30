@@ -661,7 +661,7 @@ def about_skills(text: str) -> str | None:
         bench.order(own_skills.improve(key, text), title=f"Fähigkeit {known[key]['name']}")
         return f"Ich baue {known[key]['name']} um, Sir. Sie sehen es, bevor es gilt."
     if kind == "learn":
-        bench.order(skills.RULES.format(order=text), title=f"Fähigkeit {title_of(text)}")
+        bench.order(skills.rules(text), title=f"Fähigkeit {title_of(text)}")
         return "Ich bringe es mir bei, Sir. Erst baue und prüfe ich es, dann zeige ich es Ihnen, und eingebaut wird es nur mit Ihrem Ja."
     name = known[key]["name"]
     if kind == "use":
@@ -1218,7 +1218,7 @@ def do_himself(what: str, how: str) -> str:
         is_same = bool(re.search(r"(?i)\b(?:daraus|davon|aus dem|das foto|dem bild)\b", spoken["words"]))
         return paint(how, what, newest_picture() if is_same else None, change=not is_same and time.time() - (artist.last["at"] or 0) < 1800 and what == artist.last["kind"])
     if what == "learn":
-        bench.order(skills.RULES.format(order=f"{how}\nThe user's own words: {spoken['words']}"), title=f"Fähigkeit {title_of(how)}")
+        bench.order(skills.rules(f"{how}\nThe user's own words: {spoken['words']}"), title=f"Fähigkeit {title_of(how)}")
         return "You build and test it in the background now, then the user sees it and decides. Say so in one sentence."
     if what == "skill":
         return about_skills(how) or f"No such skill. There are: {', '.join(s['name'] for s in own_skills.all().values())}. Say \"NAME an\" or \"NAME aus\"."

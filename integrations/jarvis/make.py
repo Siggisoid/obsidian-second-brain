@@ -252,7 +252,12 @@ def look_at_page(name: str, width: int = 1280, height: int = 800) -> list:
     skills.run_browser(page, "--default-background-color=141518ff", f"--window-size={min(1920, width)},{min(1200, height)}", "--virtual-time-budget=2500", f"--screenshot={shot}")
     if not shot.is_file():
         raise RuntimeError("The browser gave no picture. Try once more.")
-    return [small(shot)]
+    if not any(skills.ORDER in arg for arg in sys.argv[2:]):
+        return [small(shot)]
+    try:
+        return [f"It works: {skills.check(FOLDER)}. If it looks right too, call finish.", small(shot)]
+    except ValueError as exc:
+        return [f"It does not work yet: {exc}", small(shot)]
 
 
 @mcp.tool()
@@ -356,7 +361,7 @@ def think(model: str, talk: list[dict], offered: list[dict]) -> dict:
         except (OSError, KeyError, IndexError):
             pass
     return ollama("chat", {"model": model, "messages": talk, "tools": offered, "stream": False, "think": True,
-                           "keep_alive": "10m", "options": {"num_ctx": CONTEXT, "num_predict": 16384}})["message"]
+                           "keep_alive": "10m", "options": {"num_ctx": CONTEXT, "num_predict": 16384, "temperature": 0.6, "top_p": 0.95}})["message"]
 
 
 async def work(order: str) -> None:

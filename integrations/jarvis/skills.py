@@ -23,7 +23,7 @@ SHIPPED = Path(__file__).resolve().parent / "skills"
 KINDS = {"decoration": "page.html", "panel": "page.html", "tool": "skill.py"}
 PLACES = ("top left", "top right", "bottom left", "bottom right")
 ORDER = "[A skill for Jarvis himself]"
-RULES = ORDER + """
+RULES = (ORDER + """
 Build this for Jarvis: {order}
 A skill is a few files directly in the current folder, no subfolders. Decide the kind first:
 - "decoration": page.html lies over the whole window, cannot be clicked. Snow, lights, a frame, colours.
@@ -35,30 +35,169 @@ skill.json: {{"name": "short German name", "kind": "panel", "does": "one German 
  place: top left, top right, bottom left or bottom right. width 200 to 420, height 120 to 520. hears: up to 6 regular expressions (German, lower case, no punctuation, the whole sentence) for what the user can say \
 to a panel, or to start a tool. try: one example sentence for each of them, just as it is spoken, numbers as digits or words. takes: the file endings a tool works on, like [".mp4"].
 
-A page is one file without internet: no addresses, no imports, no fetch, no localStorage. Everything works from this start:
-<!DOCTYPE html><html lang="de"><meta charset="utf-8">
-<style>:root {{ --accent: #ffd993; }} html, body {{ margin: 0; height: 100%; overflow: hidden; background: transparent; color: #f4efe6; font: 15px/1.4 system-ui, sans-serif; }}
-main {{ height: 100%; box-sizing: border-box; padding: 14px 16px; background: rgb(16 17 20 / .8); border: 1px solid var(--accent); border-radius: 12px; }}</style>
-<main>...</main>
+Everything works from one of the examples below. Take the one of your kind, keep its frame and change what the order asks for. Write plain, readable code: one statement per line, clear names, never minified, only what is needed.
+
+Pages: one file without internet, no addresses, no imports, no fetch, no localStorage. Jarvis tells the page data.color (his colour), data.state (idle, listen, think or speak), data.notes (what was saved last) and data.said (what the user said). \
+A decoration is transparent, uses the whole width and height, and has nothing opaque in the middle, Jarvis' core glows there. At most 200 moving things. A panel exactly fills width x height, is dark, has German labels and buttons that \
+work, and answers every sentence of hears with say. Numbers the user says can come as words: "zehn".
+
+Example of a decoration, page.html:
+{decoration}
+
+Example of a panel, page.html, with "hears": ["(plus|zähl weiter)", "stell den zähler auf (.+)"], "try": ["zähl weiter", "stell den zähler auf zehn"]:
+{panel}
+
+Example of a tool, skill.py. It runs in a folder with order.json: wish is what the user said, file is the name of the file it works on, or empty. It writes its results there and prints one German sentence with Sir at the end. \
+Python with numpy, pillow, av (videos), openpyxl, python-docx, python-pptx, fpdf2. No other programs, no internet:
+{tool}
+Its test.py, at least 5 checks, also of odd input:
+{test}
+
+A page needs no test.py, it is tried in a real browser when you call finish. Look at it with look_at_page before, and repair what looks wrong: cut off, empty, unreadable, ugly.""").replace("{{", "{").replace("}}", "}")
+EXAMPLES = {"decoration": '''<!DOCTYPE html>
+<html lang="de">
+<meta charset="utf-8">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+canvas { display: block; }
+</style>
+<canvas></canvas>
 <script>
-let notes = null; // what was saved last
-const save = (value) => parent.postMessage({{ save: value }}, "*"), say = (sentence) => parent.postMessage({{ say: sentence }}, "*");
-addEventListener("message", ({{ data }}) => {{
+const canvas = document.querySelector("canvas");
+const pen = canvas.getContext("2d");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let color = "#ffd993";
+let things = [];
+
+function fill() {
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  things = [];
+  for (let i = 0; i < 120; i++) {
+    things.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      size: 1 + Math.random() * 3,
+      speed: 0.3 + Math.random(),
+      swing: Math.random() * 6,
+    });
+  }
+}
+
+function draw(time) {
+  pen.clearRect(0, 0, canvas.width, canvas.height);
+  pen.fillStyle = color;
+  for (const thing of things) {
+    if (!still) {
+      thing.y -= thing.speed; // these rise, like sparks
+      thing.x += Math.sin(time / 1000 + thing.swing) * 0.3;
+    }
+    if (thing.y < -10) {
+      thing.y = canvas.height + 10;
+      thing.x = Math.random() * canvas.width;
+    }
+    pen.globalAlpha = 0.25 + thing.size / 6;
+    pen.beginPath();
+    pen.arc(thing.x, thing.y, thing.size, 0, Math.PI * 2);
+    pen.fill();
+  }
+  requestAnimationFrame(draw);
+}
+
+addEventListener("resize", fill);
+addEventListener("message", ({ data }) => {
+  if (data.color) color = data.color;
+});
+fill();
+requestAnimationFrame(draw);
+</script>
+</html>''', "panel": '''<!DOCTYPE html>
+<html lang="de">
+<meta charset="utf-8">
+<style>
+:root { --accent: #ffd993; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: #f4efe6; font: 15px/1.4 system-ui, sans-serif; }
+main { height: 100%; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; background: rgb(16 17 20 / .8); border: 1px solid var(--accent); border-radius: 12px; }
+h1 { margin: 0; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+#number { flex: 1; font-size: 48px; text-align: center; }
+button { font: inherit; padding: 6px 12px; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 8px; cursor: pointer; }
+</style>
+<main>
+  <h1>Zähler</h1>
+  <div id="number">0</div>
+  <button id="plus">Weiter</button>
+</main>
+<script>
+const words = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"];
+let count = 0;
+
+function show(value) {
+  count = value;
+  document.querySelector("#number").textContent = count;
+}
+function change(value) {
+  show(value);
+  parent.postMessage({ save: { count } }, "*"); // comes back as data.notes next time
+}
+function toNumber(word) {
+  return words.includes(word) ? words.indexOf(word) : parseInt(word, 10);
+}
+function answer(sentence) {
+  parent.postMessage({ say: sentence }, "*"); // Jarvis says it aloud
+}
+
+document.querySelector("#plus").onclick = () => change(count + 1);
+addEventListener("message", ({ data }) => {
   if (data.color) document.documentElement.style.setProperty("--accent", data.color);
-  if (data.notes) {{ notes = data.notes; /* show it */ }}
-  if (data.state) {{ /* idle, listen, think or speak: what Jarvis does right now */ }}
-  if (data.said) {{ const [sentence, first] = data.said; /* first is what stands in the first brackets of the pattern */ say("Erledigt, Sir."); }}
-}});
-</script></html>
-A decoration has no <main>: draw on a <canvas> as large as the window (innerWidth, innerHeight, also after resize), over the whole width and height, with clearRect in every requestAnimationFrame. At most 200 moving \
-things, nothing opaque over the middle, Jarvis' core glows there. If matchMedia("(prefers-reduced-motion: reduce)").matches it stands still. A panel exactly fills width x height, has German labels and buttons that work, \
-and answers every sentence of hears with say. A number the user says can come as a word: "zehn".
+  if (data.notes) show(data.notes.count);
+  if (data.said) {
+    const [sentence, first] = data.said; // the whole sentence, then what stands in the brackets
+    if (sentence.startsWith("stell")) {
+      const number = toNumber(first);
+      if (Number.isNaN(number)) return answer("Diese Zahl habe ich nicht verstanden, Sir.");
+      change(number);
+    } else {
+      change(count + 1);
+    }
+    answer(`Der Zähler steht bei ${count}, Sir.`);
+  }
+});
+</script>
+</html>''', "tool": '''import json
+from pathlib import Path
 
-A tool: skill.py runs in a folder with order.json {{"wish": "the user's words", "file": "name of the file it works on, or empty"}}. It writes its results there and prints one German sentence with Sir about them at the end. \
-Python with numpy, pillow, av (videos), openpyxl, python-docx, python-pptx, fpdf2. No other programs, no internet. It also needs test.py: at least 5 checks with assert, also of odd input, that make a small file or order.json, run \
-skill.py with runpy.run_path("skill.py") and look at the result, then print("N von N Prüfungen bestanden").
+from PIL import Image
 
-Pages are tried in a real browser when you call finish, so they need no test.py. Look at a page with look_at_page before, and repair what looks wrong: cut off, empty, unreadable, ugly."""
+order = json.loads(Path("order.json").read_text(encoding="utf-8"))
+picture = Image.open(order["file"]).convert("RGB")
+if "klein" in order["wish"].lower():
+    picture.thumbnail((800, 800))
+target = Path(order["file"]).stem + " grau.png"
+picture.convert("L").save(target)
+print(f"Das Bild ist jetzt grau, Sir. Es heißt {target}.")''', "test": '''import json
+import runpy
+from pathlib import Path
+
+from PIL import Image
+
+passed = 0
+for wish, size in [("grau", (1000, 500)), ("klein und grau", (1000, 500)), ("", (1, 1)), ("Klein bitte", (3000, 10)), ("grau", (20, 900))]:
+    Image.new("RGB", size, "red").save("probe.png")
+    Path("order.json").write_text(json.dumps({"wish": wish, "file": "probe.png"}), encoding="utf-8")
+    runpy.run_path("skill.py")
+    result = Image.open("probe grau.png")
+    assert result.mode == "L"
+    assert max(result.size) <= (800 if "klein" in wish.lower() else 3000)
+    passed += 1
+print(f"{passed} von 5 Prüfungen bestanden")'''}
+
+
+def rules(order: str) -> str:
+    """The whole order for the workbench. Not str.format: code is full of braces."""
+    return re.sub(r"\{(order|decoration|panel|tool|test)\}", lambda hit: {"order": order, **EXAMPLES}[hit[1]], RULES)
+
+
 RESEARCH = "[Knowledge for Jarvis himself]"
 STUDY = RESEARCH + """
 Jarvis wants to know about this from now on: {topic}
@@ -177,7 +316,7 @@ class Skills:
         """The order to change one that is there already."""
         skill = self.all()[key]
         main = KINDS[skill["kind"]]
-        return RULES.format(order=f"{wish}\nThis one exists already, keep its name \"{skill['name']}\" and everything the user does not mention, change only what is asked for.\n"
+        return rules(f"{wish}\nThis one exists already, keep its name \"{skill['name']}\" and everything the user does not mention, change only what is asked for.\n"
                             f"Its skill.json:\n{(skill['folder'] / 'skill.json').read_text(encoding='utf-8')}\nIts {main}:\n{(skill['folder'] / main).read_text(encoding='utf-8')[:20000]}")
 
     # Routines: one sentence, several orders.
