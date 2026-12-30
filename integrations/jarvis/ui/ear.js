@@ -32,7 +32,7 @@ function wav(blocks) {
 }
 
 /** Cuts blocks of sound into utterances. push(block) reports through the callbacks. */
-export function createCutter({ onLevel, onStart, onUtterance }) {
+export function createCutter({ onLevel, onStart, onVoice, onUtterance }) {
   let floor = LOUD / 3, lead = [], said = null, loud = 0, quiet = 0;
   return (block) => {
     let sum = 0;
@@ -51,7 +51,7 @@ export function createCutter({ onLevel, onStart, onUtterance }) {
       return;
     }
     said.push(block);
-    if (speaking) { loud++; quiet = 0; } else quiet++;
+    if (speaking) { if (++loud === SHORTEST) onVoice(); quiet = 0; } else quiet++;
     if (quiet < QUIET && said.length < LONGEST) return;
     const blocks = said, enough = loud >= SHORTEST;
     said = null;

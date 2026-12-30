@@ -15,7 +15,7 @@ user's own phone and tablet, so the window reaches OpenJarvis through this serve
 - runs what pc_server.py proposes to do on this computer: harmless things such as
   opening an app at once, everything else only after a yes in the window;
 - keeps the reminders;
-- shows the workshop (/world/, built by world/build.py) and hands it Jarvis' jobs;
+- runs long jobs in the background (work.py, make.py) and shows what came out (/works/);
 - talks over Telegram and Jarvis' own phone number (remote.py, phone.py);
 - moves the mouse for the hand control (/hand), only for the window on this computer.
 Ctrl+C stops everything.
@@ -25,7 +25,7 @@ import http.server
 import io
 import json
 import os
-import queue
+import random
 import re
 import secrets
 import shutil
@@ -39,10 +39,11 @@ import urllib.request
 import wave
 import webbrowser
 from pathlib import Path
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 import honest
 import pc_hand
+import pc_windows
 import remote
 from pc_actions import (
     describe,
@@ -54,8 +55,9 @@ from pc_actions import (
     stop_tree,
 )
 from setup_jarvis import HAND_FILES, REPO_ROOT, SERVER_NAME, SERVERS_FILE, openjarvis_home
+from work import PACKAGES, Workbench, works_home
 
-from commands import understand
+from commands import politely, understand
 
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "obsidian-mcp-server"))
 
@@ -64,6 +66,7 @@ import vault_ops  # noqa: E402
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
 API_PORT, UI_PORT, VOICE_PORT = 8000, 5173, 5174
+SAME_VOICE = 0.4  # measured with 22 German speakers: 2 to 4 % of strangers pass, the user is missed only in single words
 HOSTS = {"127.0.0.1", "localhost"}
 LOCAL_ORIGINS = {f"http://127.0.0.1:{UI_PORT}", f"http://localhost:{UI_PORT}"}
 ORIGINS = set(LOCAL_ORIGINS)
@@ -82,9 +85,6 @@ calls: list[str] = []  # what Jarvis wants to tell the user by phone
 phone_state = {"text": "Startet", "seen": 0.0}
 talks: dict[str, list] = {}  # the talk of each channel
 phone_process: list[subprocess.Popen] = []
-world_jobs: queue.Queue = queue.Queue()  # for the page of the workshop
-world_results: dict[str, queue.Queue] = {}
-world_wanted = 0.0  # when Jarvis last wanted to show something there
 asked: dict[str, str] = {}  # the action a channel was asked about
 
 
@@ -142,13 +142,19 @@ def obey(text: str) -> str | None:
     tool, args, answer = command
     if tool == "say":
         return answer
+    if tool in {"make", "improve", "progress", "halt"}:
+        return about_work(tool, **args)
     try:
         if tool == "pc_open":
-            args, answer = name_target(args["target"], answer)
+            args, answer = name_target(args["target"], answer, args.get("browser", ""))
         result = run_action(**prepare(tool, args))
-    except ValueError as exc:
-        return str(exc)
-    return f"Das hat nicht geklappt. {result[8:160]}" if result.startswith("Failed") else answer
+    except (OSError, ValueError):
+        return None  # the simple way is closed, the language model looks for another one
+    if result.startswith("Failed"):
+        return None
+    if "in front now" in result:
+        return politely(f"{args['target']} ist schon offen, ich hole es nach vorn.")
+    return politely(answer) if tool in {"pc_open", "pc_window"} else answer
 
 
 def local_api(path: str, body: bytes | None = None, kind: str = "application/json"):
@@ -162,6 +168,21 @@ def transcribe(sound: bytes, name: str = "a.wav") -> str:
     form = (f'--x\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\n\r\n'.encode()
             + sound + b"\r\n--x--\r\n")
     return local_api("speech/transcribe", form, "multipart/form-data; boundary=x")["text"].strip()
+
+
+def is_the_user(form: bytes) -> bool:
+    """Whether a recording from the window has the voice Jarvis learned. Without one everybody may talk to him."""
+    voice = accounts.load().get("voice")
+    if not voice:
+        return True
+    at = form.find(b"RIFF")
+    sound = form[at:at + 8 + int.from_bytes(form[at + 4:at + 8], "little")]
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with direct.open(f"http://127.0.0.1:{VOICE_PORT}/who", sound, timeout=20) as res:
+            return at >= 0 and remote.likeness(json.load(res), voice["print"]) >= SAME_VOICE
+    except OSError:
+        return False  # still starting: rather deaf than open to everybody
 
 
 def chat(channel: str, text: str) -> str:
@@ -220,7 +241,7 @@ def deliver_reminders(telegram: remote.Telegram) -> None:
             if item.get("call"):
                 calls.append(f"Ich sollte dich erinnern: {item['text']}")
             try:
-                telegram.send(f"Erinnerung: {item['text']}")
+                telegram.send(item["text"] if "made" in item else f"Erinnerung: {item['text']}")
             except OSError:
                 pass  # the window still shows it
 
@@ -241,21 +262,44 @@ def phone_service() -> None:
         time.sleep(1)
 
 
-def in_world(action: str, args: dict) -> str:
-    """Let the page of the workshop do something. The window opens it when needed."""
-    if not (openjarvis_home() / "world" / "index.html").is_file():
-        return "Not possible: the workshop is not installed (integrations/jarvis/world/build.py)."
-    global world_wanted
-    key, result = secrets.token_urlsafe(8), queue.Queue()
-    world_results[key] = result
-    world_wanted = time.time()
-    world_jobs.put({"id": key, "action": action, "args": args})
-    try:
-        return result.get(timeout=20)
-    except queue.Empty:
-        return "Not possible: the Jarvis window is not open."
-    finally:
-        del world_results[key]
+def announce(text: str, model: str | None) -> None:
+    """A long job has ended: the window says it and shows the object, Telegram gets it too."""
+    item = {"text": text, "due": time.time(), "made": model or ""}
+    change_reminders(lambda items: [*items, item])
+
+
+def start_make(args: list[str]) -> subprocess.Popen | None:
+    return start_helper("make.py", PACKAGES, *args)
+
+
+bench = Workbench(start_make, lambda: bool(accounts.load().get("claude")), announce)
+
+
+def is_about_newest(task: str) -> bool:
+    """"Mach die 3D-Hand besser" means the last piece, "Mach die Musik besser" does not."""
+    newest = next(iter(bench.works()), None)
+    words = set(re.findall(r"\w{3,}", task.casefold()))
+    return bool(newest and words & {"3d", "modell", "objekt", "ergebnis", *re.findall(r"[^\W\d]{3,}", newest.name.casefold())})
+
+
+def about_work(kind: str, task: str = "") -> str | None:
+    """Orders and questions about long jobs, in the words Jarvis says. None: a matter for the language model."""
+    now = bench.status()
+    if kind == "progress":
+        if not now:
+            return None
+        minutes = round((time.time() - now["since"]) / 60)
+        since = f"seit {minutes} Minuten" if minutes > 1 else "seit eben"
+        return f"Ich arbeite {since} an {now['title']}, Sir. {now['step']}."
+    if kind == "halt":
+        return "Gut, Sir, ich lege die Arbeit nieder." if bench.stop() else None
+    if kind == "improve" and not is_about_newest(task):
+        return None
+    if bench.order(task, improve=kind == "improve") == "queued":
+        return "Notiert, Sir. Das mache ich gleich danach."
+    return random.choice(["Sehr wohl, Sir. Ich setze mich dran und melde mich, wenn es fertig ist.",
+                          "Mit Vergnügen, Sir. Das dauert etwas, ich sage Bescheid.",
+                          "Ich ziehe mich in die Werkstatt zurück, Sir. Sie hören von mir."])
 
 
 class Face(http.server.SimpleHTTPRequestHandler):
@@ -280,7 +324,19 @@ class Face(http.server.SimpleHTTPRequestHandler):
             due = due_reminders()
             with lock:
                 actions = [{"id": key, **describe(**action)} for key, action in waiting.items()]
-            return self.send_json({"actions": actions, "reminders": due, "world": time.time() - world_wanted < 5})
+            return self.send_json({"actions": actions, "reminders": due, "work": bench.status()})
+        if url.path == "/load":
+            try:
+                return self.send_json(pc_windows.load() if os.name == "nt" else {})
+            except (OSError, ValueError, subprocess.SubprocessError):
+                return self.send_json({})
+        if url.path == "/works":
+            return self.send_json({"works": [
+                {"name": p.name, "model": (p / "model.glb").is_file(), "picture": (p / "picture.png").is_file()} for p in bench.works()[:40]]})
+        if url.path.startswith("/works/"):
+            if Path(unquote(url.path)).suffix not in {".glb", ".png"}:
+                return self.send_error(404)
+            return super().do_GET()
         if url.path == "/tasks":
             reminders = sorted(change_reminders(lambda items: items), key=lambda i: i["due"])
             return self.send_json({"tasks": open_tasks(), "reminders": reminders})
@@ -294,17 +350,6 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 state["phone"]["state"] = phone_state["text"] if alive else "Startet"
             window = next((o for o in ORIGINS if o.startswith("https")), None)
             return self.send_json({**state, "window": window})
-        if url.path == "/world/next":
-            job = None
-            while not world_jobs.empty() and (job is None or job["id"] not in world_results):  # skips what timed out
-                job = world_jobs.get()
-            if job and job["id"] not in world_results:
-                job = None
-            return self.send_json({"job": job})
-        if url.path == "/world":
-            self.send_response(301)
-            self.send_header("Location", "/world/")
-            return self.end_headers()
         if url.path == "/names":
             return self.send_json({"names": spoken_names()})
         query = dict(parse_qsl(url.query))
@@ -319,19 +364,19 @@ class Face(http.server.SimpleHTTPRequestHandler):
             self.directory, self.path = str(openjarvis_home() / "hands"), url.path[6:]
         return super().do_GET()
 
-    def do_HEAD(self):  # the workshop looks this way for its hand tracking
-        return super().do_HEAD() if self.is_private() else self.send_error(403)
+    def do_HEAD(self):
+        return self.send_error(405)
 
     def translate_path(self, path):
-        if path.startswith("/world/"):
-            self.directory, path = str(openjarvis_home() / "world"), path[6:]
+        if path.startswith("/works/"):
+            self.directory, path = str(works_home()), path[6:]
         return super().translate_path(path)
 
     def do_POST(self):
         # Browsers always name the sending site here. pc_server.py is no browser
         # and sends none; a decision must come from our own window.
         origin = self.headers.get("Origin")
-        from_window = self.path in {"/decide", "/command", "/say", "/world/done"} or self.path in CHAT_PATHS
+        from_window = self.path in {"/decide", "/command", "/say", "/who"} or self.path in CHAT_PATHS
         if self.path in {"/hand", "/connect"}:
             allowed = LOCAL_ORIGINS  # not from the phone: nobody there sees the screen, and no keys from there
         else:
@@ -340,10 +385,12 @@ class Face(http.server.SimpleHTTPRequestHandler):
             return self.send_error(403)
         try:
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            if self.path in {"/say", "/who"}:
+                return self.pass_on(body, VOICE_PORT)
+            if self.path == "/v1/speech/transcribe" and not is_the_user(body):
+                return self.send_json({"text": "", "stranger": True})
             if self.path in CHAT_PATHS:
                 return self.pass_on(body)
-            if self.path == "/say":
-                return self.pass_on(body, VOICE_PORT)
             data = json.loads(body)
             if self.path == "/hand":
                 if not pc_hand.available():
@@ -360,12 +407,9 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if self.path == "/command":  # the user's own words, so nothing here asks again
                 return self.send_json({"answer": obey(str(data["text"]))})
-            if self.path == "/world":
-                return self.send_json({"result": in_world(str(data["action"]), dict(data["args"]))})
-            if self.path == "/world/done":
-                if waiting_for := world_results.get(data["id"]):
-                    waiting_for.put(str(data["result"])[:4000])
-                return self.send_json({"ok": True})
+            if self.path == "/make":
+                bench.order(str(data["task"]), improve=data.get("improve") is True)
+                return self.send_json({"result": "You work on it in the background now and will speak up when it is done. Say so in one sentence."})
             if self.path == "/talk":
                 return self.send_json({"answer": converse(str(data["channel"]), str(data["text"]))})
             if self.path == "/call":
@@ -394,11 +438,12 @@ class Face(http.server.SimpleHTTPRequestHandler):
         return self.send_error(404)
 
     def connect(self, data: dict):
-        """Store or remove an account: {"telegram": {...}} or {"phone": null}."""
+        """Store or remove an account: {"telegram": {...}}, {"claude": {}} or {"phone": null}."""
         (name, given), = data.items()
-        make = {"telegram": lambda d: remote.telegram_account(str(d["token"]).strip()), "phone": remote.phone_account}[name]
+        make = {"telegram": lambda d: remote.telegram_account(str(d["token"]).strip()), "phone": remote.phone_account,
+                "claude": remote.claude_account, "voice": remote.voice_account}[name]
         try:
-            accounts.save(name, make(given) if given else None)
+            accounts.save(name, make(given) if given is not None else None)
         except ValueError as exc:
             return self.send_json({"problem": str(exc)})
         return self.send_json({"ok": True})
@@ -464,6 +509,7 @@ def start_helper(script: str, packages: list[str], *args: str, python: str = "")
         [uv, "run", "--no-project", *(["--python", python] if python else []),
          *(part for package in packages for part in ("--with", package)),
          "python", str(Path(__file__).resolve().parent / script), *args], env=env, stdin=subprocess.DEVNULL,
+        start_new_session=os.name != "nt",  # stop_tree ends the whole group
     )
 
 
@@ -562,10 +608,10 @@ def main() -> int:
     start_ollama()
     with ui:
         server = subprocess.Popen([jarvis, "serve", "--host", "127.0.0.1", "--port", str(API_PORT)],
-                                  env=with_gpu_library(dict(os.environ)))
-        voice = start_helper("voice.py", ["supertonic==1.3.1"], os.environ.get("JARVIS_VOICE", "M5"))
+                                  env=with_gpu_library({"JARVIS_NUM_CTX": "32768", **os.environ}))
+        voice = start_helper("voice.py", ["supertonic==1.3.1", "sherpa-onnx==2.0.4"], os.environ.get("JARVIS_VOICE", "M5"))
         telegram = remote.Telegram(accounts, converse, transcribe)
-        for work in (telegram.run, phone_service):
+        for work in (telegram.run, phone_service, bench.run):
             threading.Thread(target=work, daemon=True).start()
         threading.Thread(target=deliver_reminders, args=(telegram,), daemon=True).start()
         threading.Thread(target=warm_up, daemon=True).start()
@@ -577,6 +623,7 @@ def main() -> int:
         except KeyboardInterrupt:
             return 0
         finally:
+            bench.stop()
             stop_program(server)
             if voice:
                 stop_program(voice)

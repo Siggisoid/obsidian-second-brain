@@ -18,10 +18,11 @@ from datetime import datetime
 from pathlib import Path
 
 import pc_windows
-from app_match import JUNK, best_app
+from app_match import JUNK, best_app, norm
 
 from commands import SITES
 
+DOMAIN = re.compile(r"(?:[a-z0-9-]+\.)+(?:de|com|org|net|io|ai|tv|eu|at|ch|gg|app|dev|info|shop)")
 MAX_OUTPUT = 12_000
 RUN_TIMEOUT = 120
 
@@ -76,10 +77,16 @@ def start_menu() -> list[dict]:
     return json.loads(listed.stdout or "[]")
 
 
-def name_target(name: str, answer: str) -> tuple[dict, str]:
-    """What a spoken name opens: an app from the Start menu, else a well-known website."""
+def name_target(name: str, answer: str, browser: str = "") -> tuple[dict, str]:
+    """What a spoken name opens: an app from the Start menu, else a well-known website, or a
+    web address. With a browser only the last two."""
     if name.startswith("https://"):
         return {"target": name}, answer
+    if browser:
+        if name not in SITES and not DOMAIN.fullmatch(name):
+            raise ValueError(f"I know no web address for {name}.")
+        address = SITES.get(name) or f"https://{name}"
+        return {"target": address, "browser": browser}, f"Ich öffne {name.title()} in {browser.title()}."
     if os.name == "nt":
         app = best_app(name, start_menu())
         if not app:  # perhaps installed since
@@ -89,7 +96,9 @@ def name_target(name: str, answer: str) -> tuple[dict, str]:
             return {"target": app["Name"]}, f"Ich öffne {app['Name']}."
     if name in SITES:
         return {"target": SITES[name]}, f"Ich öffne {name.title()}."
-    raise ValueError(f"Ich finde kein Programm, das {name} heißt.")
+    if DOMAIN.fullmatch(name):
+        return {"target": f"https://{name}"}, f"Ich öffne {name}."
+    raise ValueError(f"No program is called {name}.")
 
 
 def spoken_names() -> str:
@@ -104,32 +113,58 @@ def spoken_names() -> str:
     return hint
 
 
-def open_on_windows(target: str, is_link: bool) -> None:
+def belongs_to(app: dict, window: dict) -> bool:
+    """Is this a window of the app from the Start menu? By its program: titles change with the song or the page."""
+    name, key, path = norm(app["Name"]), app["AppID"].casefold(), window["program"].casefold().replace("\\", "/")
+    if norm(window["title"]) == name:
+        return True
+    if "!" in key:  # an app from the Store runs from a folder named after its package
+        return f"/{key.split('_')[0]}_" in path
+    program, joined = path.rsplit("/", 1)[-1].removesuffix(".exe"), name.replace(" ", "")
+    return bool(program) and (program in name.split() or program == joined or len(joined) > 3 and program.startswith(joined)
+                              or len(program) > 3 and program in key.replace("\\", "/").rsplit("/", 1)[-1])
+
+
+def open_on_windows(target: str, is_link: bool) -> str:
+    """Returns what happened: a program that is open already only comes to the front."""
     # The Start menu first: it knows Store apps such as Spotify, and is_harmless trusts it.
     if app := None if is_link else best_app(target, start_menu()):
+        for window in pc_windows.windows():
+            if belongs_to(app, window):
+                try:
+                    pc_windows.focus(window["handle"])
+                    return f"{app['Name']} was open already, it is in front now."
+                except RuntimeError:
+                    break  # starting it again brings most programs to the front too
         os.startfile(f"shell:AppsFolder\\{app['AppID']}")
-        return
+        return f"Opened {app['Name']}."
     try:
         os.startfile(target)
     except OSError:
         if not is_link:
             raise FileNotFoundError(
-                f"There is no app called {target}. For a website call pc_open again with its "
-                "full address, starting with https://."
+                f"There is no app called {target}. Do not give up: is it a website? Then call pc_open with its full address, "
+                "starting with https://. You do not know the address: find it with web_search."
             ) from None
         raise
+    return f"Opened {target}."
 
 
-def pc_open(target: str) -> str:
+def pc_open(target: str, browser: str = "") -> str:
     if target.startswith("-"):
         return f"Could not open {target}."
+    if browser and os.name == "nt":
+        if not target.startswith(("https://", "http://")):
+            raise ValueError("With a browser, target has to be a web address starting with https://.")
+        subprocess.Popen([pc_windows.browser(browser), target], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+        return f"Opened {target} in {browser}."
     path = Path(target).expanduser()
     if path.exists():
         target = str(path.resolve())
     is_link = path.exists() or target.startswith(("http://", "https://"))
     if os.name == "nt":
-        open_on_windows(target, is_link)
-        return f"Opened {target}."
+        return open_on_windows(target, is_link)
     if platform.system() == "Darwin":  # `open` returns at once and reports unknown apps
         command = ["open", target] if is_link else ["open", "-a", target]
         done = subprocess.run(command, capture_output=True, text=True, timeout=30)
@@ -218,6 +253,7 @@ RISKY_WINDOW = re.compile(  # typing here runs programs
     r"ConsoleWindowClass|CASCADIA|#32770|PowerShell|Eingabeaufforderung|Terminal|Visual Studio Code|Registrierungs", re.I)
 RISKY_LABEL = re.compile(
     r"kauf|bezahl|bestell|send|löschen|entfern|überweis|abonnier|deinstall|format|buy|pay|order|delete|remove|erlauben", re.I)
+OPTIONAL = {"pc_open": {"browser"}}
 WINDOW_SIZES = {"minimize": 6, "maximize": 3}
 # These act on the window in front. It is fixed when Jarvis asks, so that what the
 # user approves is also where it happens.
@@ -275,10 +311,10 @@ def prepare(tool: str, args: dict) -> dict:
 def describe(tool: str, args: dict, window: dict | None = None) -> dict:
     """Title and exact detail for the approval window. Raises on a malformed action."""
     _, title, names = ACTIONS[tool]
-    if set(args) != set(names) or not all(isinstance(args[n], str) for n in names):
+    if set(args) - OPTIONAL.get(tool, set()) != set(names) or not all(isinstance(v, str) for v in args.values()):
         raise ValueError(f"{tool} needs exactly: {', '.join(names)}")
     where = [f"Fenster: {window['title']}"] if window else []
-    return {"tool": tool, "title": title, "detail": visible("\n\n".join([args[n] for n in names] + where))}
+    return {"tool": tool, "title": title, "detail": visible("\n\n".join([v for v in args.values() if v] + where))}
 
 
 def run_action(tool: str, args: dict, window: dict | None = None) -> str:

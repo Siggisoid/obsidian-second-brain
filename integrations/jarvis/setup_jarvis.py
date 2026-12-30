@@ -59,22 +59,24 @@ VAULT_TOOLS = [
 ]
 PC_TOOLS = [
     "pc_run", "pc_open", "pc_list_files", "pc_read_file", "pc_write_file", "pc_media",
-    "pc_window", "pc_look", "pc_click", "pc_type", "pc_keys", "jarvis_remind", "jarvis_call",
-    "world_build", "world_change", "world_draw", "world_map", "world_show", "world_open",
+    "pc_window", "pc_look", "pc_click", "pc_type", "pc_keys", "jarvis_remind", "jarvis_call", "jarvis_make",
 ]
-# The tools of Home Assistant's own MCP server.
 HAND_DOWNLOADS = [
     ("https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-1.4.0.tgz",
      "90c7f13f997d961821da79409f9bfa4c943641e5786d2142da26970a74adfae1"),
     ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
      "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"),
+    ("https://registry.npmjs.org/@google/model-viewer/-/model-viewer-4.4.0.tgz",
+     "8b621bd58da86cfa9908aaedf5a263d49770d08fc9e04ca661e3019616565f02"),
 ]
 HAND_FILES = {  # file name: its place in the package, None for the model
     "vision_bundle.mjs": "package/vision_bundle.mjs",
     "vision_wasm_internal.js": "package/wasm/vision_wasm_internal.js",
     "vision_wasm_internal.wasm": "package/wasm/vision_wasm_internal.wasm",
     "hand_landmarker.task": None,
+    "model-viewer.min.js": "package/dist/model-viewer.min.js",
 }
+# The tools of Home Assistant's own MCP server.
 HOME_TOOLS = [
     "GetLiveContext", "HassTurnOn", "HassTurnOff", "HassLightSet", "HassClimateSetTemperature",
     "HassSetPosition", "HassMediaPause", "HassMediaUnpause", "HassMediaNext", "HassSetVolume",
@@ -126,7 +128,8 @@ def merge_tools(current: object, ours: list[str]) -> list[str]:
     """Enabled tools plus ours. The list also filters MCP tools, so each of them
     must be named in it."""
     names = current.split(",") if isinstance(current, str) else list(current or [])
-    return list(dict.fromkeys([n.strip() for n in names if n.strip()] + ours))
+    names = [n.strip() for n in names if n.strip() and not n.strip().startswith("world_")]  # of a workshop that is gone
+    return list(dict.fromkeys(names + ours))
 
 
 def openjarvis_home() -> Path:
@@ -139,7 +142,7 @@ def openjarvis_home() -> Path:
 
 
 def fetch_hand_files(folder: Path) -> None:
-    """MediaPipe and its hand model (Apache 2.0), too big for this repo."""
+    """MediaPipe with its hand model, and the 3D viewer (both Apache 2.0), too big for this repo."""
     if all((folder / name).exists() for name in HAND_FILES):
         return
     downloads = []
@@ -149,10 +152,11 @@ def fetch_hand_files(folder: Path) -> None:
             downloads.append(res.read())
         if hashlib.sha256(downloads[-1]).hexdigest() != digest:
             sys.exit(f"Unexpected content from {url}")
-    package, model = downloads
+    package, model, viewer = downloads
     folder.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(fileobj=io.BytesIO(package)) as tar:
+    with tarfile.open(fileobj=io.BytesIO(package)) as hands, tarfile.open(fileobj=io.BytesIO(viewer)) as view:
         for name, member in HAND_FILES.items():
+            tar = view if name == "model-viewer.min.js" else hands
             (folder / name).write_bytes(tar.extractfile(member).read() if member else model)
 
 
@@ -201,6 +205,7 @@ def main() -> int:
     fetch_hand_files(home / "hands")
     settings = {
         "agent.default_agent": "orchestrator",
+        "agent.max_turns": "25",
         "tools.enabled": ",".join(enabled),
         "tools.mcp.enabled": "true",
         "tools.mcp.servers": str(servers_path),

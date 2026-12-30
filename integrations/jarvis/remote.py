@@ -9,8 +9,10 @@ secrets (public). Only the one Telegram chat that sent the pairing code is answe
 """
 
 import json
+import math
 import re
 import secrets
+import shutil
 import threading
 import time
 import urllib.error
@@ -56,6 +58,8 @@ class Accounts:
             "telegram": telegram and {
                 "name": telegram["name"], "code": telegram["code"], "linked": "chat" in telegram},
             "phone": phone and {"number": phone["number"], "mine": phone["mine"]},
+            "claude": data.get("claude"),
+            "voice": bool(data.get("voice")),
         }
 
 
@@ -70,6 +74,30 @@ def phone_account(data: dict) -> dict:
     if not re.fullmatch(r"[\w.-]+(?::\d+)?", account["server"]) or re.search(r"[\s<>@;]", account["user"]):
         raise ValueError("Server oder Benutzername stimmen nicht.")
     return account
+
+
+def likeness(a: list[float], b: list[float]) -> float:
+    """How much two voices sound alike, 1 is the same."""
+    length = math.hypot(*a) * math.hypot(*b)
+    return sum(x * y for x, y in zip(a, b)) / length if length else 0.0
+
+
+def voice_account(data: dict) -> dict:
+    """The user's voice as the middle of several sentences."""
+    prints = [[float(x) for x in p] for p in data["prints"]]
+    if len(prints) < 5 or len({len(p) for p in prints}) != 1:
+        raise ValueError("Es fehlen Sätze.")
+    middle = [sum(column) / len(prints) for column in zip(*prints)]
+    if min(likeness(p, middle) for p in prints) < 0.5:
+        raise ValueError("Die Sätze klingen nicht nach einer einzigen Stimme. Sprich sie noch einmal, ohne dass jemand anderes redet.")
+    return {"print": middle}
+
+
+def claude_account(_: dict) -> dict:
+    """Claude Code is signed in on its own, so there is no key to store."""
+    if not shutil.which("claude"):
+        raise ValueError("Claude Code ist nicht installiert. Installiere es und melde dich dort an.")
+    return {"on": True}
 
 
 def telegram_call(token: str, method: str, **data):

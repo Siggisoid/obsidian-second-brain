@@ -19,29 +19,12 @@ import urllib.request
 from datetime import datetime, timedelta
 
 from mcp.server.fastmcp import FastMCP
-from typing_extensions import NotRequired, TypedDict
 
 FACE = "http://127.0.0.1:5173"
 SYSTEM = {"Darwin": "macOS"}.get(platform.system(), platform.system())
 NO_WINDOW = "Not possible: the Jarvis window (start.py) is not running."
 
 mcp = FastMCP("jarvis-pc")
-
-
-class Part(TypedDict):
-    """position: centre [x, y, z] in metres, y is up. size: full [width, height, depth].
-    rotation: degrees around [x, y, z]. shape: cube, sphere, cylinder, cone, pyramid or torus."""
-    shape: str
-    color: str
-    position: list[float]
-    size: list[float]
-    rotation: NotRequired[list[float]]
-
-
-class Stroke(TypedDict):
-    points: list[list[float]]
-    color: str
-    width: NotRequired[float]
 
 
 def call_face(path: str, data: dict) -> dict:
@@ -119,11 +102,12 @@ def pc_run(command: str) -> str:
 
 
 @mcp.tool()
-def pc_open(target: str) -> str:
+def pc_open(target: str, browser: str = "") -> str:
     """Open something on the user's computer. An app: its name as the user says it
-    ("Spotify", "Rechner", "Editor", "Einstellungen"). A website: the full address
-    ("https://www.youtube.com"). A file or folder: its path."""
-    return propose("pc_open", target=target)
+    ("Spotify", "Rechner", "Editor", "Einstellungen"); if it is open already, it comes to the front. A website: the
+    full address ("https://www.youtube.com"), with browser="firefox", "chrome", "edge" or "opera gx" if the user names
+    one. A file or folder: its path. No such app: open its website instead."""
+    return propose("pc_open", target=target, **({"browser": browser} if browser else {}))
 
 
 @mcp.tool()
@@ -164,59 +148,16 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
     return f"Reminder saved for {due:%Y-%m-%d %H:%M}."
 
 
-def in_world(action: str, **args) -> str:
+@mcp.tool()
+def jarvis_make(task: str, improve: bool = False) -> str:
+    """Make something that takes longer, alone and in the background, for minutes or hours: 3D objects in Blender (a hand,
+    a house with real measurements), programs, games, web pages, documents, tables, calculations. The result opens on the
+    user's screen and you tell them when it is done. task: everything the user wants, in full sentences.
+    improve=true works on the newest result again ("mach die Hand besser")."""
     try:
-        return call_face("/world", {"action": action, "args": {k: v for k, v in args.items() if v}})["result"]
+        return call_face("/make", {"task": task, "improve": improve})["result"]
     except (OSError, KeyError):
         return NO_WINDOW
-
-
-@mcp.tool()
-def world_build(name: str, parts: list[Part] | None = None) -> str:
-    """Build a 3D object in Jarvis' workshop. Finished plans, give only the name: haus, auto, baum,
-    tannenbaum, palme, blume, pilz, roboter, rakete, flugzeug, schiff, fahrrad, schneemann, tisch,
-    stuhl, sofa, bett, lampe, katze, hund, burg, leuchtturm, schwert, krone. Everything else needs
-    8 to 25 parts, from the bottom to the top. The ground is y=0, nothing lies below it. A part on
-    the ground has the centre y = height / 2, a part on another one y = its top + height / 2.
-    Every part touches another, left and right mirror each other in x."""
-    return in_world("build", name=name, parts=[dict(p) for p in parts or []])
-
-
-@mcp.tool()
-def world_change(action: str, name: str = "", value: str = "") -> str:
-    """Change a 3D object in the workshop. action: "color" (value: a colour), "material" (value:
-    glanz, matt, metall, glas), "size" (value: a factor, 1.5 is larger), "rotate" (value: degrees),
-    "move" (value: links, rechts, oben, unten, vorne, hinten), "copy", "delete", "clear", "undo" or
-    "export" (a file for Blender). name: which object, empty for the selected one."""
-    return in_world("change", action=action, name=name, value=value)
-
-
-@mcp.tool()
-def world_draw(motif: str = "", strokes: list[Stroke] | None = None) -> str:
-    """Draw a picture for the user. Finished motifs: herz, stern, smiley, sonne,
-    mond, blume, baum, regenbogen, haus, auto, fisch, katze.
-    Everything else needs strokes: lines through points in a field of 100 x 100, y goes down."""
-    return in_world("draw", text=motif, strokes=[dict(s) for s in strokes or []])
-
-
-@mcp.tool()
-def world_map(place: str = "", start: str = "", destination: str = "", by: str = "auto") -> str:
-    """Show Google Maps to the user: a place, or the route from start to destination.
-    by: "auto", "bahn", "fuss" or "rad"."""
-    return in_world("map", place=place, to=destination, by=by, **{"from": start})
-
-
-@mcp.tool()
-def world_show(topic: str) -> str:
-    """Show the user a picture of something with a short explanation from Wikipedia."""
-    return in_world("show", topic=topic)
-
-
-@mcp.tool()
-def world_open(app: str = "") -> str:
-    """Open an app of the workshop: studio (3D), draw, map, show, music, notes, timer, photos,
-    gestures or settings. Without a name: tells what is open there and which objects exist."""
-    return in_world("open", app=app) if app else in_world("list")
 
 
 @mcp.tool()

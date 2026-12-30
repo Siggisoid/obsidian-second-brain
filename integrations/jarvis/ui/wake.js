@@ -38,14 +38,8 @@ export function verdict(text) {
 /** What the recognition makes up when it hears music, steps or breathing. */
 export const isNoise = (text) => /untertitel|amara\.org|fürs? (?:zuschauen|zusehen)/i.test(text) || !words(text);
 
-const NOT_THERE = /(datei|ordner|notiz|liste|termin|erinner|mail|tabelle|dokument|programm|webseite|frage|passwort|bildschirm)/i;
-/** Is this an order for the workshop, so that it has to open? */
-export const isForWorld = (text) => !NOT_THERE.test(text) && [
-  /^(?:bitte |kannst du |könntest du )*(?:bau|erstell|erschaff|konstruier)/i,
-  /^(?:bitte |kannst du |könntest du )*(?:zeichne|male?) (?:mir|uns|ein|einen|eine|den|die|das) /i,
-  /(?:route|weg|fahr\p{L}*).* (?:nach|zu|zum|zur) \p{L}/iu,
-  /^zeig\p{L}* .*(?:\b(?:karte|bild|foto)\b|google maps)/iu,
-  /^wo liegt /i,
-].some((r) => r.test(text));
-/** Something to build, for which the language model has to think of the parts itself. */
-export const isToBuild = (text) => /^(?:bitte |kannst du |könntest du )*(?:bau|erstell|erschaff|konstruier)/i.test(text) && !NOT_THERE.test(text);
+/** His own voice, caught by the microphone: most of the words are what he is saying right now. */
+export function isEcho(text, spoken) {
+  const heard = words(text).split(" "), own = new Set(words(spoken).split(" "));
+  return heard.filter((w) => own.has(w)).length >= heard.length * 0.7;
+}

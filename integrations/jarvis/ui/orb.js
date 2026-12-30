@@ -64,7 +64,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   let w = 0, h = 0, dpr = 1, base = 1;
   // View: which world point sits in the screen's focus, and how far we are in.
   const view = { x: CX, y: CY, z: 1 }, goal = { x: CX, y: CY, z: 1 };
-  let memory = null, hover = null, open = null;
+  let memory = null, hover = null, open = null, busy = {};
 
   // The small overlay window shows nothing but the core.
   const isSmall = () => w < 420 && h < 420;
@@ -142,6 +142,37 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     }
   }
 
+  // The instruments around the core. In them: how busy the computer is.
+  function drawInstruments(t, alpha) {
+    const turn = angle * 0.6 + t * 0.03 * (calm.matches ? 0 : 1), gold = (a) => `rgba(255,190,110,${a * alpha})`;
+    const arc = (r, from, to, width, color) => {
+      ctx.lineWidth = width; ctx.strokeStyle = color;
+      ctx.beginPath(); ctx.arc(CX, CY, BEZEL * r, from, to); ctx.stroke();
+    };
+    arc(1.055, 0, TAU, 0.6, gold(0.28));
+    ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 0; i < 180; i++) {
+      const a = turn + i * TAU / 180, long = i % 15 === 0 ? 0.034 : i % 5 === 0 ? 0.02 : 0.011;
+      for (const r of [1.075, 1.075 + long]) ctx[r === 1.075 ? "moveTo" : "lineTo"](CX + Math.cos(a) * BEZEL * r, CY + Math.sin(a) * BEZEL * r);
+    }
+    ctx.strokeStyle = gold(0.42); ctx.stroke();
+    for (const [at, length, r, width, way, a] of [[0, 1.1, 1.135, 3.4, -1, 0.5], [2.3, 0.5, 1.135, 3.4, -1, 0.3], [3.6, 1.6, 1.135, 1.2, -1, 0.45],
+      [0.6, 0.35, 1.165, 1.4, 1.7, 0.5], [2.9, 0.9, 1.165, 1.4, 1.7, 0.35]]) arc(r, at + turn * way, at + length + turn * way, width, gold(a * (0.7 + level * 0.6)));
+    const px = 1 / (base * view.z);
+    ctx.font = `600 ${11 * px}px system-ui, sans-serif`; ctx.textBaseline = "middle";
+    [["CPU", busy.cpu, Math.PI - 0.52], ["RAM", busy.ram, Math.PI + 0.04], ["GPU", busy.gpu, -0.56], ["VRAM", busy.vram, 0]].forEach(([name, value, from], i) => {
+      if (value === undefined) return;
+      const [start, end] = [from, from + 0.48], left = i < 2;
+      arc(1.215, start, end, 5, gold(0.13));
+      const share = 0.48 * Math.min(1, value / 100);
+      arc(1.215, left ? start : end - share, left ? start + share : end, 5, value > 85 ? `rgba(255,120,80,${0.9 * alpha})` : gold(0.8));
+      ctx.textAlign = left ? "right" : "left"; ctx.fillStyle = gold(0.85);
+      const middle = (start + end) / 2;
+      ctx.fillText(`${name} ${value} %`, CX + Math.cos(middle) * BEZEL * 1.25, CY + Math.sin(middle) * BEZEL * 1.25);
+    });
+    ctx.textBaseline = "alphabetic";
+  }
+
   let page = null, pending = 0;
   // Draws for whichever window holds the canvas: it can move into the overlay.
   function run() {
@@ -186,6 +217,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     });
     ctx.globalCompositeOperation = "lighter";
     if (inside > 0) drawMemory(t, inside);
+    if (inside < 1 && !isSmall() && w > 700) drawInstruments(t, 1 - inside);
     ctx.globalCompositeOperation = "source-over";
     run();
   }
@@ -270,6 +302,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     setState(name) { state = name; },
     setLevel(value) { levelTarget = value; },
     pulse() { beat = 1; },
+    setLoad(load) { busy = load; },
     setMemory(next) { memory = next; hover = open = null; },
     enter() { Object.assign(goal, { x: CX - 30, y: CY, z: 2.6 }); settle(); },
     leave() { open = null; Object.assign(goal, { x: CX, y: CY, z: 1 }); settle(); },

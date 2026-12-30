@@ -9,11 +9,14 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 - **Talks.** Click the core and speak, or type. Speech is recognized on your computer and answered aloud. The rings and particles move with your voice and with the answer.
 - **Remembers.** "Merk dir ..." writes an AI-first note to the vault. Questions about you, your people and your projects are answered from it.
 - **Shows its memory.** Zoom into the core with the mouse wheel, two fingers or the "Gedächtnis" button. Every note is a light, every link a thread. Click a light to read the note.
-- **Listens for its name.** Say "Jarvis" and what you want, or just "Jarvis" and wait for the tone. After an answer you can go on talking without the name for eight seconds. "Danke" or "Stopp" ends the talk. The button "Zuhören" turns the open microphone off.
+- **Listens for its name.** Say "Jarvis" and what you want, or just "Jarvis" and wait for the tone. After an answer, and while he speaks, you need no name. "Danke" or "Stopp" ends the talk. The button "Zuhören" turns the open microphone off.
 - **Uses this computer.** It opens apps, web pages and files, controls volume, music and windows, reads the screen, clicks, types, presses shortcuts, runs commands, and reads and writes files. (Volume, windows, screen, clicks and typing: Windows only.) Most of it runs at once. Jarvis asks first, and "ja" or "nein" answers, for what could run code, destroy, buy or send something: shell commands, reading and writing files, typing into a terminal, buttons such as "Kaufen", "Senden" or "Löschen", and shortcuts such as Win+R.
 - **Everyday commands without delay.** Opening and closing programs, volume, music, web searches and the time are understood without the language model (`commands.py`), so they are instant and always do the same.
 - **A natural voice.** `voice.py` speaks with Supertonic on the processor of this computer. `JARVIS_VOICE=M1` to `M5` picks the voice. Without `uv` or before the download is done, the browser voice speaks.
-- **Builds, paints and shows.** The workshop is the [INFINITI](https://github.com/Siggisoid/infiniti) project with Jarvis as its assistant: 3D studio, drawing, notes, timer, photos, music and the hand menu. "Bau mir ein Haus", "Mach das Auto blau", "Mal ein Herz", "Zeig mir den Weg von Berlin nach Hamburg". Finished plans exist for 24 things such as a house, a robot or a ship. Everything else the language model designs itself, and a small local model does that badly: expect a rough sketch. Needs one more setup step (see below).
+- **Finds another way.** No such program: he opens the website. "Öffne YouTube in Firefox" uses the browser you name. A program that is open already comes to the front. An answer that gives up is sent back up to three times with the ways that are left (`honest.py`).
+- **Makes things, however long it takes.** "Bau mir ein Haus", "Mach mir eine 3D-Hand", "Programmiere mir ein Spiel". He works in the background for minutes or hours, checks his own result, opens it and says "Sir, ich bin fertig" (see below).
+- **Knows your voice.** Read seven sentences to him under "Verbinden" and he ignores everybody else (see below).
+- **Lets you interrupt him.** He falls silent the moment you speak. If it was only noise or his own echo he goes on.
 - **Has a phone number and Telegram.** You call him, he calls you, or you write to him (see below).
 - **Stays in sight.** The button "Overlay" puts the core in a small window above all others.
 - **Reminds you.** "Erinnere mich in 20 Minuten an den Tee." Reminders survive a restart and are spoken while the window is open.
@@ -63,15 +66,24 @@ The first start downloads the speech model. Setup can be run again at any time: 
 
 **Character.** Edit `~/.openjarvis/personas/jarvis/SOUL.md`.
 
-## Workshop
+## Things he makes
 
-Needs git and Node.js 22 or newer. Build it once, and again after an update of this repo:
+Say what you want, then "Wie weit bist du?", "Brich die Arbeit ab" or "Mach die Hand besser". Every piece gets a folder in `Desktop/Jarvis Werke` with `scene.blend`, `model.glb` and pictures, or the document or program. The button "Werke" shows the 3D objects in the window.
 
-```bash
-uv run integrations/jarvis/world/build.py
-```
+- **Exact things** (houses, furniture, machines) he builds in [Blender](https://www.blender.org) with Python and real measurements, invisibly in the background, and opens the result there.
+- **Organic things** (hands, animals, figures) are formed by local picture and 3D models through ComfyUI. This needs an NVIDIA card with 16 GB and about 30 GB of disk:
 
-It downloads [INFINITI](https://github.com/Siggisoid/infiniti) at a fixed commit, puts Jarvis in, and writes the page to `~/.openjarvis/world`. It looks like a star map: his core in the middle, every app a constellation around it (`sky.js`, `jarvis.css`). The button "Werkstatt" opens it, and so does any order that belongs there. "Schließ die Werkstatt" leads back. The download button in the 3D studio, or "export" through the language model, saves a `.glb` file that Blender imports. Jarvis does not steer Blender itself.
+  ```bash
+  uv run integrations/jarvis/sculpt.py install
+  ```
+
+- **The mind for it** is `qwen4:35b-a3b` if you have it (`ollama pull qwen4:35b-a3b`, 37 GB), else the everyday model. Under "Verbinden" you can hand this work to Claude Code instead. Then the order goes to Anthropic and counts towards your Claude plan; nothing from the vault is sent along.
+
+The Python code he writes for this runs through `guard.py`: it can write only into the folder of the piece, cannot start programs and has no internet. That stops mistakes, it is no wall against malware. A plan for a house is no structural calculation: let an engineer check it before anybody builds it.
+
+## Only your voice
+
+"Verbinden", then "Stimme einlernen": read seven sentences aloud. From then on every recording is compared with your voice before it is turned into text, in about 40 ms and only on this computer. In a test with 30 German speakers it recognized the right one in 30 of 30 sentences and let 4 of 174 from strangers pass. Similar voices, such as brothers, pass more often, and a recording of you can fool it, so it is comfort and not a lock. It applies to the window, not to the phone (PIN) and Telegram (pairing). The voiceprint is stored in `~/.openjarvis/connect.json`, "Stimme vergessen" deletes it.
 
 ## Phone number and Telegram
 
@@ -134,7 +146,7 @@ It asks for the token and stores it in `~/.openjarvis/jarvis-mcp.json`, readable
 - OpenJarvis' own `shell_exec`, `file_write` and `code_interpreter` stay off, because in its server they cannot ask you first. Setup keeps tools you had enabled before, so check `tools.enabled` if you had turned them on.
 - Vault notes are the exception: Jarvis may write and edit them without a click. Keep the vault in git or a backup.
 - Everything listens on 127.0.0.1 only, and requests from other websites are refused. Only Tailscale, if you set it up, lets your own devices in.
-- Telegram and your phone provider carry what you say there, and the answers. Caller numbers can be forged, therefore the PIN. Google Maps gets the places you ask for, Wikipedia the things you want to be shown.
+- Telegram and your phone provider carry what you say there, and the answers. Caller numbers can be forged, therefore the PIN. 
 - Web searches leave your computer, with the words Jarvis searches for.
 
 ### Faster and better speech recognition with an NVIDIA card
@@ -157,11 +169,12 @@ language = "de"
 | `start.py` | Starts OpenJarvis and serves the window, the memory, tasks, approvals and reminders |
 | `pc_server.py` | MCP tools that propose actions on this computer |
 | `commands.py`, `app_match.py` | Everyday commands and program names without the language model |
-| `voice.py` | The voice |
+| `voice.py` | The voice, and whose voice he hears |
 | `phone.py` | The phone line |
-| `honest.py` | Catches answers that claim an action although no tool ran, and asks once more |
+| `honest.py` | Catches answers that claim an action although no tool ran or give up, and asks again |
 | `remote.py` | Accounts, Telegram, and what counts as yes or no |
-| `world/` | The workshop: `build.py` makes it, `world.patch` changes INFINITI, `jobs.js` is what Jarvis can do there, `models.js` and `motifs.js` are his plans |
+| `work.py`, `make.py` | The queue of long jobs, and the maker that works on one |
+| `blender_step.py`, `sculpt.py`, `guard.py` | One step in Blender, the 3D artist, and the fence around written code |
 | `pc_actions.py` | Decides what is harmless and runs actions |
 | `pc_windows.py` | Windows, keys, clicks and media keys on Windows |
 | `pc_hand.py` | Moves the Windows mouse for the hand control |

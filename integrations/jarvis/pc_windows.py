@@ -55,6 +55,63 @@ def user32():
     return ctypes.WinDLL("user32")
 
 
+def program(handle: int) -> str:
+    """The path of the program a window belongs to, empty when Windows does not tell."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel, process, size = ctypes.WinDLL("kernel32"), wintypes.DWORD(), wintypes.DWORD(1024)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    user32().GetWindowThreadProcessId(wintypes.HWND(handle), ctypes.byref(process))
+    opened, path = kernel.OpenProcess(0x1000, False, process), ctypes.create_unicode_buffer(1024)
+    if not opened:
+        return ""
+    kernel.QueryFullProcessImageNameW(wintypes.HANDLE(opened), 0, path, ctypes.byref(size))
+    kernel.CloseHandle(wintypes.HANDLE(opened))
+    return path.value
+
+
+def browser(name: str) -> str:
+    """The program of an installed browser: "firefox", "chrome", "edge", "opera gx"."""
+    import winreg
+
+    found = {}
+    for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(root, r"SOFTWARE\Clients\StartMenuInternet") as all_of_them:
+                for i in range(winreg.QueryInfoKey(all_of_them)[0]):
+                    key = winreg.EnumKey(all_of_them, i)
+                    label = winreg.QueryValue(all_of_them, key) or key
+                    command = winreg.QueryValue(all_of_them, key + r"\shell\open\command")
+                    found[label.casefold()] = command.strip('"')
+        except OSError:
+            continue
+    hits = sorted((label for label in found if name.casefold() in label), key=len)
+    if not hits:
+        raise ValueError(f"The browser {name} is not installed. There is: {', '.join(found)}. Or leave the browser out.")
+    return found[hits[0]]
+
+
+def load() -> dict:
+    """How busy this computer is, in percent: processor since the last call, memory, graphics card."""
+    import ctypes
+
+    class Memory(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("percent", ctypes.c_ulong), ("rest", ctypes.c_ulonglong * 7)]
+
+    kernel, memory, times = ctypes.WinDLL("kernel32"), Memory(ctypes.sizeof(Memory)), [ctypes.c_ulonglong() for _ in range(3)]
+    kernel.GlobalMemoryStatusEx(ctypes.byref(memory))
+    kernel.GetSystemTimes(*[ctypes.byref(t) for t in times])
+    idle, total = times[0].value, times[1].value + times[2].value  # "kernel" time includes idle time
+    before, load.before = getattr(load, "before", (idle, total - 1)), (idle, total)
+    cpu = 100 - 100 * (idle - before[0]) / max(total - before[1], 1)
+    card = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
+                          capture_output=True, text=True, stdin=subprocess.DEVNULL, creationflags=0x08000000, timeout=5)
+    gpu = card.stdout.strip().splitlines()[0].split(", ") if card.returncode == 0 and card.stdout.strip() else []
+    return {"cpu": round(min(100, max(0, cpu))), "ram": memory.percent,
+            **({"gpu": int(gpu[0]), "vram": round(100 * int(gpu[1]) / int(gpu[2]))} if len(gpu) == 3 else {})}
+
+
 def windows() -> list[dict]:
     """The user's open windows, the frontmost first."""
     import ctypes
@@ -72,7 +129,7 @@ def windows() -> list[dict]:
         tool = api.GetWindowLongW(wintypes.HWND(handle), -20) & 0x80
         if api.IsWindowVisible(wintypes.HWND(handle)) and title.value and not hidden.value and not tool:
             if title.value not in OWN_TITLES and not title.value.startswith("Jarvis -"):  # nor in a browser tab
-                found.append({"handle": handle, "title": title.value, "class": kind.value})
+                found.append({"handle": handle, "title": title.value, "class": kind.value, "program": program(handle)})
         return True
 
     api.EnumWindows(visit, 0)

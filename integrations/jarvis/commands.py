@@ -5,6 +5,7 @@
 """Everyday spoken commands, understood without the language model: instant, and the
 same words always do the same thing. understand() returns None for everything else."""
 
+import random
 import re
 from datetime import datetime
 from urllib.parse import quote_plus
@@ -36,10 +37,23 @@ MEDIA = [
 ]
 OPEN = [rf"(?:öffne|öffnen|starte|start|öffner) {THING}", rf"(?:mach|mache) {THING} (?:auf|an)",
         rf"(?:geh|gehe) (?:auf|zu) {THING}", rf"{THING} (?:öffnen|starten|aufmachen|anmachen)"]
+BROWSERS = r"firefox|(?:google )?chrome|(?:microsoft )?edge|opera(?: gx)?|brave|vivaldi"
+IN_BROWSER = re.compile(rf"(?P<x>.+?) (?:in|im|mit|über|auf) (?:dem |meinem )?(?P<browser>{BROWSERS})(?: browser)?")
+MAKE = re.compile(r"(?:baue?|erstelle?|modelliere?|konstruiere?|erschaffe?|entwirf|designe?|programmiere?|generiere?) (?!.*\b(?:ordner|datei|notiz|termin"
+                  r"|erinnerung|liste|playlist|aufgabe|wecker|timer|konto|verbindung|passwort|kalender|gruppe|chat)\b).+|(?:mache?|schreibe?) (?:(?:mir|uns|bitte|mal) )*eine?n? .*\b(?:3d|modell|webseite|website|programm|spiel|skript)\b.*")
+BETTER = re.compile(r"(?:mache?|überarbeite|verbessere?) .*\b(?:besser|genauer|realistischer|schöner|detaillierter|echter)|(?:überarbeite|verbessere?) .+")
+PROGRESS = re.compile(r"(?:wie weit bist du|bist du (?:schon |bald )?fertig|was machst du(?: gerade)?|woran arbeitest du|wie lange (?:brauchst du|dauert (?:es|das)))"
+                      r"(?: noch| damit| schon| gerade)*")
+HALT = re.compile(r"(?:brich|breche) (?:die arbeit|den auftrag|das|alles) ab|(?:stoppe?|beende) (?:die arbeit|den auftrag)|hör auf (?:zu arbeiten|damit)")
 CLOSE = [rf"(?:schließ|schließe|schliess|schliesse|beende) {THING}", rf"(?:mach|mache) {THING} zu",
          rf"{THING} (?:schließen|beenden|zumachen)"]
 # What only the language model can sort out.
 VAGUE = re.compile(r"\b(?:und|oder|tab|tabs|ordner|datei|link|seite|notiz|licht|neue[nrs]?|alle|dich|selbst|fenster)\b")
+
+
+def politely(answer: str) -> str:
+    """Not the same words every time."""
+    return random.choice(["", "", "Sehr wohl, Sir. ", "Gern, Sir. ", "Natürlich, Sir. ", "Schon dabei. "]) + answer
 
 
 def understand(text: str) -> tuple[str, dict, str] | None:
@@ -66,15 +80,25 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         if hit := re.fullmatch(pattern, said):
             site, words = hit.groups() if hit[1] in SEARCH else hit.groups()[::-1]
             return "pc_open", {"target": SEARCH[site] + quote_plus(words)}, f"Ich suche {words}."
+    if PROGRESS.fullmatch(said):
+        return "progress", {}, ""
+    if HALT.fullmatch(said):
+        return "halt", {}, ""
+    if BETTER.fullmatch(said):
+        return "improve", {"task": text}, ""
+    if MAKE.fullmatch(said):
+        return "make", {"task": text}, ""
     for patterns, kind in ((OPEN, "open"), (CLOSE, "close")):
         for pattern in patterns:
             hit = re.fullmatch(pattern, said)
             if not hit:
                 continue
-            name = hit["x"]
+            name, browser = hit["x"], ""
+            if inside := kind == "open" and IN_BROWSER.fullmatch(name):
+                name, browser = inside["x"], inside["browser"]
             if VAGUE.search(name) or len(name.split()) > 5:
                 return None
             if kind == "close":
                 return "pc_window", {"action": "close", "name": name}, f"Ich schließe {name}."
-            return "pc_open", {"target": name}, f"Ich öffne {name}."
+            return "pc_open", {"target": name, **({"browser": browser} if browser else {})}, f"Ich öffne {name}."
     return None

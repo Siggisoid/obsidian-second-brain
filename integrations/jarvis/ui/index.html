@@ -10,7 +10,6 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23120d0a' stroke='%23c99a5b' stroke-width='2'/><circle cx='16' cy='16' r='6' fill='%23ffdf9a'/></svg>">
 <style>
-@font-face { font-family: "Cormorant Garamond"; font-weight: 500; src: url(/world/title.woff2); }
 :root { --bg: #141518; --text: #f3e6d2; --dim: #a8967e; --line: #4a3a2b; --gold: #ffd993; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -35,31 +34,28 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #note #close { position: absolute; top: 14px; right: 14px; padding: 4px 11px; }
 #camera { position: fixed; top: 16px; left: 16px; width: 160px; border-radius: 12px; border: 1px solid var(--line);
   transform: scaleX(-1); }
-/* In the workshop he shrinks to a corner and only his words stay. */
-#world { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
-.world #core, .world #stage { inset: auto 20px 20px auto; width: 168px; height: 168px; border-radius: 50%;
+/* While he shows a piece he shrinks to a corner. */
+#viewer { position: fixed; inset: 0; background: radial-gradient(circle at 50% 42%, #23201d, #0e0d0d 75%); }
+#viewer model-viewer { width: 100%; height: 100%; --poster-color: transparent; --progress-bar-color: var(--gold); }
+#viewer h2 { position: absolute; top: 20px; left: 24px; margin: 0; font-size: 20px; color: var(--gold); max-width: 50vw; overflow-wrap: anywhere; }
+.showing #core, .showing #stage { inset: auto 20px 20px auto; width: 168px; height: 168px; border-radius: 50%;
   mask: radial-gradient(closest-side, #000 87%, transparent 97%); }
-.world #stage { cursor: pointer; }
-.world #top { top: auto; bottom: 24px; left: 20px; right: auto; }
-.world #top > :not(#workshop), .world #number { display: none; }
-.world #bar { inset: auto 20px 200px auto; width: min(320px, 60vw); background: none; padding: 0; }
-.world #bar > * { pointer-events: none; }
-.world #ask button { display: none; }
-.world #talk { width: 100%; max-height: 40vh; overflow: hidden; text-align: right; text-shadow: 0 1px 6px #000, 0 0 18px #000; }
-/* On the star map he is the centre; sky.js draws the lines to him. */
-.world.home #core, .world.home #stage { inset: 44% auto auto 50%; width: 36vmin; height: 36vmin; margin: -18vmin 0 0 -18vmin; }
-.world.home #bar { inset: auto 0 22px 0; width: auto; }
-.world.home #talk { width: min(560px, 100% - 260px); max-height: 15vh; text-align: center; font: 500 26px/1.25 "Cormorant Garamond", Georgia, serif; }
-.world.home #ask { width: min(440px, 100% - 260px); padding: 10px 0 0; }
-@media (max-width: 700px) {
-  .world.home #bar { left: 112px; right: 12px; bottom: 16px; }
-  .world.home #talk, .world.home #ask { width: 100%; }
-  .world.home #talk { font-size: 21px; }
-}
-.world #talk.old { opacity: 0; transition: opacity .6s; }
-#number { position: fixed; top: 24px; left: 24px; color: var(--gold); text-decoration: none; }
-#camera:not([hidden]) ~ #number { top: 152px; }
+.showing #hud, .showing #number { display: none; }
+.showing #bar { right: 200px; background: none; }
+#hud { position: fixed; top: 24px; left: 28px; width: min(260px, 24vw); color: var(--dim); font-size: 14px; pointer-events: none; }
+#hud time { display: block; font-size: 44px; font-weight: 300; line-height: 1; letter-spacing: .02em; color: var(--gold); font-variant-numeric: tabular-nums; }
+#hud p { margin: 6px 0 0; }
+#work { position: fixed; z-index: 1; left: 28px; bottom: 32px; width: min(280px, 26vw); border-left: 2px solid var(--gold); padding: 2px 0 2px 14px; font-size: 14px; }
+#work h2 { font-size: 16px; margin: 0; color: var(--gold); overflow-wrap: anywhere; } #work p { margin: 2px 0 8px; color: var(--dim); }
+#work button { padding: 5px 12px; }
+#camera:not([hidden]) ~ #hud { top: 152px; }
+@media (max-width: 1100px) { #hud { display: none; } #work { top: 70px; bottom: auto; left: 16px; width: 60vw; } .showing #work { display: none; } }
+@media (max-width: 700px) { .showing #core, .showing #stage { width: 96px; height: 96px; inset: 128px 12px auto auto; } .showing #bar { right: 0; }
+  #work { top: auto; bottom: 176px; } #viewer h2 { top: 136px; left: 16px; } }
+#number { position: fixed; top: 112px; left: 28px; color: var(--gold); text-decoration: none; }
+#camera:not([hidden]) ~ #number { top: 240px; }
 #links { width: min(680px, 100% - 32px); max-height: calc(100dvh - 48px); overflow-y: auto; border-color: var(--line); }
+#links h2:not(:first-of-type) { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 24px; } #links h2 + section { border-top: 0; padding-top: 0; margin-top: 12px; }
 #links .x { position: absolute; top: 16px; right: 16px; padding: 4px 11px; }
 #links div { display: block; }
 #links section { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 24px; }
@@ -98,7 +94,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 </style>
 </head>
 <body>
-<iframe id="world" title="Werkstatt" allow="camera; microphone; fullscreen; autoplay" hidden></iframe>
+<div id="viewer" hidden><h2></h2></div>
 <canvas id="core" aria-hidden="true"></canvas>
 <canvas id="stage" aria-hidden="true"></canvas>
 <div id="top">
@@ -107,23 +103,31 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
   <button id="ear" class="quiet" type="button" aria-pressed="false">Zuhören</button>
   <button id="overlay" class="quiet" type="button" aria-pressed="false" hidden>Overlay</button>
   <button id="hand" class="quiet" type="button" aria-pressed="false" hidden>Hand</button>
-  <button id="workshop" class="quiet" type="button" aria-pressed="false" hidden>Werkstatt</button>
+  <button id="works" class="quiet" type="button">Werke</button>
   <button id="connect" class="quiet" type="button">Verbinden</button>
   <button id="tasks" class="quiet" type="button">Aufgaben</button>
   <button id="memory" class="quiet" type="button">Gedächtnis</button>
 </div>
+<section id="work" aria-label="Laufende Arbeit" hidden><h2></h2><p></p><button class="quiet" type="button">Abbrechen</button></section>
 <video id="camera" muted playsinline hidden aria-label="Kamerabild der Handsteuerung"></video>
 <aside id="note" aria-labelledby="title" hidden>
   <button id="close" class="quiet" type="button" aria-label="Notiz schließen">&times;</button>
   <h2 id="title" tabindex="-1"></h2><p class="path"></p><div id="text"></div>
 </aside>
+<div id="hud"><time></time><p></p></div>
 <a id="number" hidden></a>
 <dialog id="links" aria-labelledby="linksTitle">
   <button class="quiet x" type="button" aria-label="Schließen">&times;</button>
-  <h2 id="linksTitle">Jarvis unterwegs</h2>
+  <h2 id="linksTitle">Jarvis einrichten</h2>
+  <section data-account="voice" aria-labelledby="t0"><h3 id="t0">Nur auf deine Stimme hören</h3>
+    <div class="on" hidden><p>Jarvis kennt deine Stimme und beachtet nur noch dich. Mit einer guten Aufnahme von dir ließe er sich täuschen.</p><button class="quiet off" type="button">Stimme vergessen</button></div>
+    <form class="setup"><p>Lies sieben kurze Sätze vor, so wie du sonst mit ihm sprichst. Danach beachtet er andere Stimmen, Fernseher und Musik nicht mehr. Deine Stimme bleibt auf diesem PC.</p>
+      <p class="big" role="status"></p><p class="problem" role="alert"></p><button>Stimme einlernen</button></form></section>
+
+  <h2>Jarvis unterwegs</h2>
   <p>Ruf Jarvis an, schreib ihm oder öffne ihn auf Handy und iPad. Er steuert dann diesen PC. Der PC muss dafür an sein und Jarvis laufen.</p>
 
-  <section aria-labelledby="t1"><h3 id="t1">Telefonnummer</h3>
+  <section data-account="phone" aria-labelledby="t1"><h3 id="t1">Telefonnummer</h3>
     <div class="on" hidden><p class="big"></p><p class="state" role="status"></p>
       <ol><li>Speichere die Nummer als Kontakt "Jarvis".</li><li>Ruf von deinem eigenen Handy an. Andere Nummern weist er ab.</li>
         <li>Tippe deine PIN auf dem Ziffernfeld ein und sprich einfach los.</li><li>"Ruf mich in zehn Minuten an" geht auch: Dann klingelt dein Handy.</li></ol>
@@ -140,7 +144,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
       <label>PIN<input name="pin" type="password" inputmode="numeric" autocomplete="new-password" required></label>
       <p class="problem" role="alert"></p><button>Nummer verbinden</button></form></section>
 
-  <section aria-labelledby="t2"><h3 id="t2">Schreiben und Sprachnachrichten</h3>
+  <section data-account="telegram" aria-labelledby="t2"><h3 id="t2">Schreiben und Sprachnachrichten</h3>
     <div class="on" hidden><p class="state" role="status"></p><p class="link"></p><button class="quiet off" type="button">Telegram trennen</button></div>
     <form class="setup"><p>Das läuft über Telegram, kostenlos. Deine Nachrichten gehen dabei über die Server von Telegram.</p>
       <ol><li>Installiere Telegram auf deinem Handy und schreib dort an <b>@BotFather</b>.</li><li>Schick ihm <b>/newbot</b> und gib deinem Jarvis einen Namen.</li>
@@ -152,6 +156,11 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
     <ol><li>Installiere <b>Tailscale</b> auf dem Gerät und melde dich mit demselben Konto an wie auf dem PC.</li>
       <li>Einmalig am PC: Öffne die Eingabeaufforderung und gib <code>tailscale serve --bg 5173</code> ein.</li>
       <li>Öffne auf dem Gerät <a id="window"></a> und wähle im Teilen-Menü "Zum Home-Bildschirm".</li></ol></section>
+
+  <section data-account="claude" aria-labelledby="t4"><h3 id="t4">Claude für große Aufgaben</h3>
+    <div class="on" hidden><p>Verbunden. Was Jarvis herstellen soll, macht jetzt Claude. Alles andere bleibt bei seiner eigenen KI.</p><button class="quiet off" type="button">Claude trennen</button></div>
+    <form class="setup"><p>Freiwillig. Jarvis stellt Dinge mit seiner eigenen KI auf diesem PC her. Claude ist klüger, dafür geht dein Auftrag an Anthropic und zählt auf dein Claude-Abo. Dein Gedächtnis wird nicht mitgeschickt.</p>
+      <p class="problem" role="alert"></p><button>Claude verbinden</button></form></section>
 </dialog>
 <dialog id="approve" aria-labelledby="what">
   <h2 id="what"></h2><pre id="detail"></pre>
@@ -168,7 +177,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 <script type="module">
 import { openEar } from "./ear.js";
 import { createOrb, layoutMemory } from "./orb.js";
-import { calledFor, isForWorld, isGoodbye, isNoise, isToBuild, verdict } from "./wake.js";
+import { calledFor, isEcho, isGoodbye, isNoise, verdict } from "./wake.js";
 
 const HISTORY = 20;
 const $ = (s) => document.querySelector(s);
@@ -189,12 +198,8 @@ function setState(next) {
   if (!alwaysOn) stopEar();
   nextJob();
 }
-let ageing;
 function show(you, answer) {
   $("#you").textContent = you; $("#answer").textContent = answer; $("#talk").scrollTop = 0;
-  $("#talk").classList.remove("old"); // only fades in the workshop
-  clearTimeout(ageing);
-  ageing = setTimeout(() => $("#talk").classList.add("old"), 8000 + answer.length * 80);
 }
 
 async function api(path, options) {
@@ -224,49 +229,47 @@ async function recall(text) {
   } catch { return text; }
 }
 
-// The workshop: 3D studio, drawing, maps and everything from INFINITI, in a page of its own
-// that world/build.py puts next to this one. Its menu and hands work there, the talk stays here.
-let dictating = false;
-const inWorld = () => document.body.classList.contains("world");
-fetch("/world/").then((r) => { $("#workshop").hidden = !r.ok; }).catch(() => {});
-window.jarvisHost = {
-  talk: (text) => (text ? ask(text) : tapCore()),
-  say: (text) => queue(() => { show("", text); speak(text); }),
-  dictate() { dictating = true; startEar(); },
-  home: (on) => document.body.classList.toggle("home", on), // the workshop shows its star map
-};
-function openWorld() {
-  if (inWorld()) return;
-  if (hands) stopHands();
-  orb.leave();
+// What he made. The 3D viewer is model-viewer, downloaded by setup_jarvis.py.
+async function openViewer(name) {
+  await import("/hands/model-viewer.min.js").catch(() => {});
+  const model = document.createElement("model-viewer"), path = (file) => `/works/${encodeURIComponent(name)}/${file}?${Date.now()}`;
+  for (const [key, value] of Object.entries({
+    src: path("model.glb"), alt: name, "camera-controls": "", "auto-rotate": "", "auto-rotate-delay": "2500", "shadow-intensity": "1",
+    "environment-image": "neutral", "tone-mapping": "aces", exposure: "1.1", "interaction-prompt": "none",
+  })) model.setAttribute(key, value);
+  $("#viewer model-viewer")?.remove();
+  $("#viewer").prepend(model);
+  $("#viewer h2").textContent = name.replace(/^\d{4}-\d\d-\d\d /, "");
+  $("#viewer").hidden = false;
   $("#note").hidden = true;
-  document.body.classList.add("world");
-  $("#world").hidden = false;
-  if (!$("#world").getAttribute("src")) $("#world").src = "/world/";
-  $("#workshop").textContent = "Zurück";
-  $("#workshop").setAttribute("aria-pressed", "true");
+  orb.leave();
+  document.body.classList.add("showing");
+  $("#works").textContent = "Zurück";
 }
-function closeWorld() {
-  document.body.classList.remove("world", "home");
-  $("#world").hidden = true;
-  $("#world").removeAttribute("src"); // lets go of the camera
-  dictating = false;
-  $("#workshop").textContent = "Werkstatt";
-  $("#workshop").setAttribute("aria-pressed", "false");
+function closeViewer() {
+  $("#viewer").hidden = true;
+  $("#viewer model-viewer")?.remove();
+  document.body.classList.remove("showing");
+  $("#works").textContent = "Werke";
 }
-$("#workshop").onclick = () => (inWorld() ? closeWorld() : openWorld());
-
-const WORKSHOP = "(?:werkstatt|3d[ -]?studio|3d[ -]?programm)";
-/** Orders for the workshop, without the language model. Resolves the answer or "". */
-async function askWorld(text) {
-  if (new RegExp(`(?:schließ|verlass|beend|mach).*${WORKSHOP}.*|^zurück zu (?:dir|jarvis)`, "i").test(text) && !/ auf\b/.test(text) && inWorld()) { closeWorld(); return "Bin wieder hier."; }
-  if (new RegExp(`(?:öffne|öffnen|zeig|starte|geh in).*${WORKSHOP}`, "i").test(text) && !$("#workshop").hidden) { openWorld(); return "Hier ist meine Werkstatt. Was soll ich bauen?"; }
-  if (!inWorld()) {
-    if ($("#workshop").hidden || !isForWorld(text)) return "";
-    openWorld();
-  }
-  for (let i = 0; i < 80 && !$("#world").contentWindow?.jarvisWorld?.jobs; i++) await new Promise((r) => setTimeout(r, 100));
-  return await $("#world").contentWindow?.jarvisWorld?.hear(text) || "";
+const listWorks = async () => (await (await fetch("/works")).json()).works;
+$("#works").onclick = async () => {
+  if (!$("#viewer").hidden) return closeViewer();
+  const works = (await listWorks().catch(() => [])).filter((w) => w.model);
+  openList("Werke", works.length ? works.map(({ name }) => Object.assign(document.createElement("button"), {
+    type: "button", textContent: name, onclick: () => openViewer(name),
+  })) : ['Noch nichts da. Sag zum Beispiel: "Jarvis, bau mir ein Haus."']);
+};
+/** Orders for the viewer, without the language model. Resolves the answer or "". */
+async function askViewer(text) {
+  if (!$("#viewer").hidden && /^(?:bitte )?(?:schlie(?:ß|ss)|mach .* (?:zu|weg)|zurück|geh zurück)/i.test(text)) { closeViewer(); return "Sehr wohl."; }
+  if (/^(?:bitte )?(?:lern|merk|analysier)\S* .*meine stimme/i.test(text)) { $("#connect").click(); return "Gern, Sir. Tippe auf Stimme einlernen und lies die Sätze vor."; }
+  if (!/^(?:bitte )?zeig\S* .*(?:3d|modell|objekt|werk|gebaut|erstellt)/i.test(text)) return "";
+  const works = (await listWorks()).filter((w) => w.model), said = text.toLowerCase();
+  const wanted = works.find((w) => w.name.toLowerCase().split(/[\s-]+/).some((word) => word.length > 3 && !/^\d+$/.test(word) && said.includes(word)));
+  if (!works.length) return "";
+  openViewer((wanted || works[0]).name);
+  return "Bitte sehr, Sir.";
 }
 
 async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the talk goes on after the answer
@@ -277,7 +280,7 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
   const mine = abort;
   try {
     if (shown === text) {
-      const done = await askWorld(text).catch(() => "");
+      const done = await askViewer(text).catch(() => "");
       if (mine !== abort) return;
       if (done) { show(shown, done); return speak(done, spoken); }
       const { answer } = await api("/command", {
@@ -288,10 +291,7 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
     }
     model ||= (await api("/v1/info", { signal: mine.signal })).model;
     // Notes only for questions: next to an order they make a small model do odd things.
-    const content = shown === text && /\?|^(?:wer|was|wann|wo|wie|welche|warum|wieso|erzähl|weißt|kennst|habe? ich)(?!\p{L})/iu.test(text) ? await recall(text)
-      : !inWorld() ? text
-      : isToBuild(text) ? `${text}\n[Use world_build with parts. Do not draw it.]`
-      : /^(?:bitte )?(?:male?|zeichne) /i.test(text) ? `${text}\n[Use world_draw with strokes.]` : text;
+    const content = shown === text && /\?|^(?:wer|was|wann|wo|wie|welche|warum|wieso|erzähl|weißt|kennst|habe? ich)(?!\p{L})/iu.test(text) ? await recall(text) : text;
     const messages = [...history, { role: "user", content }];
     const data = await api("/v1/chat/completions", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -316,6 +316,7 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
 
 // His voice comes from voice.py sentence by sentence, the next one while one is playing.
 let speech = 0, sound = null, meter = 0;
+let talking = false, paused = false, falseStops = 0; // the user speaks; he waits for the end of it; how often for nothing
 const speaker = new AudioContext(), loudness = speaker.createAnalyser();
 loudness.connect(speaker.destination);
 const samples = new Float32Array(loudness.fftSize);
@@ -338,6 +339,9 @@ async function speak(text, talk = false) {
   const done = () => (talk ? takeTurn() : setState("idle"));
   setState("speak");
   const mine = ++speech;
+  falseStops = 0;
+  while (talking) await new Promise((r) => setTimeout(r, 50)); // never into the user's sentence
+  if (mine !== speech) return;
   const plain = text.replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2").replace(/https?:\/\/\S+/g, "").replace(/[*_`#]/g, "");
   const parts = plain.match(/.+?(?:[.!?:](?=\s)|\n|$)/gs)?.map((p) => p.trim()).filter((p) => /[\p{L}\p{N}]/u.test(p)) || [];
   const load = (i) => { const p = i < parts.length ? fetchVoice(parts[i]) : null; p?.catch(() => {}); return p; };
@@ -381,8 +385,20 @@ function browserVoice(text, done) {
 }
 // iPhone and iPad only speak after a first sound from inside a tap.
 addEventListener("click", () => { speaker.resume(); speechSynthesis.speak(new SpeechSynthesisUtterance("")); }, { once: true });
+/** Silent at once when the user speaks. Only what was said decides whether he goes on. */
+function pauseVoice() {
+  if (state !== "speak" || falseStops > 2) return;
+  paused = true;
+  speaker.suspend(); speechSynthesis.pause();
+}
+function resumeVoice() {
+  if (!paused) return;
+  paused = false; falseStops++;
+  speaker.resume(); speechSynthesis.resume();
+}
 function hush() {
   speech++;
+  if (paused) { paused = false; sound?.stop(); speaker.resume(); }
   clearTimeout(readTimer); clearInterval(meter);
   sound?.stop(); sound = null;
   speechSynthesis.cancel();
@@ -394,6 +410,7 @@ function hush() {
 const FOLLOW_UP_MS = 8000, APPROVAL_MS = 25000;
 let hints = "Jarvis"; // names of the installed programs, so that they are understood
 fetch("/names").then((r) => r.json()).then(({ names }) => { hints = names; }).catch(() => {});
+let learning = null; // takes the next sentence while he learns the voice
 let ear = null, alwaysOn = false, turnTimer = 0, hearing = false, heard = Promise.resolve(), backlog = 0;
 let phase = "idle"; // what Jarvis was doing when the sentence began
 let count = 0, wokenBy = Infinity; // sentences, and the one that was only his name
@@ -416,11 +433,13 @@ async function startEar() {
   try {
     ear = await openEar({
       onLevel(level) { if (state === "listen") orb.setLevel(level); },
-      onStart() { hearing = true; phase = state; count++; },
+      onStart() { if (learning) return; hearing = true; phase = state; count++; },
+      onVoice() { if (learning) return; talking = true; pauseVoice(); },
       onUtterance(sound) {
-        hearing = false;
+        if (learning) { if (sound) learning(sound); return; }
+        hearing = talking = false;
         if (state === "listen") waitForTurn();
-        if (!sound || backlog > 2) return;
+        if (!sound || backlog > 2) return resumeVoice();
         backlog++;
         const during = phase, number = count;
         heard = heard.then(() => understand(sound, during, number)).finally(() => backlog--);
@@ -436,7 +455,8 @@ async function startEar() {
 }
 function stopEar() {
   ear?.close();
-  ear = null; hearing = false;
+  ear = null; hearing = talking = false;
+  resumeVoice();
   $("#ear").setAttribute("aria-pressed", "false");
   if (state === "listen") setState("idle");
 }
@@ -444,20 +464,19 @@ function stopEar() {
 async function understand(sound, during, number) {
   // Said right after "Jarvis", while the recognition was still busy with that word.
   if (number > wokenBy && state === "listen") during = "listen";
-  let text = "";
+  let text = "", stranger = false;
   try {
     const form = new FormData();
     form.append("file", sound, "a.wav");
     form.append("language", lang.slice(0, 2));
     form.append("hotwords", hints);
-    text = (await api("/v1/speech/transcribe", { method: "POST", body: form })).text.trim();
+    ({ text, stranger = false } = await api("/v1/speech/transcribe", { method: "POST", body: form }));
+    text = text.trim();
   } catch (err) {
+    resumeVoice();
     if (during === "listen") { show("", err.message); if (state === "listen") setState("idle"); }
     return;
   }
-  const world = $("#world").contentWindow?.jarvisWorld;
-  if (dictating && world?.heard) return isNoise(text) || world.heard(text, true);
-  dictating = false;
   const command = calledFor(text);
   if (asking && asking.id !== decided && state !== "think") { // a yes or no counts at any time
     const answer = verdict(text);
@@ -465,15 +484,23 @@ async function understand(sound, during, number) {
   }
   if (during === "listen") {
     if (state !== "listen") return; // tapped or typed meanwhile
+    if (stranger) show("", "Das klang nicht nach deiner Stimme.");
     if (!text || isNoise(text)) return waitForTurn();
     if (isGoodbye(text)) { chime(660, 440); show("", "Bis gleich. Sag Jarvis, wenn du mich brauchst."); return setState("idle"); }
     if (command === "") return waitForTurn();
     if (asking && asking.id !== decided) { show(text, "Sag ja oder nein."); return waitForTurn(); }
     return ask(command ?? text);
   }
-  // At rest or while he talks: only his name counts, and not when he said it himself.
-  if (command === null || state === "listen") return;
-  if (during === "speak" && !isGoodbye(command) && calledFor($("#answer").textContent) !== null) return;
+  // While he talks every sentence interrupts him, unless it is his own voice from the speakers.
+  if (during === "speak" && state === "speak") {
+    if (!text || isNoise(text) || !isGoodbye(command ?? text) && isEcho(text, $("#answer").textContent)) return resumeVoice();
+    hush();
+    if (isGoodbye(command ?? text)) return setState("idle");
+    if (command === "") return takeTurn(true);
+    return ask(command ?? text);
+  }
+  // At rest only his name counts.
+  if (command === null || state === "listen") return resumeVoice();
   if (state === "think") {
     if (isGoodbye(command)) abort?.abort();
     return;
@@ -608,14 +635,18 @@ addEventListener("keydown", (e) => {
   else if (inMemory) orb.leave();
 });
 
-$("#tasks").onclick = async () => {
+/** Shows lines of text and buttons in the panel on the right. */
+function openList(title, rows) {
   orb.select(null);
-  $("#title").textContent = "Aufgaben";
+  $("#title").textContent = title;
   $("#note .path").textContent = "";
-  $("#text").textContent = "Lädt ...";
+  $("#text").replaceChildren(...rows.flatMap((row) => [row, "\n\n"]));
   $("#note").hidden = false;
   $("#note").scrollTop = 0;
   $("#title").focus();
+}
+$("#tasks").onclick = async () => {
+  openList("Aufgaben", ["Lädt ..."]);
   let rows;
   try {
     const { tasks, reminders } = await (await fetch("/tasks")).json();
@@ -629,8 +660,7 @@ $("#tasks").onclick = async () => {
     ];
     if (!rows.length) rows = ["Keine offenen Aufgaben."];
   } catch { rows = ["Die Aufgaben lassen sich nicht laden."]; }
-  if ($("#title").textContent !== "Aufgaben") return; // a note was opened meanwhile
-  $("#text").replaceChildren(...rows.flatMap((row) => [row, "\n\n"]));
+  if ($("#title").textContent === "Aufgaben") openList("Aufgaben", rows); // unless a note was opened meanwhile
 };
 
 async function openNote(note) {
@@ -668,10 +698,31 @@ loadMemory();
 
 // The own number, Telegram, and other devices.
 let linksTimer = 0;
+const SENTENCES = ["Jarvis, öffne bitte Spotify.", "Hey Jarvis, wie wird das Wetter morgen?", "Mach die Musik ein bisschen leiser.",
+  "Bau mir ein Haus mit drei Zimmern und einer Garage.", "Jarvis, bist du da?", "Zeig mir, was heute noch ansteht.", "Ja, mach das bitte."];
+/** The user reads the sentences out, and what comes back describes the voice. */
+async function learnVoice(line) {
+  hush(); setState("idle");
+  if (!await startEar()) throw new Error("Kein Zugriff auf das Mikrofon. Erlaube es im Browser.");
+  ear.audio.resume();
+  const prints = [];
+  try {
+    for (const [i, sentence] of SENTENCES.entries()) {
+      line.textContent = `${i + 1} von ${SENTENCES.length}: "${sentence}"`;
+      const sound = await new Promise((done) => { learning = done; });
+      if (!sound) throw new Error("Abgebrochen.");
+      const res = await fetch("/who", { method: "POST", body: sound });
+      if (!res.ok) throw new Error("Die Stimmerkennung lädt noch. Versuch es in einer Minute noch einmal.");
+      prints.push(await res.json());
+    }
+  } finally { learning = null; line.textContent = ""; if (!alwaysOn) stopEar(); }
+  return { prints };
+}
 async function showLinks() {
-  const { phone, telegram, window: address } = await (await fetch("/connect")).json();
-  const [call, write] = document.querySelectorAll("#links section");
-  for (const [section, account] of [[call, phone], [write, telegram]]) {
+  const accounts = await (await fetch("/connect")).json(), { phone, telegram, window: address } = accounts;
+  const [call, write] = ["phone", "telegram"].map((name) => $(`#links [data-account=${name}]`));
+  for (const section of document.querySelectorAll("#links [data-account]")) {
+    const account = accounts[section.dataset.account];
     section.querySelector(".on").hidden = !account;
     section.querySelector(".setup").hidden = Boolean(account);
   }
@@ -696,10 +747,10 @@ $("#connect").onclick = () => {
   $("#links").showModal();
   linksTimer = setInterval(() => showLinks().catch(() => {}), 2000);
 };
-$("#links").onclose = () => clearInterval(linksTimer);
+$("#links").onclose = () => { clearInterval(linksTimer); learning?.(null); };
 $("#links .x").onclick = () => $("#links").close();
-["phone", "telegram"].forEach((name, i) => {
-  const section = document.querySelectorAll("#links section")[i], form = section.querySelector("form");
+document.querySelectorAll("#links [data-account]").forEach((section) => {
+  const name = section.dataset.account, form = section.querySelector("form");
   const send = async (account) => {
     const res = await fetch("/connect", { method: "POST", body: JSON.stringify({ [name]: account }) });
     if (!res.ok) throw new Error("Das geht nur direkt am PC.");
@@ -707,7 +758,11 @@ $("#links .x").onclick = () => $("#links").close();
   };
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const problem = await send(Object.fromEntries(new FormData(form))).catch((err) => err.message);
+    form.querySelector(".problem").textContent = "";
+    form.querySelector("button").disabled = true;
+    const problem = await (name === "voice" ? learnVoice(form.querySelector(".big")) : Promise.resolve(Object.fromEntries(new FormData(form))))
+      .then(send).catch((err) => err.message);
+    form.querySelector("button").disabled = false;
     form.querySelector(".problem").textContent = problem;
     if (!problem) form.reset();
     showLinks().catch(() => {});
@@ -753,14 +808,23 @@ $("#approve").oncancel = (e) => { e.preventDefault(); decide(false); };
 
 async function checkEvents() {
   try {
-    const { actions, reminders, world } = await (await fetch("/events")).json();
-    for (const { text, due } of reminders) {
+    const { actions, reminders, work } = await (await fetch("/events")).json();
+    for (const { text, due, made } of reminders) {
       const key = `${due} ${text}`; // handed out for a few seconds, so every device gets it
       if (reminded.has(key)) continue;
       reminded.add(key);
-      queue(() => { show("Erinnerung", text); speak(text); });
+      queue(() => {
+        if (made) openViewer(made);
+        show(made === undefined ? "Erinnerung" : "", text);
+        speak(text);
+      });
     }
-    if (world && !document.hidden) openWorld(); // Jarvis wants to show something
+    $("#work").hidden = !work;
+    if (work) {
+      const minutes = Math.floor((Date.now() / 1000 - work.since) / 60);
+      $("#work h2").textContent = work.title;
+      $("#work p").textContent = `${work.step} (${minutes} min)${work.waiting ? `, danach noch ${work.waiting}` : ""}`;
+    }
     if (asking && asking.id !== decided && !actions.some((a) => a.id === asking.id)) {
       asking = null; // decided on another device
       $("#approve").close();
@@ -779,6 +843,18 @@ async function poll() {
   setTimeout(poll, 1000);
 }
 poll();
+
+$("#work button").onclick = () => ask("Brich die Arbeit ab", undefined, false);
+
+// The clock, and how busy the computer is.
+async function tick() {
+  const now = new Date();
+  $("#hud time").textContent = now.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+  $("#hud p").textContent = now.toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" });
+  if (!document.hidden) orb.setLoad(await fetch("/load").then((r) => r.json()).catch(() => ({})));
+  setTimeout(tick, 3000);
+}
+tick();
 
 $("#ask").onsubmit = (e) => {
   e.preventDefault();
