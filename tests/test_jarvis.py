@@ -1187,3 +1187,15 @@ def test_an_order_is_never_sent_as_the_message(face, monkeypatch):
     monkeypatch.setitem(start.spoken, "words", "und häng noch dran dass ich danach Döner ausgebe")
     message = {"tool": "pc_message", "args": {"app": "WhatsApp", "to": "Lukas", "text": "Bouldern, und häng noch dran dass ich danach Döner ausgebe"}}
     assert "my order" in face("/action", message)[1]["result"]
+
+
+def test_the_man_in_a_joke_may_claim_what_he_likes():
+    assert not honest.problem("Sagt der Admin: Ich habe mein Passwort geändert, Sir.", "erzähl mir einen witz aber bitte keinen mit einem häschen", [], [])
+    assert honest.problem("Ich habe die Datei gelöscht, Sir.", "Was ist mit der Datei?", [], []) == honest.AGAIN
+
+
+def test_a_pattern_is_not_opened_as_an_address(face, monkeypatch):
+    monkeypatch.setitem(start.spoken, "words", "zeig mir den Weg dahin")
+    answer = face("/action", {"tool": "pc_open", "args": {"target": "https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"}})[1]
+    assert "only the pattern" in answer["result"]
+    assert "without a tool" in start.with_facts("", "mach ein Quiz mit mir über Hauptstädte", [])

@@ -81,7 +81,8 @@ LIKELY = [(re.compile(words, re.I), tool) for words, tool in [
     (r"\b(?:tabelle|dokument|präsentation|web ?seite|programm|spiel)\b.{0,60}\b(?:mach|erstell|bau|schreib|bastel)", "jarvis_make with everything I want in task"),
     (r"\bsortier|räum\w*\b.*\bauf\b|\baufräum", "pc_list_files, then pc_new_folder and pc_move_file, one call for each file"),
     (r"\broute\b|\bmaps\b", 'pc_open("https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"), or bicycling, walking, transit'),
-    (r"chat ?gpt|tsch[äa]tt", 'pc_open("https://chatgpt.com/?q=THE+QUESTION")'),
+    (r"\b(?:frag|such|öffne|geh|mach|gib)\w*\b.*(?:chat ?gpt|tsch[äa]tt)", 'pc_open("https://chatgpt.com/?q=THE+QUESTION")'),
+    (r"\böffne\w*\b", "pc_open(target), a program, a file or a full https:// address"),
     (r"^(?:und |noch ?mal )?(?:zurück\b|spul)", 'pc_keys("j"), ten seconds back in a video ("l" is forward)')]]
 GO_ON = ("You stopped in the middle. Do what you just announced now, with the tools, until my order is done. "
          "Then tell me the outcome in one sentence, in my language.")
@@ -152,11 +153,13 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
     is_order = not NO_ORDER.search(order)
     if not said:
         return GO_ON if before + (used or []) else AGAIN
+    if len(ENGLISH.findall(said)) > 3 and not ENGLISH.search(order):
+        return LANGUAGE
+    if said and re.search(r"\b(?:witze?|geschichte|gedicht|reim|rap)\b", order, re.I) and not is_order:
+        return None  # "Ich habe mein Passwort geändert", says the man in the joke
     invented = used is not None and not before + used and "hast du" not in order.casefold() and not order.startswith("[Result of") and MY_CLAIM.search(said)
     if invented and not is_order:
         return AGAIN
-    if len(ENGLISH.findall(said)) > 3 and not ENGLISH.search(order):
-        return LANGUAGE
     if wants_to_buy(order) and BOUGHT.search(said) and not re.search(r"\b(?:nicht|nichts|kein\w*|selbst)\b", said, re.I):
         return NOT_BOUGHT
     if BY_HAND.search(said):

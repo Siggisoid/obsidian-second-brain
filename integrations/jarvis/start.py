@@ -342,6 +342,8 @@ SETTINGS = [(re.compile(words, re.I), page) for words, page in [
     (r"\bpdf\b", "jarvis_make with the whole text and the name of the file makes a PDF"), (r"\bdruck(?:e|en|t)?\b.*\baus\b|ausdrucken|ausgedruckt", "pc_run with powershell Start-Process -Verb Print -FilePath 'C:\\full path of the file'"), (r"energie ?spar|stromspar", "pc_run with rundll32.exe powrprof.dll,SetSuspendState 0,1,0 puts the computer to sleep"), (r"\bdrucker\b", "printers"), (r"windows.?updates?|update installieren", "windowsupdate"),
     (r"\bspul\w*\b.*\bvor\b|\bvorspul|\b(?:sekunden|minuten?) vor(?:spulen)?$", 'forward in a video: pc_keys("l"), ten seconds each time, times=6 is a minute'),
     (r"\bspul|\b(?:sekunden|minuten?) zurück\b", 'back in a video: pc_keys("j"), ten seconds each time, times=3 is half a minute'),
+    (r"regengeräusch|meeresrauschen|zum einschlafen", 'pc_play("Regengeräusche zum Einschlafen", "youtube") plays such sounds'),
+    (r"(?:quiz|spiel|rätsel)\w*\b.*\bmit (?:mir|uns)\b|\bmit (?:mir|uns)\b.*\b(?:quiz|spiel|rätsel)", "Play it with me here, in words and without a tool: one question at a time, and keep the score"),
     (r"untertitel", 'pc_keys("c") switches the subtitles of a YouTube video on, pc_keys("f") the full screen'),
     (r"\bnoch \w+ minuten\b.{0,20}\b(?:drauf|länger|mehr|dazu)", "jarvis_reminders shows the timer: cancel it there and set it again with jarvis_remind, that much later"),
     (r"\bschreib\w* (?:(?:der|dem|meine[rmn]) )?(?!auf|rein|dazu|mir|noch|das|ins?|hin|dir|es)\w+,? (?:dass|ob|wann|wo|er|sie)\b", "pc_message(app, to, text) writes to a person, on WhatsApp if we have named no app. Never by clicking and typing")]]
@@ -706,6 +708,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 try:
                     if data["tool"] == "pc_message" and re.search(r"\b(?:e-?)?mails?\b", spoken["words"], re.I):
                         raise FileNotFoundError("The user wants a mail. Use pc_open with mailto:?subject=...&body=..., now.")
+                    if data["tool"] == "pc_open" and re.search(r"THE\+QUESTION|=PLACE\b|/WORDS/", str(data["args"].get("target", ""))):
+                        raise FileNotFoundError("Not opened: that is only the pattern. Put what I really mean into the address.")
                     if not is_wanted(data["tool"], data["args"], spoken["words"]):
                         raise FileNotFoundError(f"Not done. {honest.UNWANTED}. Read the order again and do only what it says.")
                     if data["tool"] == "pc_message" and (norm(spoken["words"]) in norm(str(data["args"].get("text", ""))) if len(spoken["words"].split()) > 4 else norm(str(data["args"].get("text", ""))) == norm(spoken["words"])):
