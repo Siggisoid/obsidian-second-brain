@@ -308,6 +308,7 @@ async function askViewer(text) {
   return "Bitte sehr, Sir.";
 }
 
+const keep = (text, answer) => api("/kept", { method: "POST", body: JSON.stringify({ text, answer }) }).catch(() => {}); // the rest start.py keeps itself
 function remember(text, answer) {
   history.push({ role: "user", content: text }, { role: "assistant", content: answer });
   history.splice(0, history.length - HISTORY);
@@ -325,7 +326,7 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
     if (shown === text) {
       const done = await askViewer(text).catch(() => "");
       if (mine !== abort) return;
-      if (done) { show(shown, done); return speak(done, spoken); }
+      if (done) { keep(text, done); show(shown, done); return speak(done, spoken); }
       const { answer } = await api("/command", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: mine.signal,
       });
@@ -572,7 +573,7 @@ async function understand(sound, during, number, level) {
     if (state !== "listen") return; // tapped or typed meanwhile
     if (stranger) show("", "Das klang nicht nach deiner Stimme.");
     if (!text || isNoise(text)) return waitForTurn();
-    if (isGoodbye(text)) { chime(660, 440); show("", "Bis gleich. Sag Jarvis, wenn du mich brauchst."); return setState("idle"); }
+    if (isGoodbye(text)) { keep(text, ""); chime(660, 440); show("", "Bis gleich. Sag Jarvis, wenn du mich brauchst."); return setState("idle"); }
     if (command === "") return waitForTurn();
     if (asking && asking.id !== decided) { show(text, "Sag ja oder nein."); return waitForTurn(); }
     if (command === null && !isWoken && (isBehind(level) || !await isMeant(text))) { // talk with somebody else: he keeps quiet, and soon stops listening
@@ -588,7 +589,7 @@ async function understand(sound, during, number, level) {
     if (!text || isNoise(text) || !isGoodbye(command ?? text) && (isEcho(text, $("#answer").textContent) || command === null && (isBehind(level) || !await isMeant(text)))) return resumeVoice();
     if (state !== "speak") return resumeVoice();
     hush();
-    if (isGoodbye(command ?? text)) return setState("idle");
+    if (isGoodbye(command ?? text)) { keep(text, ""); return setState("idle"); }
     if (command === "") return takeTurn(true);
     return ask(command ?? text);
   }
@@ -600,7 +601,7 @@ async function understand(sound, during, number, level) {
   }
   hush();
   if (!command || asking) { wokenBy = number; return takeTurn(true); }
-  if (isGoodbye(command)) return setState("idle");
+  if (isGoodbye(command)) { keep(text, ""); return setState("idle"); }
   chime(660, 880);
   ask(command);
 }
@@ -781,12 +782,12 @@ async function openNote(note) {
   if ($("#note .path").textContent !== note.path) return; // another note was opened meanwhile
   body = body.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
   if (note.type === "code") return $("#text").replaceChildren(Object.assign(document.createElement("code"), { textContent: body.replace(/^[\s\S]*?\n(`{3,})\S*\n([\s\S]*)\n\1$/, "$2") }));
-  const parts = body.split(/^(?=\*\*(?:User|Agent|Jarvis)\*\* \([^)\n]*\))/m); // a talk: every message for itself
+  const parts = body.split(/^(?=\*\*(?:User|Agent|Jarvis|Thought|Action|Result)\*\* \([^)\n]*\))/m); // a talk: every message for itself
   if (parts.length < 2) return $("#text").replaceChildren(...render(body));
-  const messages = parts.slice(/^\*\*(?:User|Agent|Jarvis)\*\* \(/.test(parts[0]) ? 0 : 1).map((part) => {
+  const messages = parts.slice(/^\*\*(?:User|Agent|Jarvis|Thought|Action|Result)\*\* \(/.test(parts[0]) ? 0 : 1).map((part) => {
     const [, who, when, words] = part.match(/^\*\*(\w+)\*\* \(([^)\n]*)\)[^\n]*\n+([\s\S]*)$/) || [, "", "", part];
     const box = Object.assign(document.createElement("div"), { className: who === "User" ? "message mine" : "message" });
-    box.append(Object.assign(document.createElement("small"), { textContent: `${{ User: "Du", Agent: "Claude" }[who] || who}, ${when}` }), words.trim());
+    box.append(Object.assign(document.createElement("small"), { textContent: `${{ User: "Du", Agent: "Claude", Thought: "Gedanke", Action: "Getan", Result: "Ergebnis" }[who] || who}, ${when}` }), words.trim());
     return box;
   });
   $("#text").replaceChildren(...messages);

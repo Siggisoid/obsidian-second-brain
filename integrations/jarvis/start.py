@@ -107,6 +107,7 @@ accounts = remote.Accounts(openjarvis_home() / "connect.json")
 calls: list[str] = []  # what Jarvis wants to tell the user by phone
 phone_state = {"text": "Startet", "seen": 0.0}
 talks: dict[str, list] = {}  # the talk of each channel
+fresh: dict[str, list] = {}  # what he just did and is not in the memory yet
 deeds: dict[str, list] = {}  # the tools used for each order: who sees only his own words in a talk soon only talks
 spoken = {"words": ""}  # the newest order, word for word
 phone_process: list[subprocess.Popen] = []
@@ -197,7 +198,7 @@ def tailnet_name() -> str | None:
 
 def did(order: str, tools: list[dict]) -> None:
     deeds.pop(order, None)
-    deeds[order] = tools
+    deeds[order] = fresh[order] = tools
     while len(deeds) > 200:
         del deeds[next(iter(deeds))]
 
@@ -568,8 +569,8 @@ def keep(channel: str, said: str, answer: str) -> None:
         return
     try:
         remember.talk(vault_ops.resolve_vault(), {"phone": "Telefon", "telegram": "Telegram"}.get(channel, channel), said,
-                      re.sub(r"<think>.*?</think>", "", answer, flags=re.S).strip())
-    except (OSError, ValueError, RuntimeError) as exc:
+                      re.sub(r"<think>.*?</think>", "", answer, flags=re.S).strip(), fresh.pop(said, ()))
+    except (OSError, ValueError, KeyError, RuntimeError) as exc:
         print(f"Not remembered: {type(exc).__name__}")
 
 
@@ -648,6 +649,7 @@ def deliver_reminders(telegram: remote.Telegram) -> None:
             if item["due"] > time.time() or key in done:
                 continue
             done.add(key)
+            keep("Fenster", "", item["text"] if "made" in item else f"Erinnerung: {item['text']}")
             if item.get("call"):
                 calls.append(f"Ich sollte Sie erinnern: {item['text']}")
             try:
@@ -851,7 +853,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
         # Browsers always name the sending site here. pc_server.py is no browser
         # and sends none; a decision must come from our own window.
         origin = self.headers.get("Origin")
-        from_window = self.path in {"/decide", "/command", "/say", "/who", "/meant"} or self.path in CHAT_PATHS
+        from_window = self.path in {"/decide", "/command", "/say", "/who", "/meant", "/kept"} or self.path in CHAT_PATHS
         if self.path in {"/hand", "/connect"}:
             allowed = LOCAL_ORIGINS  # not from the phone: nobody there sees the screen, and no keys from there
         else:
@@ -908,6 +910,9 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 if answer := obey(str(data["text"])):
                     keep("Fenster", str(data["text"]), answer)
                 return self.send_json({"answer": answer})
+            if self.path == "/kept":  # what the window did without asking here
+                keep("Fenster", str(data["text"]), str(data["answer"]))
+                return self.send_json({"ok": True})
             if self.path == "/meant":
                 return self.send_json({"meant": is_meant(str(data["text"]), str(data["last"]))})
             if self.path == "/make":
@@ -959,6 +964,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 if action is None:
                     return self.send_json({"error": "already decided"})
                 result = run_action(**action) if data["ok"] is True else None
+                keep("Fenster", "Ja" if result else "Nein", f"{(what := describe(**action))['title']}: {what['detail']}")
                 return self.send_json({"tool": action["tool"], "tell": result and RESULT.format(**action) + result})
         except (KeyError, TypeError, ValueError) as exc:
             return self.send_error(400, type(exc).__name__)
@@ -1204,7 +1210,8 @@ def main() -> int:
     start_ollama()
     with ui:
         server = subprocess.Popen([jarvis, "serve", "--host", "127.0.0.1", "--port", str(API_PORT)],
-                                  env=with_gpu_library({**os.environ, "JARVIS_NUM_CTX": CONTEXT,
+                                  env=with_gpu_library({"OLLAMA_HOST": "http://127.0.0.1:11434",  # by the name localhost Windows tries IPv6 first: two lost seconds in every answer
+                                                         **os.environ, "JARVIS_NUM_CTX": CONTEXT,
                                                          "NIM_HOST": f"http://127.0.0.1:{UI_PORT}/mind"}))  # the slot for one more model server
         voice = start_helper("voice.py", ["supertonic==1.3.1", "sherpa-onnx==2.0.4"], os.environ.get("JARVIS_VOICE", "M5"))
         for work in (telegram.run, phone_service, bench.run):

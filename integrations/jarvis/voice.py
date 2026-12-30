@@ -12,6 +12,7 @@ POST /who: a WAV with 16 kHz, 192 numbers come back that describe the speaker's 
     uv run --no-project --with supertonic==1.3.1 --with sherpa-onnx==2.0.4 python voice.py [M1 to M5]
 """
 
+import ctypes
 import functools
 import hashlib
 import http.server
@@ -30,7 +31,7 @@ from setup_jarvis import openjarvis_home
 from supertonic import TTS
 
 PORT = 5174
-STEPS = 8  # more sounds slightly cleaner and takes longer
+STEPS = 5  # 8 takes half as long again; the speech recognition understands both the same
 MAX_CHARS = 1000
 WHO = ("https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/7829dca2f727a909e19d85983779c16db91a8f98/"
        "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
@@ -39,6 +40,17 @@ WHO = ("https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/7829d
 engine = TTS(auto_download=True, intra_op_num_threads=4)  # more threads are slower
 style = engine.get_voice_style(sys.argv[1] if len(sys.argv) > 1 else "M5")
 speaking, listening = threading.Lock(), threading.Lock()
+
+
+def full_speed() -> None:
+    """Windows slows programs down that have no window in front, and a game takes the processor first."""
+    if sys.platform != "win32":
+        return
+    kernel = ctypes.windll.kernel32
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    me = ctypes.c_void_p(kernel.GetCurrentProcess())
+    kernel.SetPriorityClass(me, 0x8000)  # above normal
+    kernel.SetProcessInformation(me, 4, (ctypes.c_ulong * 3)(1, 1, 0), 12)  # no power throttling
 
 
 def wav(text: str) -> bytes:
@@ -98,6 +110,7 @@ class Voice(http.server.BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    full_speed()
     wav("Bereit.")  # the first sentence is the slowest
     threading.Thread(target=listener, daemon=True).start()
     http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Voice).serve_forever()

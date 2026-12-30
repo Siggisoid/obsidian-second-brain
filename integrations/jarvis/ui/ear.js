@@ -3,7 +3,7 @@
 // one sentence; the page sends it to the speech recognition on this computer.
 
 const RATE = 16000, BLOCK = 800; // 50 ms
-const LEAD = 8, PAUSE = 4, QUIET = 16, LONGEST = 240, SHORTEST = 4; // in blocks; QUIET: if nobody said how long
+const LEAD = 8, PAUSE = 3, QUIET = 16, LONGEST = 240, SHORTEST = 4; // in blocks; QUIET: if nobody said how long
 const LOUD = 0.008; // loudness no quiet room reaches
 const BEHIND = 0.16, NEARER = 4; // within a sentence: this much softer than its speaker is somebody behind them, this much louder is somebody closer
 

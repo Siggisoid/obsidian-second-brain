@@ -133,7 +133,10 @@ class Call(pj.Call):
     def say(self, text: str):
         sound = Path(self.folder.name) / "say.wav"
         # The next sentence is made while one is playing.
-        voices = [speaker.submit(post, f"{VOICE}/say", part.encode(), "text/plain") for part in sentences(text)]
+        parts = sentences(text)
+        if parts and (clause := re.fullmatch(r"(.{15,}?,(?: Sir,)?)\s+(.{15,})", parts[0], re.S)) and len(parts[0]) > 45:
+            parts[:1] = clause.groups()  # the first words sooner
+        voices = [speaker.submit(post, f"{VOICE}/say", part.encode(), "text/plain") for part in parts]
         for voice in voices:
             self.wait(150, voice.done)
             sound.unlink(missing_ok=True)
@@ -170,13 +173,13 @@ class Call(pj.Call):
                     noise = 0.95 * noise + 0.05 * level
                     if loud < 5 and quiet > 15:
                         loud, frames = 0, frames[-15:]
-                if loud >= 5 and quiet >= 9 and not early:
+                if loud >= 5 and quiet >= 7 and not early:
                     early = pool.submit(transcribe, b"".join(frames))
             if early and early.done() or len(frames) > 1000:
                 text = early.result() if early else self.off_thread(transcribe, b"".join(frames))
                 if not text:  # a cough or a passing car
                     frames, loud, early = [], 0, None
-                elif quiet >= (60 if UNFINISHED.search(text) else 24) or len(frames) > 1000:
+                elif quiet >= (60 if UNFINISHED.search(text) else 18) or len(frames) > 1000:
                     return text
         return None
 

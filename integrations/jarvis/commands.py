@@ -40,7 +40,7 @@ MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August"
           "November", "Dezember"]
 
 POLITE = re.compile(
-    r"^(?:(?:hey|hm|äh|ähm|ach|eigentlich|nebenbei|währenddessen|gleichzeitig|ok|okay|also|so|und|dann|jetzt|bitte|mal|kannst du|könntest du|würdest du|ich möchte dass du"
+    r"^(?:(?:hey|hm|äh|ähm|ach|eigentlich|nebenbei|währenddessen|gleichzeitig|ok|okay|also|so|und|dann|jetzt|bitte|mal|kannst du|du sollst|du kannst|könntest du|würdest du|ich möchte dass du"
     r"|ich will dass du) )+|(?: (?:bitte|mal|jetzt|für mich|danke|digga|alter|bro|ey|sir))+$")
 THING = r"(?:mir )?(?:mal )?(?:bitte )?(?:mal )?(?:den |die |das |dem |mein |meine |meinen )?(?:app |programm |spiel )?(?P<x>.+?)"
 MEDIA = [
@@ -190,6 +190,7 @@ def understand(text: str) -> tuple[str, dict, str] | None:
     while said != before:
         before, said = said, POLITE.sub("", said).strip()
 
+    said = re.sub(r"^(schließ|öffne|starte|mach|beende)t (?!es\b)", lambda verb: {"schließ": "schließe", "mach": "mach"}.get(verb[1], verb[1]) + " ", said)  # often heard for "schließ"
     now = datetime.now()
     if re.fullmatch(r"(?:wie spät (?:ist es|ist das|haben wir)|wie viel uhr (?:ist es|haben wir)|wieviel uhr ist es|uhrzeit)(?: gerade| eigentlich| jetzt| denn)*", said):
         return "say", {}, f"Es ist {now.hour} Uhr {now.minute or ''}".strip() + "."
@@ -204,7 +205,7 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         if re.fullmatch(pattern, said):
             return "pc_media", {"action": action}, answer
     for pattern in (r"(?:such|suche) (?:auf |bei |in )(youtube|google) nach (.+)", r"(?:such|suche) nach (.+) (?:auf|bei) (youtube|google)",
-                    r"(google) (?:mal )?(?:nach )?(.+)"):
+                    r"(google) (?:bitte )?(?:mal )?(?:nach )?(.+)"):
         if (hit := re.fullmatch(pattern, said)) and not re.search(r" und (?:klick|öffne|mach|nimm|schreib|zeig|spiel|lies|schick|speicher|sag)", said):
             site, words = hit.groups() if hit[1] in SEARCH else hit.groups()[::-1]
             return "pc_open", {"target": SEARCH[site] + quote_plus(words)}, f"Ich suche {words}."

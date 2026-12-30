@@ -339,19 +339,19 @@ def test_a_sentence_is_heard_during_the_pause_and_ends_when_it_is_complete():
     }
     const said = (n) => Array(n).fill(1), hush = (n) => Array(n).fill(0);
     const same = (a, b) => { if (a !== JSON.stringify(b)) throw new Error(`${a} is not ${JSON.stringify(b)}`); };
-    same(run([...said(10), ...hush(30)], 7), [["pause", 14], ["end", 17, true, true]]);
-    same(run([...said(10), ...hush(30)], 20), [["pause", 14], ["end", 30, true, true]]);
-    same(run([...said(10), ...hush(30)]), [["pause", 14], ["end", 26, true, true]]);
-    same(run([...said(10), ...hush(5), ...said(9), ...hush(30)], 7), [["pause", 14], ["pause", 28], ["end", 31, true, true]]);
+    same(run([...said(10), ...hush(30)], 7), [["pause", 13], ["end", 17, true, true]]);
+    same(run([...said(10), ...hush(30)], 20), [["pause", 13], ["end", 30, true, true]]);
+    same(run([...said(10), ...hush(30)]), [["pause", 13], ["end", 26, true, true]]);
+    same(run([...said(10), ...hush(5), ...said(9), ...hush(30)], 7), [["pause", 13], ["pause", 27], ["end", 31, true, true]]);
     same(run([...said(2), ...hush(30)], 7), [["end", 18, false, false]]);
     // Somebody talks softly behind the user: the sentence ends all the same, and one that has begun goes on.
     const others = (n) => Array(n).fill(0.1);
-    same(run([...said(10), ...others(30)], 7), [["pause", 14], ["end", 17, true, true]]);
-    same(run([...said(10), ...others(12), ...said(9), ...others(30)], 20), [["pause", 14], ["pause", 35], ["end", 51, true, true]]);
+    same(run([...said(10), ...others(30)], 7), [["pause", 13], ["end", 17, true, true]]);
+    same(run([...said(10), ...others(12), ...said(9), ...others(30)], 20), [["pause", 13], ["pause", 34], ["end", 51, true, true]]);
     let length = 0, starts = 0; // the user begins while others talk: their words are cut off
     const push = createCutter({ onLevel() {}, onStart() { starts++; }, onVoice() {}, onPause(sound, set) { set(7); }, onUtterance(sound) { if (sound) length = Math.round((sound.size - 44) / 1600); } });
     for (const b of [...hush(20), ...others(60), ...said(10), ...hush(7)]) push(b === 1 ? loud : b ? soft : still);
-    same(JSON.stringify([length, starts]), [21, 2]);
+    same(JSON.stringify([length, starts]), [20, 2]);
     """
     done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
@@ -363,6 +363,9 @@ def test_everyday_commands_need_no_language_model():
         ("Kannst mich bitte mal anrufen?", "call", {}),
         ("kannst du mich mal anrufen?", "call", {}),
         ("Ruf mich an", "call", {}),
+        ("schließt bitte mein YouTube.", "pc_window", {"action": "close", "name": "youtube"}),
+        ("du sollst Steam schließen.", "pc_window", {"action": "close", "name": "steam"}),
+        ("Google bitte was Schweine heißt", "pc_open", {"target": "https://www.google.com/search?q=was+schweine+heisst"}),
         ("Schließ den Rechner.", "pc_window", {"action": "close", "name": "rechner"}),
         ("Mach die Musik etwas leiser", "pc_media", {"action": "volume_down"}),
         ("Lautstärke auf 30 Prozent", "pc_media", {"action": "volume 30"}),
@@ -1445,11 +1448,14 @@ def test_every_word_and_every_line_is_remembered(face, tmp_path, monkeypatch):
     (code / "Spiel" / "server.ini").write_text("password=geheim12345\nport=80", encoding="utf-8")
     (claude / "projects" / "p").mkdir(parents=True)
     lines = [{"type": role, "uuid": str(i), "sessionId": "abcdefgh-1", "timestamp": "2026-12-30T10:00:00Z", "message": {"content": text}}
-             for i, (role, text) in enumerate([("user", "Bau mir einen Turm."), ("assistant", "Steht.")])]
+             for i, (role, text) in enumerate([("user", "Bau mir einen Turm."), ("assistant", [{"type": "thinking", "thinking": "Hoch oder breit?"}, {"type": "tool_use", "name": "Bash", "input": {"command": "ls turm"}}]),
+                                               ("user", [{"type": "tool_result", "content": [{"type": "text", "text": "turm.obj"}]}]), ("assistant", [{"type": "text", "text": "Steht."}])])]
     (claude / "projects" / "p" / "abcdefgh-1.jsonl").write_text("\n".join(map(json.dumps, lines)), encoding="utf-8")
 
     start.keep("phone", "Mein Schlüssel ist sk-ant-" + "a" * 30, "<think>hm</think>Verstanden, Sir.")
+    start.did("Zweite Frage", start.honest.tool_messages("pc_open", {"target": "discord"}, "Discord is open now"))
     start.keep("Fenster", "Zweite Frage", "Zweite Antwort")
+    assert face("/kept", {"text": "Danke, Jarvis", "answer": ""}, Origin=OWN)[0] == 200
     start.keep("start", "Hallo", "Aufgewacht")
     for _ in range(2):  # the second time there is nothing to do
         remember.sync(vault, [code])
@@ -1457,18 +1463,18 @@ def test_every_word_and_every_line_is_remembered(face, tmp_path, monkeypatch):
     assert "Zweite Frage" in talk and "Telefon)" in talk and "Aufgewacht" not in talk and "sk-ant" not in talk and "hm" not in talk and talk.count("---") == 2
     parts = [(vault / "raw" / "Code" / "Projekte" / "Spiel" / name).read_text(encoding="utf-8") for name in ("main.py.md", "main.py part 2.md", "main.py part 3.md")]
     assert "".join(p.split("````py\n")[1].split("````")[0] for p in parts) == source
-    assert not list(vault.rglob("x.js*")) and len(list((vault / "raw" / "sessions").glob("*.md"))) == 1
+    assert not list(vault.rglob("x.js*")) and len(list((vault / "raw" / "Claude").glob("*.md"))) == 1
 
     settings = (vault / "raw" / "Code" / "Projekte" / "Spiel" / "server.ini.md").read_text(encoding="utf-8")
     assert "geheim12345" not in settings and "port=80" in settings
     graph = face("/memory")[1]
     titles = {n["title"]: n for n in graph["nodes"]}
-    assert {"Mia", "Du: Zweite Frage", "Jarvis: Zweite Antwort", "Du: Bau mir einen Turm.", "Claude: Steht.", "main.py", "main.py part 2"} <= set(titles)
-    assert titles["main.py"]["folder"] == "Code Spiel" and {"from": titles["Du: Zweite Frage"]["path"], "to": titles["Jarvis: Zweite Antwort"]["path"]} in graph["edges"]
+    assert {"Mia", "Du: Zweite Frage", 'Getan: pc_open {"target": "discord"}', "Ergebnis: Discord is open now", "Du: Danke, Jarvis", "Gedanke: Hoch oder breit?", "Getan: Bash command: ls turm", "Ergebnis: turm.obj", "Jarvis: Zweite Antwort", "Du: Bau mir einen Turm.", "Claude: Steht.", "main.py", "main.py part 2"} <= set(titles)
+    assert titles["main.py"]["folder"] == "Code Spiel" and {"from": titles["Du: Zweite Frage"]["path"], "to": titles['Getan: pc_open {"target": "discord"}']["path"]} in graph["edges"]
     assert "Zweite Frage" in face(f"/note?path={quote(titles['Du: Zweite Frage']['path'])}")[1]["content"]
     assert [t["text"] for t in face("/tasks")[1]["tasks"]] == ["Geschenk kaufen"]  # no boxes out of the code
     assert "raw/Jarvis" not in start.with_notes("Was ist die zweite Antwort?") and "Zweite Frage" in start.with_notes("Was habe ich zur zweiten Frage gesagt?")
-    assert "Verstanden" in start.with_notes("Was haben wir heute besprochen?") and "Verstanden" not in start.with_notes("Was haben wir gestern besprochen?")
+    assert "Zweite Antwort" in start.with_notes("Was haben wir heute besprochen?") and "Zweite Antwort" not in start.with_notes("Was haben wir gestern besprochen?")
     assert "zeile_8765 = 8765" in start.with_notes("In welcher Datei steht der Code mit zeile_8765?")
     (code / "Spiel" / "main.py").unlink()
     remember.sync(vault, [code, vault.parent])  # a folder around the vault itself is left alone
