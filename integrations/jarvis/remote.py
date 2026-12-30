@@ -32,6 +32,11 @@ def verdict(text: str) -> bool | None:
     return True if YES.fullmatch(said) else False if NO.fullmatch(said) else None
 
 
+def after_no(text: str) -> str:
+    """What the user wants instead: "Nee, nimm die andere" is a no and a new order."""
+    return re.sub(r"(?i)^(?:(?:nein|nee|nö|no|ablehnen|abbrechen|stopp?|lass das|lass mal|lass es|doch nicht|danke|bitte|warte|halt)\b[\s,.!]*)+", "", text).strip()
+
+
 class Accounts:
     def __init__(self, path: Path):
         self.path = path

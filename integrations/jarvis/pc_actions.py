@@ -54,8 +54,10 @@ def console_encoding() -> str | None:
 
 
 def pc_run(command: str) -> str:
+    # Small models forget to call PowerShell for its commands.
+    is_powershell = os.name == "nt" and re.match(r"(?:[A-Z][a-z]+-[A-Z]\w+|\$|\()", command)
     process = subprocess.Popen(
-        command, shell=True, cwd=Path.home(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        ["powershell", "-NoProfile", "-Command", command] if is_powershell else command, shell=not is_powershell, cwd=Path.home(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=os.name != "nt",
         encoding=console_encoding(),
     )
@@ -125,6 +127,9 @@ def belongs_to(app: dict, window: dict) -> bool:
                               or len(program) > 3 and program in key.replace("\\", "/").rsplit("/", 1)[-1])
 
 
+LINK = re.compile(r"(?:https?|mailto|spotify|ms-settings|ms-windows-store):", re.I)
+
+
 def open_on_windows(target: str, is_link: bool) -> str:
     """Returns what happened: a program that is open already only comes to the front."""
     # The Start menu first: it knows Store apps such as Spotify, and is_harmless trusts it.
@@ -156,10 +161,10 @@ def pc_open(target: str, browser: str = "") -> str:
         subprocess.Popen([pc_windows.browser(browser), target], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
         return f"Opened {target} in {browser}."
-    path = Path(target).expanduser()
+    path = own_path(target)
     if path.exists():
         target = str(path.resolve())
-    is_link = path.exists() or target.startswith(("http://", "https://"))
+    is_link = path.exists() or bool(LINK.match(target))
     if os.name == "nt":
         return open_on_windows(target, is_link)
     if platform.system() == "Darwin":  # `open` returns at once and reports unknown apps
@@ -176,18 +181,55 @@ def pc_open(target: str, browser: str = "") -> str:
     return f"Opened {target}."
 
 
+PLACES = ["Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music", "OneDrive"]
+SECRET = re.compile(r"pass(?:wor|w|code)|kennw|secret|geheim|token|credential|wallet|recovery|\.(?:env|pem|key|kdbx?|pfx|p12|ppk)$", re.I)
+TEXTS = {".txt", ".md", ".csv"}
+SHOWN = TEXTS | {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".mp3", ".wav", ".m4a", ".flac", ".mp4", ".mkv", ".mov", ".avi",
+                 ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".blend", ".stl", ".glb", ".obj", ".step"}
+
+
+def own_path(text: str) -> Path:
+    """A path as the language model writes it. It does not know the user's name, so C:\\Users\\Somebody means the home folder."""
+    path = Path(re.sub(r"(?i)^(?:%userprofile%|\$env:userprofile|\$home)", "~", text)).expanduser()
+    parts = re.match(r"(?i)[a-z]:[\\/]users[\\/][^\\/]+[\\/]?(.*)", text)
+    return Path.home() / parts[1].replace("\\", "/") if parts and not path.exists() else path
+
+
+def is_own(path: str) -> bool:
+    """In the user's visible folders, where programs keep neither keys nor settings."""
+    try:
+        parts = own_path(path).resolve().relative_to(Path.home().resolve()).parts
+    except (OSError, ValueError, RuntimeError):
+        return False
+    return not any(part.startswith(".") or part.casefold() == "appdata" for part in parts) and not SECRET.search("/".join(parts))
+
+
+def pc_find_files(words: str) -> str:
+    wanted, found = norm(words).split(), []
+    for place in PLACES:
+        for folder, folders, files in os.walk(Path.home() / place):
+            folders[:] = [f for f in folders if not f.startswith(".") and f not in {"node_modules", "AppData"}]
+            found += [(sum(w in norm(name) for w in wanted), Path(folder) / name) for name in (*files, *folders)]
+            if len(found) > 200_000:
+                break
+    most = max((hits for hits, _ in found), default=0)
+    best = [path for hits, path in found if hits == most] if most or not wanted else []
+    dated = sorted(((path.stat().st_mtime, path) for path in best if path.exists()), reverse=True)[:25]
+    return "\n".join(f"{datetime.fromtimestamp(when):%Y-%m-%d %H:%M} {path}" for when, path in dated) or f"No file or folder here has {words} in its name."
+
+
 def pc_list_files(folder: str) -> str:
-    entries = sorted(Path(folder).expanduser().iterdir(), key=lambda p: p.name.lower())
-    return "\n".join(p.name + ("/" if p.is_dir() else "") for p in entries) or "(empty)"
+    entries = sorted(own_path(folder).iterdir(), key=lambda p: p.name.lower())
+    return "\n".join(p.name + ("/" if p.is_dir() else f" ({p.stat().st_size // 1024 + 1} KB)") for p in entries) or "(empty)"
 
 
 def pc_read_file(path: str) -> str:
-    with Path(path).expanduser().open(encoding="utf-8", errors="replace") as file:
+    with own_path(path).open(encoding="utf-8", errors="replace") as file:
         return file.read(MAX_OUTPUT + 1)
 
 
 def pc_write_file(path: str, content: str) -> str:
-    target = Path(path).expanduser()
+    target = own_path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     kept = ""
     if target.exists():
@@ -198,24 +240,64 @@ def pc_write_file(path: str, content: str) -> str:
     return f"Wrote {target}.{kept}"
 
 
-def pc_media(action: str) -> str:
+def pc_move_file(path: str, to: str) -> str:
+    source, target = own_path(path), own_path(to)
+    if not source.exists():
+        raise FileNotFoundError(f"There is no {source}. pc_find_files finds it.")
+    if target.is_dir() or not target.suffix and not source.is_dir():  # into a folder, new or not
+        target = target / source.name
+    if target.exists():
+        raise FileExistsError(f"{target} exists already.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(source, target)
+    return f"{source.name} is now {target}."
+
+
+def pc_delete_file(path: str) -> str:
+    target = own_path(path).resolve()
+    if not target.exists():
+        raise FileNotFoundError(f"There is no {target}. pc_find_files finds it.")
+    pc_windows.to_recycle_bin(target)
+    return f"{target.name} is in the recycle bin."
+
+
+def pc_info() -> str:
+    return pc_windows.info()
+
+
+def pc_media(action: str, app: str = "") -> str:
+    if action.lower().startswith("brightness"):
+        return pc_windows.brightness(action)
+    if app:
+        return pc_windows.app_volume(action, app)
     for key in pc_windows.media_keys(action):
         pc_windows.press([key])
     return f"Done: {action}."
 
 
-def pc_window(action: str, name: str) -> str:
+def pc_window(action: str, name: str, but: str = "") -> str:
     open_windows = pc_windows.windows()
-    window = pc_windows.find_window(name, open_windows)
-    if action == "show":
-        pc_windows.focus(window["handle"])
-    elif action == "close":  # like the X: the program can still ask about unsaved work
-        pc_windows.user32().PostMessageW(window["handle"], 0x10, 0, 0)
-    elif action in WINDOW_SIZES:
-        pc_windows.user32().ShowWindow(window["handle"], WINDOW_SIZES[action])
+    if name.casefold() in {"all", "alle", "alles", "*"}:
+        spared = [pc_windows.find_window(n, open_windows)["handle"] for n in re.split(r",| und ", but) if n.strip()]
+        chosen = [w for w in open_windows if w["handle"] not in spared]
     else:
-        raise ValueError(f"Unknown action {action!r}. Use show, minimize, maximize or close.")
-    return f"Done: {action} {window['title']}."
+        chosen = [pc_windows.find_window(n, open_windows) for n in name.split(",") if n.strip()]
+    if not chosen:
+        raise ValueError("No such window is open.")
+    if action == "show":
+        for window in reversed(chosen):
+            pc_windows.focus(window["handle"])
+    elif action == "close":  # like the X: the program can still ask about unsaved work
+        for window in chosen:
+            pc_windows.user32().PostMessageW(window["handle"], 0x10, 0, 0)
+    elif action in WINDOW_SIZES:
+        for window in chosen:
+            pc_windows.user32().ShowWindow(window["handle"], WINDOW_SIZES[action])
+    elif action in PLACINGS:
+        pc_windows.place(chosen, action)
+    else:
+        raise ValueError(f"Unknown action {action!r}. Use show, {', '.join([*WINDOW_SIZES, *PLACINGS])} or close.")
+    return f"Done: {action} {'; '.join(w['title'] for w in chosen)}."
 
 
 def pc_look(window: dict) -> str:
@@ -237,12 +319,46 @@ def pc_type(text: str, window: dict) -> str:
     return f"Typed it into {window['title']}."
 
 
-def pc_keys(keys: str, window: dict) -> str:
-    codes = pc_windows.key_codes(keys)
+def pc_keys(keys: str, window: dict, times: str = "1") -> str:
+    codes, count = pc_windows.key_codes(keys), min(50, max(1, int(times)))
     pc_windows.focus(window["handle"])
-    time.sleep(0.05)
-    pc_windows.press(codes)
-    return f"Pressed {keys} in {window['title']}."
+    for _ in range(count):
+        time.sleep(0.05)
+        pc_windows.press(codes)
+    return f"Pressed {keys} {f'{count} times ' if count > 1 else ''}in {window['title']}."
+
+
+MESSENGERS = {"discord": "ctrl+k", "whatsapp": "ctrl+f"}  # the key that finds a person
+
+
+def pc_message(app: str, to: str, text: str) -> str:
+    """Send a message, but only into the talk that carries this name."""
+    find = MESSENGERS.get(norm(app))
+    if not find:
+        raise ValueError(f"This works with {' and '.join(MESSENGERS)}. Elsewhere use pc_open, pc_click, pc_type and pc_keys.")
+    pc_open(app)
+    for _ in range(20):
+        time.sleep(0.5)
+        try:
+            window = pc_windows.find_window(app, pc_windows.windows())
+            break
+        except ValueError:
+            continue
+    else:
+        raise RuntimeError(f"{app} did not open.")
+    pc_keys(find, window)
+    time.sleep(0.5)
+    pc_type(to, window)
+    time.sleep(1.5)
+    pc_keys("enter", window)
+    time.sleep(1.5)
+    title = next((w["title"] for w in pc_windows.windows() if w["handle"] == window["handle"]), "")
+    shown = [title, *(i["name"] for i in pc_windows.look(window["handle"]) if i["type"] in {"Edit", "Document"} or "nachricht" in i["name"].casefold())]
+    if not any(norm(to) in norm(name) for name in shown):
+        raise RuntimeError(f"No talk with {to} came up in {app}. Nothing was sent. pc_look shows what is there.")
+    pc_type(text, window)
+    pc_keys("enter", window)
+    return f"Sent to {to} in {app}: {text}"
 
 
 NO_SUCH_APP = ("There is no app or file called {}. Do not give up: is it a website? Then call pc_open with its full address, "
@@ -252,12 +368,13 @@ RISKY_WINDOW = re.compile(  # typing here runs programs
     r"ConsoleWindowClass|CASCADIA|#32770|PowerShell|Eingabeaufforderung|Terminal|Visual Studio Code|Registrierungs", re.I)
 RISKY_LABEL = re.compile(
     r"kauf|bezahl|bestell|send|löschen|entfern|überweis|abonnier|deinstall|format|buy|pay|order|delete|remove|erlauben", re.I)
-OPTIONAL = {"pc_open": {"browser"}}
-WINDOW_SIZES = {"minimize": 6, "maximize": 3}
+OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times"}}
+WINDOW_SIZES = {"minimize": 6, "maximize": 3, "restore": 9}
+PLACINGS = ["left", "right", "middle", "side by side", "other screen"]
 # These act on the window in front. It is fixed when Jarvis asks, so that what the
 # user approves is also where it happens.
 IN_WINDOW = {"pc_look", "pc_click", "pc_type", "pc_keys"}
-WINDOWS_ONLY = IN_WINDOW | {"pc_media", "pc_window"}
+WINDOWS_ONLY = IN_WINDOW | {"pc_media", "pc_window", "pc_info", "pc_delete_file", "pc_message"}
 ACTIONS = {
     "pc_media": (pc_media, "Ton und Medien steuern", ["action"]),
     "pc_window": (pc_window, "Fenster steuern", ["action", "name"]),
@@ -265,26 +382,52 @@ ACTIONS = {
     "pc_click": (pc_click, "Klicken", ["name"]),
     "pc_type": (pc_type, "Text eintippen", ["text"]),
     "pc_keys": (pc_keys, "Tasten drücken", ["keys"]),
+    "pc_message": (pc_message, "Nachricht senden", ["app", "to", "text"]),
     "pc_run": (pc_run, "Befehl ausführen", ["command"]),
     "pc_open": (pc_open, "Öffnen", ["target"]),
+    "pc_info": (pc_info, "PC-Werte ansehen", []),
+    "pc_find_files": (pc_find_files, "Dateien suchen", ["words"]),
+    "pc_move_file": (pc_move_file, "Datei verschieben", ["path", "to"]),
+    "pc_delete_file": (pc_delete_file, "In den Papierkorb legen", ["path"]),
     "pc_list_files": (pc_list_files, "Ordner ansehen", ["folder"]),
     "pc_read_file": (pc_read_file, "Datei lesen", ["path"]),
     "pc_write_file": (pc_write_file, "Datei schreiben", ["path", "content"]),
 }
 
 
+# A PowerShell line that only asks: Get-Process | Sort-Object CPU -Descending | Select-Object -First 5
+WORD = r"""[^|;&<>`$(){}\\\r\n"']"""
+ONLY_LOOKS = re.compile(
+    rf"""(?:powershell(?:\.exe)?(?: -NoProfile)? -Command ")?\s*(Get-(?:Process|CimInstance|PSDrive|Volume|PhysicalDisk|NetAdapter|NetIPAddress|Service|Date|Uptime|HotFix|ComputerInfo)\b{WORD}*"""
+    rf"""(?:\|\s*(?:Select-Object|Sort-Object|Format-Table|Format-List|Measure-Object|Out-String)\b{WORD}*)*)"?""", re.I)
+
+
 def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
     """Runs without asking. What stays is what could run code, destroy, buy or send,
     because web pages and notes can talk the language model into things."""
-    if tool in {"pc_media", "pc_window", "pc_look"}:
+    if tool in {"pc_media", "pc_window", "pc_look", "pc_info", "pc_find_files"}:
         return True
+    if tool == "pc_run":
+        if args["command"].strip().lower() == "shutdown /a":
+            return True
+        looks = ONLY_LOOKS.fullmatch(args["command"].strip())
+        return bool(looks) and not re.search(r"\s-c(?!lass)", looks[1], re.I)  # -ComputerName, -CimSession: only this computer
+    if tool in {"pc_list_files", "pc_read_file"}:
+        return is_own(args.get("path") or args["folder"])
+    if tool == "pc_write_file":  # an old version is kept
+        return is_own(args["path"]) and own_path(args["path"]).suffix.lower() in TEXTS
+    if tool == "pc_move_file":
+        return is_own(args["path"]) and is_own(args["to"])
     if tool == "pc_open":
         target = args["target"]
         if target.startswith("https://"):
             return len(target) <= MAX_FREE_URL  # a long address could carry a note out
-        if re.fullmatch(r"ms-settings:[a-z-]*", target):  # one page of the Windows settings
+        # One page of the Windows settings, a search in Spotify, or a mail that is only written, not sent.
+        if re.fullmatch(r"ms-settings:[a-z-]*|spotify:search:.{1,100}|mailto:[^\r\n]{0,1500}", target):
             return True
-        return os.name == "nt" and not Path(target).exists() and best_app(target, start_menu()) is not None
+        if (path := own_path(target)).exists():
+            return is_own(target) and (path.is_dir() or path.suffix.lower() in SHOWN)
+        return os.name == "nt" and best_app(target, start_menu()) is not None
     if tool not in IN_WINDOW or RISKY_WINDOW.search(f"{window['class']} {window['title']}"):
         return False
     if tool == "pc_click":
@@ -297,7 +440,7 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
 
 
 def is_unknown(target: str) -> bool:
-    return not (re.match(r"[a-z-]+:", target) or Path(target).expanduser().exists() or best_app(target, start_menu()) or shutil.which(target))
+    return not (re.match(r"[a-z-]+:", target) or own_path(target).exists() or best_app(target, start_menu()) or shutil.which(target))
 
 
 def prepare(tool: str, args: dict) -> dict:

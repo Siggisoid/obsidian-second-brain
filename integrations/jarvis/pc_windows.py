@@ -7,7 +7,9 @@
 Clicks and keys go to the window the user worked in last, never to Jarvis' own."""
 
 import json
+import os
 import re
+import shutil
 import subprocess
 import time
 
@@ -112,6 +114,152 @@ def load() -> dict:
             **({"gpu": int(gpu[0]), "vram": round(100 * int(gpu[1]) / int(gpu[2]))} if len(gpu) == 3 else {})}
 
 
+INFO = """
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ErrorActionPreference = 'SilentlyContinue'
+$o = Get-CimInstance Win32_OperatingSystem; $c = Get-CimInstance Win32_Processor; $b = Get-CimInstance Win32_BaseBoard; $i = Get-CimInstance Win32_BIOS
+$m = @(Get-CimInstance Win32_PhysicalMemory); $slots = (Get-CimInstance Win32_PhysicalMemoryArray | Measure-Object MemoryDevices -Sum).Sum
+$one = @{}; Get-Process | ForEach-Object { $one[$_.Id] = $_.CPU }; Start-Sleep -Milliseconds 700
+$now = Get-Process | Select-Object Name, WorkingSet64, @{n='busy';e={ if ($one.ContainsKey($_.Id)) { $_.CPU - $one[$_.Id] } else { 0 } }}
+"System: $($o.Caption) $($o.Version), computer name $env:COMPUTERNAME, switched on since $($o.LastBootUpTime.ToString('dd.MM.yyyy HH:mm'))"
+"Processor: $($c.Name.Trim()), $($c.LoadPercentage) % busy"
+"Memory: {0:N0} GB, {1:N1} GB free, {2} of {3} slots used, {4} MHz" -f (($m | Measure-Object Capacity -Sum).Sum / 1GB), ($o.FreePhysicalMemory / 1MB), $m.Count, $slots, $m[0].ConfiguredClockSpeed
+"Mainboard: $($b.Manufacturer) $($b.Product), BIOS version $($i.SMBIOSBIOSVersion) from $($i.ReleaseDate.ToString('dd.MM.yyyy'))"
+Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { "Drive {0} {1:N0} GB free of {2:N0} GB" -f $_.DeviceID, ($_.FreeSpace / 1GB), ($_.Size / 1GB) }
+Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { "Network: $($_.InterfaceAlias) $($_.NetProfile.Name), IP address at home $($_.IPv4Address.IPAddress), router $($_.IPv4DefaultGateway.NextHop)" }
+Get-CimInstance Win32_VideoController | Where-Object { $_.CurrentHorizontalResolution } | ForEach-Object { "Screen: $($_.CurrentHorizontalResolution) x $($_.CurrentVerticalResolution), $($_.CurrentRefreshRate) Hz" }
+Get-CimInstance Win32_Battery | ForEach-Object { "Battery: $($_.EstimatedChargeRemaining) %" }
+"Programs with the most memory: " + (($now | Group-Object Name | ForEach-Object { [pscustomobject]@{ n = $_.Name; s = ($_.Group | Measure-Object WorkingSet64 -Sum).Sum } } | Sort-Object s -Descending | Select-Object -First 10 | ForEach-Object { "$($_.n) {0:N0} MB" -f ($_.s / 1MB) }) -join ', ')
+"Busiest programs right now: " + (($now | Group-Object Name | ForEach-Object { [pscustomobject]@{ n = $_.Name; s = ($_.Group | Measure-Object busy -Sum).Sum } } | Where-Object { $_.s -gt 0.05 } | Sort-Object s -Descending | Select-Object -First 5 | ForEach-Object { $_.n }) -join ', ')
+"""
+
+
+def info() -> str:
+    """The computer in a dozen lines: parts, temperature, free space, network, what uses it most."""
+    done = subprocess.run(["powershell", "-NoProfile", "-Command", INFO], capture_output=True, encoding="utf-8", errors="replace", timeout=25,
+                          stdin=subprocess.DEVNULL)
+    try:
+        card = subprocess.run(["nvidia-smi", "--query-gpu=name,temperature.gpu,utilization.gpu,memory.used,memory.total,fan.speed", "--format=csv,noheader"],
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=5).stdout.strip().split(", ")
+    except OSError:
+        card = []
+    graphics = "Graphics card: {}, {} degrees Celsius, {} busy, {} of {} memory used, fan {}".format(*card) if len(card) == 6 else ""
+    return f"{done.stdout.strip()}\n{graphics}"
+
+
+def to_recycle_bin(path) -> None:
+    import ctypes
+    from ctypes import wintypes
+
+    class Operation(ctypes.Structure):
+        _fields_ = [("window", wintypes.HWND), ("what", wintypes.UINT), ("source", ctypes.c_void_p), ("to", wintypes.LPCWSTR),
+                    ("flags", wintypes.WORD), ("aborted", wintypes.BOOL), ("names", wintypes.LPVOID), ("title", wintypes.LPCWSTR)]
+
+    name = ctypes.create_unicode_buffer(f"{path}\0")  # the list of files ends with two zeros
+    # Delete (3), with undo (0x40), and without windows that nobody answers (0x614).
+    failed = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(Operation(None, 3, ctypes.addressof(name), None, 0x654, False, None, None)))
+    if failed or path.exists():
+        raise OSError(f"Windows did not delete {path}, perhaps a program has it open.")
+
+
+def with_package(package: str, code: str, *args: str) -> str:
+    """Run a few lines that need a package from PyPI. Jarvis himself gets by without any."""
+    uv = shutil.which("uv")
+    if not uv:
+        raise RuntimeError("uv is not installed")
+    done = subprocess.run([uv, "run", "--no-project", "--with", package, "python", "-c", code, *args], capture_output=True, encoding="utf-8",
+                          errors="replace", timeout=60, stdin=subprocess.DEVNULL, env={**os.environ, "PYTHONUTF8": "1"},
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if done.returncode:
+        raise RuntimeError(done.stderr.strip()[-300:])
+    return done.stdout.strip()
+
+
+def app_volume(action: str, app: str) -> str:
+    """The volume of one program, as in the volume mixer."""
+    return with_package("pycaw==20260927", """
+import sys
+from pycaw.pycaw import AudioUtilities
+action, app = sys.argv[1].lower().replace(" ", "_"), "".join(sys.argv[2].lower().split())
+running = [s for s in AudioUtilities.GetAllSessions() if s.Process]
+hits = [s for s in running if app in s.Process.name().lower() or s.Process.name().lower().removesuffix(".exe") in app]
+if not hits:
+    print("Failed: no sound from", sys.argv[2] + ". Making sound:", ", ".join(sorted({s.Process.name() for s in running})) or "nothing")
+for s in hits:
+    sound = s.SimpleAudioVolume
+    if action == "mute":
+        sound.SetMute(not sound.GetMute(), None)
+        continue
+    level = round(sound.GetMasterVolume() * 100)
+    level = {"volume_up": level + 20, "volume_down": level - 20}.get(action) if not action[-1].isdigit() else int(action.split("_")[-1])
+    if level is None:
+        sys.exit("Only volume_up, volume_down, volume 30 and mute work for one program.")
+    sound.SetMute(False, None)
+    sound.SetMasterVolume(min(100, max(0, level)) / 100, None)
+if hits:
+    print("Done:", action, *{s.Process.name() for s in hits}, "" if action == "mute" else f"now {min(100, max(0, level))} percent")
+""", action, app)
+
+
+def brightness(action: str) -> str:
+    """The light of the screens themselves: most monitors take this over their cable."""
+    return with_package("screen-brightness-control==0.27.2", """
+import sys
+import screen_brightness_control as screens
+action = sys.argv[1].lower().replace("_", " ").removeprefix("brightness ").strip()
+now = screens.get_brightness()[0]
+level = {"up": now + 25, "down": now - 25}.get(action) if not action.isdigit() else int(action)
+if level is None:
+    sys.exit("Use brightness_up, brightness_down or brightness 40.")
+screens.set_brightness(min(100, max(5, level)))
+print(f"Done: the screen was at {now} percent, now {min(100, max(5, level))} percent.")
+""", action)
+
+
+def place(chosen: list[dict], where: str) -> None:
+    """Put windows in a part of the screen: "left", "right", "middle", "side by side", or on the "other screen"."""
+    import ctypes
+    from ctypes import wintypes
+
+    api, areas = user32(), []
+    api.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+
+    class Monitor(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("all", wintypes.RECT), ("free", wintypes.RECT), ("flags", wintypes.DWORD)]
+
+    def area(monitor) -> tuple[int, int, int, int]:
+        about = Monitor(ctypes.sizeof(Monitor))
+        api.GetMonitorInfoW(wintypes.HMONITOR(monitor), ctypes.byref(about))
+        return about.free.left, about.free.top, about.free.right - about.free.left, about.free.bottom - about.free.top
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+    def visit(monitor, *_):
+        areas.append(area(monitor))
+        return True
+
+    api.EnumDisplayMonitors(None, None, visit, 0)
+    api.MonitorFromWindow.restype = wintypes.HMONITOR
+    for i, window in enumerate(chosen):
+        handle = wintypes.HWND(window["handle"])
+        x, y, wide, high = here = area(api.MonitorFromWindow(handle, 2))
+        if where == "other screen":
+            if len(areas) < 2:
+                raise ValueError("There is only one screen.")
+            x, y, wide, high = areas[(areas.index(here) + 1) % len(areas)]
+        elif where == "side by side":
+            x, wide = x + i * (wide // len(chosen)), wide // len(chosen)
+        elif where == "middle":
+            x, y, wide, high = x + wide // 5, y + high // 10, wide * 3 // 5, high * 4 // 5
+        else:
+            x, wide = x + (wide // 2 if where == "right" else 0), wide // 2
+        api.ShowWindow(handle, 9)
+        # Windows 10 and 11 draw an invisible frame of about 7 pixels on three sides.
+        api.SetWindowPos(handle, None, x - 7, y, wide + 14, high + 7, 0x0040)
+        if where == "other screen":
+            api.ShowWindow(handle, 3)
+        focus(window["handle"])
+
+
 def windows() -> list[dict]:
     """The user's open windows, the frontmost first."""
     import ctypes
@@ -137,8 +285,11 @@ def windows() -> list[dict]:
 
 
 def find_window(name: str, among: list[dict]) -> dict:
-    wanted = name.casefold()
-    hits = [w for w in among if wanted in w["title"].casefold()]
+    wanted = name.casefold().strip()
+    # By its title or its program: Spotify's title is the song, a browser's the page.
+    hits = [w for w in among if wanted in w["title"].casefold()] or [
+        w for w in among if (stem := w["program"].replace("\\", "/").rsplit("/", 1)[-1].casefold().removesuffix(".exe"))
+        and ("".join(wanted.split()) in stem or stem in wanted.split())]
     if not hits:
         raise ValueError(f"No open window is called {name}. Open: " + "; ".join(w["title"] for w in among))
     return hits[0]

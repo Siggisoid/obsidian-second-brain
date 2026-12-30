@@ -27,6 +27,9 @@ export function calledFor(text) {
 export const isGoodbye = (text) =>
   /^(?:(?:nein|ok|okay|gut|vielen|jarvis|stop|stopp) )*(?:dank|danke(?: schön| dir)?|stopp?|halt|ruhe|sei still|das wars|das war s|das war es|tschüss|ende|schlaf(?: gut| weiter)?|abbrechen)(?: jarvis)?$/.test(words(text));
 
+/** What the user wants instead: "Nee, nimm die andere" is a no and a new order. */
+export const afterNo = (text) => text.replace(/^(?:(?:jarvis|nein|nee|nö|no|ablehnen|abbrechen|stopp?|lass das|lass mal|lass es|doch nicht|danke|bitte|warte|halt)(?!\p{L})[\s,.!]*)+/iu, "").trim();
+
 /** true or false for an open approval, null when it is neither. */
 export function verdict(text) {
   const said = words(text).replace(/^jarvis /, "").replace(/ jarvis$/, "");

@@ -119,9 +119,9 @@ class Workbench:
         if done["ok"]:
             said = f"Sir, ich bin fertig. {done['summary']}"
         elif made:
-            said = f"Sir, {title} ist nicht perfekt geworden, aber ich zeige dir, wie weit ich gekommen bin."
+            said = f"Sir, {title} ist nicht perfekt geworden, aber ich zeige Ihnen, wie weit ich gekommen bin."
         else:
-            said = f"Sir, an {title} bin ich diesmal gescheitert. Sag mir, ob ich es anders versuchen soll."
+            said = f"Sir, an {title} bin ich diesmal gescheitert. Soll ich es anders versuchen?"
         self.announce(said, folder.name if made else None)
         if os.name == "nt" and (done["ok"] or made):
             file = folder / (done["file"] or "scene.blend")

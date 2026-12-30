@@ -59,7 +59,8 @@ VAULT_TOOLS = [
 ]
 PC_TOOLS = [
     "pc_run", "pc_open", "pc_list_files", "pc_read_file", "pc_write_file", "pc_media",
-    "pc_window", "pc_look", "pc_click", "pc_type", "pc_keys", "jarvis_remind", "jarvis_call", "jarvis_make",
+    "pc_window", "pc_look", "pc_click", "pc_type", "pc_keys", "pc_info", "pc_find_files", "pc_move_file", "pc_delete_file", "pc_message",
+    "jarvis_remind", "jarvis_reminders", "jarvis_date", "jarvis_call", "jarvis_make",
 ]
 HAND_DOWNLOADS = [
     ("https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-1.4.0.tgz",
@@ -206,6 +207,7 @@ def main() -> int:
     settings = {
         "agent.default_agent": "orchestrator",
         "agent.max_turns": "25",
+        "intelligence.temperature": "0.3",  # small models call the wrong tool when they are creative
         "tools.enabled": ",".join(enabled),
         "tools.mcp.enabled": "true",
         "tools.mcp.servers": str(servers_path),
@@ -220,6 +222,7 @@ def main() -> int:
             for copy in (soul, shipped):
                 shutil.copyfile(HERE / "SOUL.md", copy)
         settings["memory_files.persona_name"] = PERSONA
+        settings["system_prompt.soul_max_chars"] = "8000"  # the default cuts our persona off
     for key, value in settings.items():
         subprocess.run([jarvis, "config", "set", key, value], check=True)
 

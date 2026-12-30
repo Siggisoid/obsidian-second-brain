@@ -45,10 +45,12 @@ BETTER = re.compile(r"(?:mache?|überarbeite|verbessere?) .*\b(?:besser|genauer|
 PROGRESS = re.compile(r"(?:wie weit bist du|bist du (?:schon |bald )?fertig|was machst du(?: gerade)?|woran arbeitest du|wie lange (?:brauchst du|dauert (?:es|das)))"
                       r"(?: noch| damit| schon| gerade)*")
 HALT = re.compile(r"(?:brich|breche) (?:die arbeit|den auftrag|das|alles) ab|(?:stoppe?|beende) (?:die arbeit|den auftrag)|hör auf (?:zu arbeiten|damit)")
+PC, DOWN = r"(?:(?:den |meinen )?(?:pc|rechner|computer))", r"(?:herunter|runter)fahren"
+NUMBERS = {"einer": 1, "zwei": 2, "drei": 3, "fünf": 5, "zehn": 10, "fünfzehn": 15, "zwanzig": 20, "dreissig": 30}
 CLOSE = [rf"(?:schließ|schließe|schliess|schliesse|beende) {THING}", rf"(?:mach|mache) {THING} zu",
          rf"{THING} (?:schließen|beenden|zumachen)"]
 # What only the language model can sort out.
-VAGUE = re.compile(r"\b(?:und|oder|tab|tabs|ordner|datei|link|seite|notiz|licht|neue[nrs]?|alle|dich|selbst|fenster)\b")
+VAGUE = re.compile(r"\b(?:und|oder|tab|tabs|ordner|datei|link|seite|notiz|licht|neue[nrs]?|alle|alles|ausser|dich|selbst|fenster|ding|das|dem|mit|beide[ns]?|andere[nrs]?)\b")
 
 
 def politely(answer: str) -> str:
@@ -80,6 +82,14 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         if hit := re.fullmatch(pattern, said):
             site, words = hit.groups() if hit[1] in SEARCH else hit.groups()[::-1]
             return "pc_open", {"target": SEARCH[site] + quote_plus(words)}, f"Ich suche {words}."
+    if re.fullmatch(rf"(?:doch )?nicht {DOWN}|{DOWN} abbrechen|(?:lass )?{PC} an(?:lassen)?", said):
+        return "pc_run", {"command": "shutdown /a"}, "Gut, der Rechner bleibt an."
+    if off := re.fullmatch(rf"(?:fahre?|schalte?|mache?) {PC} (?:in (?P<n>\w+) (?P<unit>minuten?|stunden?) )?(?:runter|herunter|aus)|{PC} (?:ausschalten|{DOWN})", said):
+        wait = NUMBERS.get(off["n"] or "", off["n"] or "1")
+        if str(wait).isdecimal():
+            minutes = int(wait) * (60 if (off["unit"] or "").startswith("stunde") else 1)
+            return "pc_run", {"command": f"shutdown /s /t {minutes * 60}"}, (
+                f"In {minutes} Minuten" if minutes > 1 else "In einer Minute") + " geht der Rechner aus, Sir. Sonst sagen Sie: Nicht herunterfahren."
     if PROGRESS.fullmatch(said):
         return "progress", {}, ""
     if HALT.fullmatch(said):

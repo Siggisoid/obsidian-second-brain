@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 # Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
 # Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
-"""Catches answers that claim something was done although no tool ran, and answers that give
-up. Small models do both.
+"""Catches answers that claim or promise something although no tool ran, and answers that
+give up. Small models do all three.
 
 OpenJarvis writes every turn with its tool calls to traces.db before it answers.
 """
@@ -17,65 +17,97 @@ from pathlib import Path
 
 DONE = (r"(?:geöffnet|gestartet|geschlossen|gestellt|gesetzt|gemacht|erstellt|gebaut|gemalt|gezeichnet|gespeichert|"
         r"notiert|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|kopiert|gedrückt|geklickt|"
-        r"eingegeben|abgespielt|eingeschaltet|ausgeschaltet|ausgeführt|heruntergefahren|fertiggestellt|erledigt)")
+        r"eingegeben|abgespielt|eingeschaltet|ausgeschaltet|ausgeführt|heruntergefahren|fertiggestellt|erledigt|"
+        r"minimiert|maximiert|hinzugefügt|eingetragen|entfernt|aktualisiert|umbenannt|stummgeschaltet|heruntergeregelt)")
 CLAIM = re.compile(
     rf"\bich habe\b(?!.{{0,80}}\bnicht\b)[^.!?]{{0,120}}\b{DONE}\b"
-    rf"|\b(?:wurde|wurden|ist|sind|wird)(?: jetzt| nun| gerade)? {DONE}\b"
-    r"|^(?:gut, |okay, )?ich (?:öffne|starte|schließe|spiele|stelle|baue|male|zeichne|speichere|rufe|führe|drücke|klicke|"
-    r"merke|notiere|lösche|schreibe|setze)\b|^(?:erledigt|fertig)\b", re.I)
+    rf"|\b(?:wurde|wurden|ist|sind|wird)(?: [\w-]+){{0,4}} {DONE}\b"
+    r"|^(?:erledigt|fertig|notiert|gespeichert)\b", re.I)
+# "Ich bringe Discord nach vorn", "Dann schaue ich nach": a step that is still to come.
+STATES = (r"(?:habe|hatte|hätte|würde|könnte|konnte|möchte|wäre|dürfte|sollte|wollte|müsste|brauche|bräuchte|verstehe|sehe|denke|glaube|finde|"
+          r"fände|kenne|bleibe|freue|hoffe|höre|vermute|empfehle|schlage|nenne|meine|wette|stehe|warte|wünsche|heiße|liebe|danke|bitte|"
+          r"schätze|gestehe|fürchte|dachte|sage|laufe|arbeite|melde|wüsste|gebe|rate|fühle|ahne|bedaure|bevorzuge|halte|lebe|esse|tue|eine|keine)")
+PROMISE = re.compile(rf"\bich (?!{STATES}\b)\w+e\b|\b(?!{STATES}\b)\w+e ich\b|\blass(?:en sie)? mich\b|\bich muss (?:erst|zuerst|noch|nun|jetzt)\b", re.I)
+LOOKS = re.compile(r"\bich (?:prüfe|überprüfe|schau\w*|suche|recherchiere|rufe|muss (?:erst|zuerst|noch))\b|\blass(?:en sie)? mich\b", re.I)
+ASKS = re.compile(r"\b(?:soll ich|möchtest du|möchten sie|willst du|wollen sie|darf ich)\b[^?]*\?\s*$", re.I)
 GIVES_UP = re.compile(
     r"\b(?:kann|konnte|könnte)\b[^.!?]{0,80}\b(?:nicht|kein\w*)\b|\b(?:nicht möglich|unmöglich|nicht in der lage|keinen zugriff|keine möglichkeit"
     r"|nicht gefunden|nichts gefunden|weiß ich (?:leider )?nicht|text-assistent|sprachmodell)\b|\bhabe? (?:leider )?(?:kein\w*|nicht)\b[^.!?]{0,40}"
     r"\b(?:werkzeug|zugriff|funktion|informationen?|gefunden)\b", re.I)
 NO_ORDER = re.compile(r"\?\s*$|^\s*(?:\[Result of|wer|was|wann|wo|wie|wieso|warum|welche|erzähl|erklär)", re.I)
+IN_HAND = {"jarvis_make", "jarvis_remind", "jarvis_call"}  # after these a promise is true
 AGAIN = ("You called no tool, so nothing has happened yet. Call the right tool now. "
-         "If there is none, say in one sentence, in my language, that you did not do it.")
+         "If there is none, say in one sentence, in my language, that you did not do it. If I only wanted to talk, give your answer again without promising anything.")
+GO_ON = ("You stopped in the middle. Do what you just announced now, with the tools, until my order is done. "
+         "Then tell me the outcome in one sentence, in my language.")
+DECIDE = ("Do not ask, decide: take what I most likely mean and do it now, with a tool. Ask only if you would have to guess "
+          "whom something is for, or if it cannot be undone.")
 OTHER_WAY = ("Do not give up yet. You operate this computer, so find another way and do it now, with a tool: pc_open with the full "
              "https:// address if there is no program, web_search to find an address, an answer or how something is done, pc_look and then "
-             "pc_click, pc_type or pc_keys to work in a program, pc_run for a command, jarvis_make for anything that has to be made. "
+             "pc_click, pc_type or pc_keys to work in a program, pc_find_files for a file, pc_run for a command, jarvis_make for anything that has to be made. "
              "One tool failed: take a different one. What I declined stays declined. Only if every way is closed, say in one sentence, in my language, what you tried.")
 TRIES = 3
-NOTHING_DONE = "Das habe ich nicht geschafft, es ist nichts passiert. Sag es bitte noch einmal mit anderen Worten."
+NOTHING_DONE = "Das habe ich nicht geschafft, es ist nichts passiert. Sagen Sie es bitte noch einmal mit anderen Worten."
 
 
-def used_tool(database: Path, query: str) -> bool | None:
-    """Whether a tool ran in the newest turn with this text. None: not recorded."""
+def tool_messages(tool: str, args: dict, result: str, key: str = "0") -> list[dict]:
+    """One tool call and its result, as they stand in a talk."""
+    call = {"id": f"call_{key}", "type": "function", "function": {"name": tool, "arguments": json.dumps(args, ensure_ascii=False)}}
+    return [{"role": "assistant", "content": "", "tool_calls": [call]},
+            {"role": "tool", "content": result[:1500], "name": tool, "tool_call_id": call["id"]}]
+
+
+def tools_used(database: Path, query: str) -> list[dict] | None:
+    """The tool calls of the newest turn with this text, with their results. None: not recorded."""
     try:
         with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True, timeout=2)) as db:
             turn = db.execute("SELECT trace_id FROM traces WHERE query = ? ORDER BY rowid DESC LIMIT 1", (query,)).fetchone()
-            return turn and bool(db.execute(
-                "SELECT 1 FROM trace_steps WHERE trace_id = ? AND step_type = 'tool_call' LIMIT 1", turn).fetchone())
+            steps = turn and db.execute("SELECT id, input, output FROM trace_steps WHERE trace_id = ? AND step_type = 'tool_call' ORDER BY id", turn).fetchall()
     except sqlite3.Error:
         return None
+    if steps is None:
+        return None
+    return [message for key, given, came in steps for message in
+            tool_messages(json.loads(given)["tool"], json.loads(given).get("arguments") or {}, str(json.loads(came).get("result", "")), str(key))]
 
 
-def checked(complete: Callable[[bytes], bytes], body: bytes, database: Path) -> bytes:
-    """Answer a chat request with `complete`. An answer that claims too much or gives up goes back, TRIES times at most."""
-    raw = complete(body)
+def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) -> str | None:
+    """What to tell the model about its answer. `used`: its tools for this answer, `before`: for the order until then."""
+    is_order = not NO_ORDER.search(order)
+    if used is not None:
+        done = before + used
+        waits = done and (done[-1]["name"] in IN_HAND or done[-1]["content"].startswith("Waiting for"))
+        if not waits and (PROMISE if is_order else LOOKS).search(said):
+            return GO_ON if used else AGAIN
+        if is_order and not done:
+            if CLAIM.search(said):
+                return AGAIN
+            if ASKS.search(said):
+                return DECIDE
+    return OTHER_WAY if GIVES_UP.search(said) and not said.endswith("?") else None
 
-    def problem(answer: dict, query: str) -> str | None:
-        said = re.sub(r"<think>.*?</think>", "", answer["choices"][0]["message"]["content"] or "", flags=re.S).strip()
-        if CLAIM.search(said) and not NO_ORDER.search(query) and used_tool(database, query) is False:
-            return AGAIN
-        return OTHER_WAY if GIVES_UP.search(said) and not said.endswith("?") else None
 
-    try:
-        request, answer = json.loads(body), json.loads(raw)
-        order = request["messages"][-1]["content"]
-        wrong = None if order.startswith("[Result of") else problem(answer, order)
-        tries = 1 if NO_ORDER.search(order) else TRIES  # a question may stay open, after one look
-    except (AttributeError, KeyError, IndexError, TypeError, ValueError):
-        return raw  # nothing this check understands
-    for _ in range(tries):
-        if not wrong:
+def checked(complete: Callable[[dict], dict], request: dict, database: Path) -> tuple[dict, list[dict]]:
+    """Answer a chat request with `complete`; also returns the tool calls. An answer that claims, promises or
+    gives up goes back, TRIES times at most."""
+    answer, order = complete(request), request["messages"][-1]["content"]
+    asked, done = order, []
+    tries = 1 if NO_ORDER.search(order) else TRIES  # a question may stay open, after one look
+    while True:
+        content = answer["choices"][0]["message"]["content"] or ""
+        said = re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
+        used = tools_used(database, asked)
+        wrong = problem(said, order, used, done)
+        done += used or []
+        if not wrong or not tries:
             break
-        request["messages"] += [{"role": "assistant", "content": answer["choices"][0]["message"]["content"]},
-                                {"role": "user", "content": wrong}]
+        tries, asked = tries - 1, wrong
+        request = {**request, "messages": [*request["messages"], *(used or []), {"role": "assistant", "content": content},
+                                           {"role": "user", "content": wrong}]}
         try:
-            answer = json.loads(complete(json.dumps(request).encode()))
-            wrong = problem(answer, wrong)
-        except (OSError, KeyError, IndexError, TypeError, ValueError):
+            answer = complete(request)
+        except OSError:
             break
-    if wrong == AGAIN:
+    if wrong == AGAIN and CLAIM.search(said):
         answer["choices"][0]["message"]["content"] = NOTHING_DONE
-    return json.dumps(answer).encode()
+    return answer, done

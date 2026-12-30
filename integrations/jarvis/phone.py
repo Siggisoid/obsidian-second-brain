@@ -162,7 +162,7 @@ class Call(pj.Call):
 
     def check_pin(self) -> bool:
         pin = self.phone.config["pin"]
-        self.say("Hier ist Jarvis. Bitte gib deine Pin ein.")
+        self.say("Hier ist Jarvis. Bitte geben Sie Ihre Pin ein.")
         for left in range(TRIES - 1, -1, -1):
             self.wait(20, lambda: len(self.digits) >= len(pin) or "#" in self.digits)
             given, self.digits = self.digits.strip("#*"), ""
