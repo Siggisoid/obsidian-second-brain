@@ -142,7 +142,7 @@ It asks for the token and stores it in `~/.openjarvis/jarvis-mcp.json`, readable
 
 ## What he can do on Windows
 
-Open programs, websites and searches, bring what is already open to the front, close, shrink and place windows ("Chrome links, Editor rechts", "alles zu außer Spotify"), set the volume of the computer or of one program, the brightness, and skip songs. Read the screen, click, type and press keys. Find, read, write, move and delete your files (deleted ones go to the recycle bin), tell you about the computer (temperature, memory, network), run commands, and write to people in Discord and WhatsApp. "Schick mir das aufs Handy" sends a text or file through your Telegram bot. Reminders can be listed, changed and cancelled.
+Open programs, websites and searches, bring what is already open to the front, close, shrink and place windows ("Chrome links, Editor rechts", "alles zu außer Spotify"), set the volume of the computer or of one program, the brightness, and skip songs. Play a certain song or video. Read the screen, click, type and press keys. Find, read, write, move and delete your files (deleted ones go to the recycle bin, and he can bring them back), tell you about the computer (temperature, memory, network), run commands, and write to people in Discord and WhatsApp. "Schick mir das aufs Handy" sends a text or file through your Telegram bot. Reminders can be listed, changed and cancelled.
 
 What asks first: messages to people, deleting, commands that change something, shutting down, programs and files outside your own folders, and buttons such as "Kaufen". Looking, reading and writing text files in your own folders does not.
 
