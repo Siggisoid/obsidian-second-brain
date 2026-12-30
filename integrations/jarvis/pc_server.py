@@ -62,6 +62,14 @@ def pc_media(action: str, app: str = "") -> str:
 
 
 @mcp.tool()
+def pc_play(what: str, app: str = "") -> str:
+    """Play a certain song, artist, playlist, kind of music or video: finds it and starts it. what: "Blinding Lights The Weeknd",
+    "ruhige Musik zum Lernen", "neuestes Video von Kurzgesagt". app: "spotify" for music, "youtube" for videos.
+    Only pause or go on with what is already there: pc_media."""
+    return propose("pc_play", what=what, **({"app": app} if app else {}))
+
+
+@mcp.tool()
 def pc_window(action: str, name: str, but: str = "") -> str:
     """Control open windows. action: "show" (bring to the front), "minimize", "restore", "maximize", "close", "left" or
     "right" (half of the screen), "middle", "side by side" (all of them next to each other), "other screen".
@@ -94,7 +102,7 @@ def pc_type(text: str) -> str:
 def pc_keys(keys: str, times: int = 1) -> str:
     """Press one key or shortcut in the front window, `times` times. Everywhere: "enter", "ctrl+s" save, "ctrl+z" undo,
     "ctrl+c", "ctrl+v", "ctrl+a". Browser: "ctrl+w" closes the tab, "ctrl+tab" next tab, "ctrl+f" find, "alt+left" back,
-    "f5" reload, "pagedown" scroll. "Steuerung S" is "ctrl+s". Spotify: "ctrl+s" shuffle, "ctrl+r" repeat. YouTube: "k" pause and play, "f" full screen on and off, ">" faster, "<" slower, "l" 10 seconds forward, "j" 10 seconds back, "m" mute."""
+    "f5" reload, "pagedown" scroll. "Steuerung S" is "ctrl+s". Spotify: "ctrl+s" shuffle, "ctrl+r" repeat. YouTube: "k" pause and play, "f" full screen on and off, ">" faster, "<" slower, "l" 10 seconds forward (two minutes: times=12), "j" 10 seconds back, "m" mute."""
     return propose("pc_keys", keys=keys, **({"times": str(times)} if times != 1 else {}))
 
 
@@ -235,7 +243,7 @@ def jarvis_make(task: str, improve: bool = False) -> str:
     """Make something that takes longer, alone and in the background, for minutes or hours: 3D objects in Blender (a hand,
     a house with real measurements), programs, games, web pages, documents, tables, calculations. The result opens on the
     user's screen and you tell them when it is done. task: everything the user wants, in full sentences.
-    improve=true changes the newest result, or the one you are working on ("mach die Beine dicker", "und in lila")."""
+    improve=true changes the newest result, or the one you are working on (any wish about it, passed on in the user's words)."""
     try:
         return call_face("/make", {"task": task, "improve": improve})["result"]
     except (OSError, KeyError):

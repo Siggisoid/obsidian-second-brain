@@ -7,6 +7,7 @@ is_harmless allows, otherwise only after the user approved exactly this action."
 
 import difflib
 import functools
+import gzip
 import json
 import os
 import platform
@@ -15,9 +16,11 @@ import shutil
 import signal
 import subprocess
 import time
+import urllib.request
 from collections import deque
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote, quote_plus, unquote
 
 import pc_windows
 from app_match import JUNK, best_app, norm
@@ -57,6 +60,7 @@ def console_encoding() -> str | None:
 
 def pc_run(command: str) -> str:
     # Small models forget to call PowerShell for its commands.
+    command = re.sub(r"(?i)^powershell(?:\.exe)? (?=(?:Get|Set|Start|Stop|New|Remove|Restart|Enable|Disable)-)", "", command)
     is_powershell = os.name == "nt" and re.match(r"(?:[A-Z][a-z]+-[A-Z]\w+|\$|\()", command)
     process = subprocess.Popen(
         ["powershell", "-NoProfile", "-Command", command] if is_powershell else command, shell=not is_powershell, cwd=Path.home(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -168,7 +172,7 @@ def pc_open(target: str, browser: str = "") -> str:
             program = pc_windows.browser(browser)
         except (OSError, ValueError) as exc:
             os.startfile(target)
-            return f"Opened {target} in the usual browser. {exc}"
+            return f"Opened {target} in the usual browser, because {exc}"
         subprocess.Popen([program, target], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return f"Opened {target} in {browser}."
     path = own_path(target)
@@ -200,7 +204,8 @@ SHOWN = TEXTS | {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".mp3
 
 def own_path(text: str) -> Path:
     """A path as the language model writes it. It does not know the user's name, so C:\\Users\\Somebody means the home folder."""
-    text = re.sub(r"(?i)^file:/*(?=[a-z]:|/)", "", text)
+    if text.lower().startswith("file:"):
+        text = unquote(re.sub(r"(?i)^file:/*(?=[a-z]:|/)", "", text))
     path = Path(re.sub(r"(?i)^(?:%userprofile%|\$env:userprofile|\$home)", "~", text)).expanduser()
     parts = re.match(r"(?i)[a-z]:[\\/]users[\\/][^\\/]+[\\/]?(.*)", text)
     return Path.home() / parts[1].replace("\\", "/") if parts and not path.exists() else path
@@ -336,8 +341,10 @@ def pc_window(action: str, name: str, but: str = "") -> str:
 
 def pc_look(window: dict) -> str:
     others = [w["title"] for w in pc_windows.windows() if w["handle"] != window["handle"]]
-    names = dict.fromkeys(i["name"] for i in pc_windows.look(window["handle"]))
-    return f"In front: {window['title']}\nBehind it: {'; '.join(others) or 'nothing'}\nIt shows:\n" + "\n".join(names)
+    items = pc_windows.look(window["handle"])
+    names, text = dict.fromkeys(i["name"] for i in items if i["name"]), max((i.get("text") or "" for i in items), key=len, default="")
+    return (f"In front: {window['title']}\nBehind it: {'; '.join(others) or 'nothing'}\n" + (f"The text in it:\n{text}\n" if text.strip() else "")
+            + "It shows:\n" + "\n".join(names))
 
 
 def pc_click(name: str, window: dict) -> str:
@@ -396,6 +403,45 @@ def pc_message(app: str, text: str, to: str = "") -> str:
     return f"Sent to {to or title} in {app}: {text}"
 
 
+def first_video(what: str) -> tuple[str, str]:
+    """Number and title of the first video YouTube finds, or of the newest one."""
+    newest = re.search(r"\bneu(?:e|es|este[ns]?)\b", what, re.I)
+    words = re.sub(r"(?i)\b(?:das |die )?(?:neu(?:e|es|este[ns]?)|video|youtube|von|auf)\b", " ", what) if newest else what
+    url = f"https://www.youtube.com/results?search_query={quote_plus(' '.join(words.split()))}{'&sp=CAI%253D' if newest else ''}"
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Cookie": "SOCS=CAI", "Accept-Encoding": "gzip"})
+    with urllib.request.urlopen(request, timeout=20) as res:
+        page = res.read(10_000_000)
+        page = (gzip.decompress(page) if res.headers.get("Content-Encoding") == "gzip" else page).decode("utf-8", "replace")
+    hit = re.search(r'"videoRenderer":\{"videoId":"([\w-]{11})".{0,3000}?"title":\{"runs":\[\{"text":("(?:[^"\\]|\\.)*")', page)
+    if not hit:
+        raise ValueError(f"YouTube shows no video for {what}. Try other words.")
+    return hit[1], json.loads(hit[2])
+
+
+def pc_play(what: str, app: str = "") -> str:
+    """Play a song, an artist or a video that is named. Spotify if it is there, else YouTube."""
+    if app and norm(app) not in {"spotify", "youtube"}:
+        raise ValueError("This plays on spotify or youtube. Elsewhere use pc_open, pc_look and pc_click.")
+    if norm(app) == "youtube" or not best_app("spotify", start_menu()):
+        video, title = first_video(what)
+        pc_open(f"https://www.youtube.com/watch?v={video}")
+        return f"Playing on YouTube: {title}"
+    pc_open(f"spotify:search:{quote(what[:80])}")
+    words, play = norm(what).split(), re.compile(r"(?i)\b(?:play|abspielen|wiedergeben|wiedergabe)\b")
+    for _ in range(4):
+        time.sleep(1.5)
+        try:
+            window = pc_windows.find_window("spotify", pc_windows.windows())
+            items = [i for i in pc_windows.look(window["handle"]) if play.search(i["name"])]
+        except (ValueError, RuntimeError):  # still starting
+            continue
+        if best := max(items, key=lambda i: sum(w in norm(i["name"]) for w in words), default=None):
+            pc_windows.focus(window["handle"])
+            pc_windows.click(best["x"], best["y"])
+            return f"Playing on Spotify: {what}"
+    return f"Spotify shows the search for {what}, but nothing plays yet. pc_look, then pc_click on the song."
+
+
 NO_SUCH_APP = ("There is no app or file called {}. Do not give up: is it a website? Then call pc_open with its full address, "
                "starting with https://. You do not know the address: find it with web_search. Files: pc_list_files shows what is there.")
 MAX_FREE_URL = 200
@@ -403,15 +449,16 @@ RISKY_WINDOW = re.compile(  # typing here runs programs
     r"ConsoleWindowClass|CASCADIA|#32770|PowerShell|Eingabeaufforderung|Terminal|Visual Studio Code|Registrierungs", re.I)
 RISKY_LABEL = re.compile(
     r"kauf|bezahl|bestell|send|löschen|entfern|überweis|abonnier|deinstall|format|buy|pay|order|delete|remove|erlauben", re.I)
-OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times"}, "pc_message": {"to"}}
+OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times"}, "pc_message": {"to"}, "pc_play": {"app"}}
 WINDOW_SIZES = {"minimize": 6, "maximize": 3, "restore": 9}
 PLACINGS = ["left", "right", "middle", "side by side", "other screen"]
 # These act on the window in front. It is fixed when Jarvis asks, so that what the
 # user approves is also where it happens.
 IN_WINDOW = {"pc_look", "pc_click", "pc_type", "pc_keys"}
-WINDOWS_ONLY = IN_WINDOW | {"pc_media", "pc_window", "pc_info", "pc_delete_file", "pc_message"}
+WINDOWS_ONLY = IN_WINDOW | {"pc_media", "pc_window", "pc_info", "pc_delete_file", "pc_message", "pc_play"}
 ACTIONS = {
     "pc_media": (pc_media, "Ton und Medien steuern", ["action"]),
+    "pc_play": (pc_play, "Abspielen", ["what"]),
     "pc_window": (pc_window, "Fenster steuern", ["action", "name"]),
     "pc_look": (pc_look, "Bildschirm lesen", []),
     "pc_click": (pc_click, "Klicken", ["name"]),
@@ -434,17 +481,21 @@ ACTIONS = {
 # A PowerShell line that only asks: Get-Process | Sort-Object CPU -Descending | Select-Object -First 5
 WORD = r"""[^|;&<>`$(){}\\\r\n"']"""
 ONLY_LOOKS = re.compile(
-    rf"""(?:powershell(?:\.exe)?(?: -NoProfile)? -Command ")?\s*(Get-(?:Process|CimInstance|PSDrive|Volume|PhysicalDisk|NetAdapter|NetIPAddress|Service|Date|Uptime|HotFix|ComputerInfo)\b{WORD}*"""
+    rf"""(?:powershell(?:\.exe)?(?: (?:-NoProfile )?-Command "| ))?\s*(Get-(?:Process|Printer|PrintJob|CimInstance|PSDrive|Volume|PhysicalDisk|NetAdapter|NetIPAddress|Service|Date|Uptime|HotFix|ComputerInfo)\b{WORD}*"""
     rf"""(?:\|\s*(?:Select-Object|Sort-Object|Format-Table|Format-List|Measure-Object|Out-String)\b{WORD}*)*)"?""", re.I)
 
 
 def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
     """Runs without asking. What stays is what could run code, destroy, buy or send,
     because web pages and notes can talk the language model into things."""
+    if tool == "pc_play":
+        return len(args["what"]) <= 100  # a long search could carry a note out
     if tool in {"pc_media", "pc_window", "pc_look", "pc_info", "pc_find_files"}:
         return True
     if tool == "pc_run":
         if args["command"].strip().lower() in {"shutdown /a", "rundll32.exe user32.dll,lockworkstation"}:
+            return True
+        if re.fullmatch(r"(?i)\s*(?:tasklist(?: \| findstr (?:/i )?\"?[\w.]+\"?)?|ping (?:-n \d )?(?:google\.(?:com|de)|8\.8\.8\.8|1\.1\.1\.1|192\.168\.\d+\.\d+))\s*", args["command"]):
             return True
         looks = ONLY_LOOKS.fullmatch(args["command"].strip())
         return bool(looks) and not re.search(r"\s-c(?!lass)", looks[1], re.I)  # -ComputerName, -CimSession: only this computer
@@ -478,6 +529,7 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
 # What a language model tries on the command line although a tool does it better, and without asking.
 BETTER_TOOL = [(re.compile(rf"^\s*(?:cd [^&]+&&? *)?(?:powershell(?:\.exe)?(?: -\w+)* [\"']?)?(?:{commands})", re.I | re.S), tool) for commands, tool in [
     (r"(?:mkdir|md)\b|New-Item\b.*Directory", "pc_new_folder"), (r"echo\b.*>|(?:Set|Add)-Content\b|Out-File\b|New-Item\b", "pc_write_file with the whole text"),
+    (r"notepad(?:\.exe)?\b", "pc_write_file with the whole text to save something, pc_open to show it"),
     (r"(?:move|ren|rename|mv|Move-Item|Rename-Item)\b", "pc_move_file"), (r"(?:del|rm|rmdir|rd|erase|Remove-Item)\b", "pc_delete_file"),
     (r"(?:explorer(?:\.exe)?|start|Start-Process|xdg-open)\b(?!.*-Verb Print)", "pc_open"), (r"echo\b", "words, not a command: say it"), (r"(?:type|cat|Get-Content)\b", "pc_read_file"),
     (r"(?:dir|ls|tree|find|where)\b", "pc_list_files or pc_find_files"),
@@ -494,6 +546,8 @@ def prepare(tool: str, args: dict) -> dict:
     if tool in WINDOWS_ONLY and os.name != "nt":
         raise ValueError(f"{tool} needs Windows")
     describe(tool, args)  # refuse what the window could not show
+    if tool == "pc_message" and not args["text"].strip():
+        raise ValueError("The message is empty. Put the words to send in text.")
     if tool == "pc_open" and DOMAIN.fullmatch(args["target"].lower()) and not own_path(args["target"]).exists():
         args = {**args, "target": f"https://{args['target']}"}
     if tool == "pc_run" and (better := next((name for command, name in BETTER_TOOL if command.match(args["command"])), None)):

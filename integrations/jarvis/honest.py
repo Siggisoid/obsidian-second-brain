@@ -22,12 +22,12 @@ DONE = (r"(?:geöffnet|gestartet|geschlossen|gestellt|gesetzt|gemacht|erstellt|g
 MY_CLAIM = re.compile(rf"\bich habe\b(?!.{{0,80}}\bnicht\b)[^.!?]{{0,120}}\b{DONE}\b", re.I)
 CLAIM = re.compile(
     rf"{MY_CLAIM.pattern}|\b(?:wurde|wurden|ist|sind|wird)(?: [\w-]+){{0,4}} {DONE}\b"
-    r"|^(?:erledigt|fertig|notiert|gespeichert)\b", re.I)
+    r"|^(?:erledigt|fertig|notiert|gespeichert)\b|\b(?:läuft|laufen|steht) (?:jetzt|nun|wieder)\b|\bich habe die situation\b|\bbereit(?: für|,) ihre\b|\bwarte auf ihre\b", re.I)
 # "Ich bringe Discord nach vorn", "Dann schaue ich nach": a step that is still to come.
 STATES = (r"(?:habe|hatte|hätte|würde|könnte|konnte|möchte|wäre|dürfte|sollte|wollte|müsste|brauche|bräuchte|verstehe|sehe|denke|glaube|finde|"
           r"fände|kenne|bleibe|freue|hoffe|höre|vermute|empfehle|schlage|nenne|meine|wette|stehe|warte|wünsche|heiße|liebe|danke|bitte|"
           r"schätze|gestehe|fürchte|dachte|sage|laufe|arbeite|melde|wüsste|gebe|rate|fühle|ahne|bedaure|bevorzuge|halte|lebe|esse|tue|eine|keine)")
-PROMISE = re.compile(rf"\bich (?!{STATES}\b)\w+e\b|\b(?!{STATES}\b)\w+e ich\b|\blass(?:en sie)? mich\b|\bich muss (?:erst|zuerst|noch|nun|jetzt)\b", re.I)
+PROMISE = re.compile(rf"\bich (?!{STATES}\b)\w+e\b|\b(?!{STATES}\b)\w+e ich\b|\bich (?:schreib|öffn|mach|such|start|schick|spiel)\b|\blass(?:en sie)? mich\b|\bich muss (?:erst|zuerst|noch|nun|jetzt)\b", re.I)
 LOOKS = re.compile(r"\bich (?:prüfe|überprüfe|schau\w*|suche|recherchiere|rufe|muss (?:erst|zuerst|noch))\b|\blass(?:en sie)? mich\b", re.I)
 ASKS = re.compile(r"\b(?:soll ich|möchtest du|möchten sie|willst du|wollen sie|darf ich)\b[^?]*\?\s*$", re.I)
 GIVES_UP = re.compile(
@@ -35,15 +35,15 @@ GIVES_UP = re.compile(
     r"|nicht gefunden|nichts gefunden|weiß ich (?:leider )?nicht|text-assistent|sprachmodell)\b|\bhabe? (?:leider )?(?:kein\w*|nicht)\b[^.!?]{0,40}"
     r"\b(?:werkzeug|zugriff|funktion|informationen?|gefunden)\b", re.I)
 # "Kannst du das reparieren?" is an order, "Wie warm ist es?" is not.
-NO_ORDER = re.compile(r"^(?!.*\b(?:kannst|könntest|würdest) du\b).*\?\s*$|^\s*(?:\[Result of|(?:und |jarvis,? |ey |hey |du,? )*(?:wer|was|wann|wo|wie|wieso|warum|welche|erzähl|erklär)\w*\b(?!.*[.!] ?\w))", re.I | re.S)
+NO_ORDER = re.compile(r"^(?!.*\b(?:kannst|könntest|würdest) du\b).*\?\s*$|^\s*(?:\[Result of|(?:und |jarvis,? |ey |hey |du,? )*(?:wer|was|wann|wo|wie|wieso|warum|welche|erzähl|erklär)\w*\b(?!.*[.!?] ?\w))", re.I | re.S)
 TO_DO = re.compile(r"\b(?:mach|öffne|start|stell|schreib|such|zeig|spiel|lösch|erinner|pack|leg|schick|dreh|speicher|druck|schließ|schliess|hol|nimm|klick|drück|häng"
                    r"|trag|streich|kopier|verschieb|bau|mal|rechne|lies|les|guck|kuck|schau|check|ruf|installier|fahr|kill|merk|notier|setz|tipp|geh|wechsel|spul"
-                   r"|weck|vergleich|räum|sortier|änder|korrigier|reparier|überspring|weiter|lauter|leiser|heller|dunkler|wieder|zurück|pause|rückgängig|nochmal|noch|zweimal|mehr)(?:e|st|en)?\b", re.I)
+                   r"|weck|vergleich|räum|sortier|änder|korrigier|reparier|überspring|weiter|lauter|leiser|heller|dunkler|wieder|zurück|pause|rückgängig|nochmal|noch|zweimal|mehr|brauch)(?:e|st|en)?\b", re.I)
 ONLY_LOOKED = {"obsidian_search", "obsidian_read_note", "pc_find_files", "pc_list_files", "pc_read_file", "pc_look", "pc_info", "web_search", "jarvis_date", "think"}
-CHANGED = re.compile(r"\b(?:gespeichert|notiert|gelöscht|geändert|gestrichen|ergänzt|hinzugefügt|eingetragen|entfernt|aktualisiert|steh(?:t|en) (?:jetzt|nun))\b", re.I)
+CHANGED = re.compile(r"\b(?:gespeichert|notiert|gelöscht|geändert|gestrichen|ergänzt|hinzugefügt|eingetragen|entfernt|aktualisiert|geworfen|aufgeräumt|sortiert|verschoben|umbenannt|ausgeführt|steh(?:t|en) (?:jetzt|nun))\b", re.I)
 IN_HAND = {"jarvis_make", "jarvis_remind", "jarvis_call"}  # after these a promise is true
 AGAIN = ("You called no tool, so nothing has happened yet. Do not announce it, do it: your answer has to be a tool call. Is it about something you "
-         "make or made? jarvis_make with improve=true. Something to look up? web_search. A list, file or note? pc_find_files and obsidian_search. "
+         "make or made? jarvis_make with improve=true. Something to look up? web_search. Pause, go on, back or forward in music or a video? pc_media, pc_play or pc_keys. A list, file or note? pc_find_files and obsidian_search. "
          "A joke, an idea, an explanation or a chat? Then no tool: give it to me right away, without announcing anything.")
 GO_ON = ("You stopped in the middle. Do what you just announced now, with the tools, until my order is done. "
          "Then tell me the outcome in one sentence, in my language.")
@@ -132,6 +132,6 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path, ord
             answer = complete({**request, "messages": messages})
         except OSError:
             break
-    if wrong == AGAIN and (CLAIM.search(said) or LOOKS.search(said)):
+    if wrong == AGAIN and (CLAIM.search(said) or LOOKS.search(said) or PROMISE.search(said) and TO_DO.search(order)):
         answer["choices"][0]["message"]["content"] = NOTHING_DONE
     return answer, done

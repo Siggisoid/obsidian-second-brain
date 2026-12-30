@@ -757,3 +757,59 @@ def test_who_only_looked_has_changed_nothing(mind):
     assert mind("Such die Liste", ("Milch und Eier, Sir.", "pc_read_file")) == ("Milch und Eier, Sir.", 1)
     # Small talk that sounds like an order is asked once, not three times.
     assert mind("Zeig mal Charme", ("Aber gern, Sir.", ""), ("Immer doch, Sir.", "")) == ("Immer doch, Sir.", 2)
+
+
+def test_play_finds_the_video_and_starts_the_song(monkeypatch):
+    import gzip
+    import io
+
+    page = gzip.compress('x"videoRenderer":{"videoId":"4NRXx6U8ABQ","thumbnail":{},"title":{"runs":[{"text":"Blinding \\"Lights\\""}]}'.encode())
+    asked, opened = [], []
+
+    class Page(io.BytesIO):
+        headers = {"Content-Encoding": "gzip"}
+
+    monkeypatch.setattr(pc_actions.urllib.request, "urlopen", lambda request, timeout: asked.append(request.full_url) or Page(page))
+    monkeypatch.setattr(pc_actions, "pc_open", lambda target: opened.append(target))
+    monkeypatch.setattr(pc_actions, "start_menu", lambda: [{"Name": "Spotify", "AppID": "s"}])
+    monkeypatch.setattr(pc_actions.time, "sleep", lambda _: None)
+    assert pc_actions.pc_play("neuestes Video von Kurzgesagt", "youtube") == 'Playing on YouTube: Blinding "Lights"'
+    assert asked == ["https://www.youtube.com/results?search_query=Kurzgesagt&sp=CAI%253D"] and opened == ["https://www.youtube.com/watch?v=4NRXx6U8ABQ"]
+    clicked = []
+    shown = [{"name": n, "type": "Button", "x": x, "y": 1} for x, n in enumerate(["Suchen", "Play", "Play Blinding Lights by The Weeknd", "Play Save Your Tears"])]
+    monkeypatch.setattr(pc_actions.pc_windows, "windows", lambda: [{"handle": 1, "title": "Spotify Free", "program": "Spotify.exe", "class": ""}])
+    monkeypatch.setattr(pc_actions.pc_windows, "look", lambda handle: shown)
+    monkeypatch.setattr(pc_actions.pc_windows, "focus", lambda handle: None)
+    monkeypatch.setattr(pc_actions.pc_windows, "click", lambda x, y: clicked.append(x))
+    assert pc_actions.pc_play("Blinding Lights").startswith("Playing on Spotify") and clicked == [2] and opened[-1] == "spotify:search:Blinding%20Lights"
+    shown.clear()
+    assert "nothing plays yet" in pc_actions.pc_play("Queen")
+    assert pc_actions.is_harmless("pc_play", {"what": "Queen"}) and not pc_actions.is_harmless("pc_play", {"what": "x" * 101})
+
+
+def test_small_things_from_the_practice_talks():
+    from commands import understand
+
+    assert understand("Schließ alles außer Spotify")[:2] == ("pc_window", {"action": "close", "name": "all", "but": "spotify"})
+    assert understand("Mach alles zu bis auf Discord und Firefox")[1]["but"] == "discord und firefox"
+    assert understand("Spiel Bohemian Rhapsody auf Spotify")[:2] == ("pc_play", {"what": "bohemian rhapsody", "app": "spotify"})
+    assert str(pc_actions.own_path("file:///C:/x/referat%20vulkane.docx")).endswith("referat vulkane.docx")
+    for command in ("ping -n 4 google.com", "tasklist | findstr /i discord", "powershell Get-Printer | Select-Object Name, Status"):
+        assert pc_actions.is_harmless("pc_run", {"command": command}), command
+    for command in ("ping secret.evil.com", "tasklist & del x", "tasklist | findstr x > y", "ping 8.8.8.8 && calc"):
+        assert not pc_actions.is_harmless("pc_run", {"command": command}), command
+
+
+def test_what_stands_in_the_front_window_is_read(monkeypatch):
+    monkeypatch.setattr(pc_actions.pc_windows, "windows", lambda: [{"handle": 1, "title": "Unbenannt - Editor"}])
+    monkeypatch.setattr(pc_actions.pc_windows, "look", lambda handle: [{"name": "Datei", "type": "MenuItem"}, {"name": "", "type": "Document", "text": "print(1)"}])
+    assert "The text in it:\nprint(1)\nIt shows:\nDatei" in pc_actions.pc_look({"handle": 1, "title": "Unbenannt - Editor"})
+
+
+def test_a_new_wish_does_not_go_into_an_old_folder(monkeypatch, tmp_path):
+    old = tmp_path / "2026-12-01 3D-Hand"
+    old.mkdir()
+    monkeypatch.setattr(start.bench, "works", lambda: [old])
+    assert start.is_recent("ein Regal") and not start.is_about_newest("ein Regal")
+    start.os.utime(old, (0, 0))
+    assert not start.is_recent("ein Regal") and start.is_recent("Mach die Hand besser")

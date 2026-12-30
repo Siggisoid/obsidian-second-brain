@@ -89,6 +89,7 @@ calls: list[str] = []  # what Jarvis wants to tell the user by phone
 phone_state = {"text": "Startet", "seen": 0.0}
 talks: dict[str, list] = {}  # the talk of each channel
 deeds: dict[str, list] = {}  # the tools used for each order: who sees only his own words in a talk soon only talks
+spoken = {"words": ""}  # the newest order, word for word
 phone_process: list[subprocess.Popen] = []
 asked: dict[str, str] = {}  # the action a channel was asked about
 
@@ -273,6 +274,12 @@ def with_windows(text: str) -> str:
     return text + "\n\n[Open windows, front first, only for your information: " + ("; ".join(w["title"][:70] for w in pc_windows.windows()[:12]) or "none") + "]"
 
 
+def with_work(text: str) -> str:
+    """How far the long job is, so that nobody calls it finished too early."""
+    now = bench.status()
+    return f"{text}\n\n[You are still working in the background on: {now['title']}. {now['step']}. It is not finished.]" if now else text
+
+
 def think(complete, body: bytes) -> bytes:
     """Answer a chat request of the window, Telegram or the phone. The talk comes in as plain words; the tools he used come back in here."""
     try:
@@ -280,7 +287,9 @@ def think(complete, body: bytes) -> bytes:
         *before, last = request["messages"]
         order = last["content"]
         request["messages"] = [m for said in before for m in (said, *(deeds.get(said["content"], []) if said["role"] == "user" else []))]
-        request["messages"].append({**last, "content": with_windows(with_facts(with_notes(order), order, before))})
+        request["messages"].append({**last, "content": with_windows(with_work(with_facts(with_notes(order), order, before)))})
+        if not order.startswith("[Result of"):
+            spoken["words"] = order
     except (KeyError, IndexError, TypeError, ValueError):
         return complete(body)
 
@@ -416,6 +425,12 @@ def is_about_newest(task: str) -> bool:
     return bool(newest and words & {"3d", "modell", "objekt", "ergebnis", *re.findall(r"[^\W\d]{3,}", newest.name.casefold())})
 
 
+def is_recent(task: str) -> bool:
+    """Whether there is something to improve. A wish for something new does not go into yesterday's folder."""
+    newest = next(iter(bench.works()), None)
+    return bool(bench.status() or bench.waiting or newest and time.time() - newest.stat().st_mtime < 3 * 3600 or is_about_newest(task))
+
+
 def about_work(kind: str, task: str = "") -> str | None:
     """Orders and questions about long jobs, in the words Jarvis says. None: a matter for the language model."""
     now = bench.status()
@@ -541,7 +556,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
             if self.path == "/command":  # the user's own words, so hardly anything here asks again
                 return self.send_json({"answer": obey(str(data["text"]))})
             if self.path == "/make":
-                bench.order(str(data["task"]), improve=data.get("improve") is True)
+                task, words = str(data["task"]), spoken["words"]  # the model tells it in its own way, now and then a wrong one
+                bench.order(f"{task}\nThe user's own words, they count: {words}" if words and words not in task else task, improve=data.get("improve") is True and is_recent(words))
                 return self.send_json({"result": "You work on it in the background now and will speak up when it is done. Say so in one sentence."})
             if self.path == "/talk":
                 return self.send_json({"answer": converse(str(data["channel"]), str(data["text"]))})

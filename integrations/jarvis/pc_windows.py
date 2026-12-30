@@ -19,7 +19,7 @@ KEYS = {
     "enter": 0x0D, "return": 0x0D, "tab": 0x09, "esc": 0x1B, "escape": 0x1B, "space": 0x20, "leertaste": 0x20,
     "backspace": 0x08, "delete": 0x2E, "del": 0x2E, "entf": 0x2E, "insert": 0x2D, "home": 0x24, "pos1": 0x24,
     "end": 0x23, "ende": 0x23, "pageup": 0x21, "pagedown": 0x22, "left": 0x25, "up": 0x26, "right": 0x27,
-    "down": 0x28, "printscreen": 0x2C, **{f"f{n}": 0x6F + n for n in range(1, 13)},
+    "down": 0x28, "printscreen": 0x2C, **{f"f{n}": 0x6F + n for n in range(1, 13)}, **{f"numpad{n}": 0x60 + n for n in range(10)},
 }
 MEDIA = {"mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF, "next": 0xB0, "previous": 0xB1, "play_pause": 0xB3}
 EXTENDED = {0x5B, 0x2E, 0x2D, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, *MEDIA.values()}
@@ -41,8 +41,11 @@ $found = $A::FromHandle([IntPtr]HANDLE).FindAll([Windows.Automation.TreeScope]::
 $scope.Dispose()
 $items = foreach ($e in $found) {
   $r = $e.Cached.BoundingRectangle
-  if ($e.Cached.Name -and $e.Cached.IsEnabled -and -not $r.IsEmpty -and $r.Width -gt 0) {
-    @{ name = $e.Cached.Name; type = $e.Cached.ControlType.ProgrammaticName -replace '^ControlType[.]'; x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2) }
+  $kind = $e.Cached.ControlType.ProgrammaticName -replace '^ControlType[.]'
+  $text = ''
+  if ($kind -in 'Edit', 'Document') { try { if (-not $e.Current.IsPassword) { $text = $e.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(6000) } } catch {} }
+  if (($e.Cached.Name -or $text) -and $e.Cached.IsEnabled -and -not $r.IsEmpty -and $r.Width -gt 0) {
+    @{ name = $e.Cached.Name; type = $kind; text = $text; x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2) }
   }
 }
 ConvertTo-Json @($items) -Compress

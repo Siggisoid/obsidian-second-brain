@@ -118,7 +118,8 @@ def look(handle: int) -> list[dict]:
     if found := re.search(r"(?:search_query=|[?&]q=|spotify premium - )([^&]+?)(?: - \w[\w ]*)?$", title):
         words = unquote_plus(found[1]).title()
         shown = f"Suchen|{words}, 3 Minuten, 2 Mio. Aufrufe|{words} Teil 2, 12 Minuten|Das Beste zu {words}|{words} erklärt|Play|Filter|{shown}"
-    return [{"name": name, "type": "Button", "x": 1, "y": 1} for name in shown.split("|")]
+    text = "for i in range(3)\n    print(zahl)" if "editor" in title else ""
+    return [{"name": name, "type": "Button", "x": 1, "y": 1, "text": text if name == "Textfeld" else ""} for name in shown.split("|")]
 
 
 class Pretended:
@@ -169,6 +170,7 @@ def pretend() -> None:
     pc_windows.place = lambda chosen, where: note(placed=[w["title"] for w in chosen], where=where)
     pc_windows.to_recycle_bin = lambda path: note(deleted=str(path)) or (shutil.rmtree(path) if path.is_dir() else path.unlink())
     pc_actions.ACTIONS["pc_message"] = (lambda **message: note(sent=message) or "Sent.", *pc_actions.ACTIONS["pc_message"][1:])
+    pc_actions.ACTIONS["pc_play"] = (lambda what, app="": note(playing=what, app=app) or f"Playing on {app or 'Spotify'}: {what}", *pc_actions.ACTIONS["pc_play"][1:])
     pc_actions.ACTIONS["pc_run"] = (shell, *pc_actions.ACTIONS["pc_run"][1:])
     os.environ["USERPROFILE"] = os.environ["HOME"] = str(USER)  # from here on this is the home folder
     own_path, real, prepare = pc_actions.own_path, pc_actions.run_action, pc_actions.prepare

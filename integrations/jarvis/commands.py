@@ -143,7 +143,7 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         if re.fullmatch(pattern, said):
             return "pc_media", {"action": action}, answer
     for pattern in (r"(?:such|suche) (?:auf |bei |in )(youtube|google) nach (.+)", r"(?:such|suche) nach (.+) (?:auf|bei) (youtube|google)",
-                    r"(?:spiel|spiele) (.+) (?:auf|bei) (youtube)", r"(google) (?:mal )?(?:nach )?(.+)"):
+                    r"(google) (?:mal )?(?:nach )?(.+)"):
         if hit := re.fullmatch(pattern, said):
             site, words = hit.groups() if hit[1] in SEARCH else hit.groups()[::-1]
             return "pc_open", {"target": SEARCH[site] + quote_plus(words)}, f"Ich suche {words}."
@@ -159,6 +159,10 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         return "say", {}, calculated(*sum_.groups())
     if re.fullmatch(r"(?:zeige? (?:mir )?|geh zum )?(?:den |zum )?desktop(?: zeigen| anzeigen)?|(?:minimiere?|mache?) alles(?: klein)?", said):
         return "pc_window", {"action": "minimize", "name": "all"}, "Freie Sicht."
+    if rest := re.fullmatch(r"(?:mache?|schließe?) (?:alles|alle fenster|alle programme) (?:zu )?(?:ausser|bis auf) (.+?)(?: zu)?", said):
+        return "pc_window", {"action": "close", "name": "all", "but": rest[1]}, f"Nur {rest[1]} bleibt."
+    if song := re.fullmatch(r"(?:spiele?|mache?) (?:mir )?(?:mal )?(.+) (?:auf|bei|in) (youtube|spotify)(?: ab| an)?", said):
+        return "pc_play", {"what": song[1], "app": song[2]}, f"Ich spiele {song[1]}."
     if re.fullmatch(rf"(?:sperre?|sperr) {PC}|{PC} sperren", said):
         return "pc_run", {"command": "rundll32.exe user32.dll,LockWorkStation"}, "Gesperrt, Sir."
     if PROGRESS.fullmatch(said):
