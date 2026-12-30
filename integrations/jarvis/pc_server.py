@@ -57,7 +57,7 @@ def propose(tool: str, **args: str) -> str:
 @mcp.tool()
 def pc_media(action: str, app: str = "") -> str:
     """Volume, music and the light of the screen. action: "volume_up", "volume_down", "volume 30" (sets 30 percent),
-    "mute" (again: sound on), "play_pause", "next", "previous", "brightness_up", "brightness_down" or "brightness 40".
+    "mute" (again: sound on), "play_pause", "next", "previous" ("das Lied davor"), "brightness_up", "brightness_down" or "brightness 40".
     After "play_pause" the music stands still, the same again lets it play on. app: only when the user wants one single program louder or quieter ("Discord", "Spotify")."""
     return propose("pc_media", action=action, **({"app": app} if app else {}))
 
@@ -212,7 +212,7 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
     if re.search(r"(?i)herunterfahr|runterfahr|fährt\b.*runter|ausschalt|shut ?down|neu ?start", text):
         return "Not saved: a reminder only speaks, it switches nothing off. Use pc_run with shutdown /s /t SECONDS, or shutdown /r /t SECONDS to restart, now."
     if not at and in_minutes <= 0:
-        return "Not saved: when? Give at or in_minutes. To remember a fact, write it into the notes: obsidian_search, then obsidian_update_note."
+        return "Not saved: when? Give at or in_minutes. For a birthday or another known day obsidian_search finds the date, then at=that day, 09:00. To remember a fact, write it into the notes: obsidian_search, then obsidian_update_note."
     try:
         due = datetime.fromisoformat(at) if at else datetime.now() + timedelta(minutes=in_minutes)
         due = due.astimezone()
@@ -260,6 +260,8 @@ def jarvis_make(task: str, improve: bool = False) -> str:
     a house with real measurements), programs, games, web pages, documents, tables, calculations. The result opens on the
     user's screen and you tell them when it is done. task: everything the user wants, in full sentences.
     improve=true changes the newest result, or the one you are working on (any wish about it, passed on in the user's words)."""
+    if re.match(r"(?i)(?:start\w*|öffne\w*|spiele?|open|play)\b", task):
+        return "Not started: this makes new things. To open a program or game use pc_open, for music and videos pc_play."
     try:
         return call_face("/make", {"task": task, "improve": improve})["result"]
     except (OSError, KeyError):

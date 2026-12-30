@@ -179,7 +179,7 @@ def obey(text: str) -> str | None:
     tool, args, answer = command
     if tool == "say":
         return answer
-    if tool in {"make", "improve", "progress", "halt"}:
+    if tool in {"make", "improve", "progress", "show", "halt"}:
         answer = about_work(tool, **args)
         if answer and tool in {"make", "improve"}:
             did(text, honest.tool_messages("jarvis_make", {**args, "improve": tool == "improve"}, "You work on it in the background now."))
@@ -254,13 +254,15 @@ LISTS = re.compile(r"\b(\w*liste|hausaufgaben?|referat|protokoll|stundenplan|bew
 COUNTS = re.compile(r"\b(?:wie (?:viele?|lange?|oft)|wann|wochentag|datum|tage?n?|wochen?|wochenenden|reicht|schlafen|noch hin)\b", re.I)
 
 
+THEME = r"reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize /t REG_DWORD /f /d 0 /v "
+DARK = f"pc_run with {THEME}AppsUseLightTheme & {THEME}SystemUsesLightTheme (0 is dark, 1 is light)"
 SETTINGS = [(re.compile(words, re.I), page) for words, page in [
-    (r"dunkelmodus|dunkles design|dark ?mode|alles (?:in |auf )?(?:schwarz|dunkel)", "colors"), (r"blue?tooth|blutuf|blutut", "bluetooth"),
+    (r"dunkelmodus|dunkles design|dark ?mode|alles (?:in |auf )?(?:schwarz|dunkel)", DARK), (r"blue?tooth|blutuf|blutut", "bluetooth"),
     (r"riesig und verschwommen|auflösung|alles (?:ist )?(?:auf einmal )?(?:so )?(?:riesig|winzig|verschwommen)|auf dem kopf|bildschirm gedreht", "display"),
     (r"mauszeiger|cursor", "easeofaccess-mousepointer"), (r"gelblich|nachtlicht|blaulicht|nachtmodus", "nightlight"),
     (r"hintergrundbild|bild im hintergrund|desktopbild", "personalization-background"), (r"mikro\w*|hör(?:t|en) mich nicht", "privacy-microphone"),
     (r"(?:internet|wlan|wehlan|w-lan)\b.*(?:nicht|weg|kaputt|langsam|tot)|(?:kein|ohne) (?:internet|wlan)", "network-status"),
-    (r"\bdruck(?:e|en|t)?\b.*\baus\b|ausdrucken|ausgedruckt", "pc_run with powershell Start-Process -Verb Print -FilePath 'C:\\full path of the file'"), (r"energie ?spar|stromspar", "powersleep"), (r"drucker", "printers"), (r"windows.?updates?|update installieren", "windowsupdate"), (r"kein(?:en)? (?:ton|sound)", "sound")]]
+    (r"\bdruck(?:e|en|t)?\b.*\baus\b|ausdrucken|ausgedruckt", "pc_run with powershell Start-Process -Verb Print -FilePath 'C:\\full path of the file'"), (r"energie ?spar|stromspar", "pc_run with rundll32.exe powrprof.dll,SetSuspendState 0,1,0 puts the computer to sleep"), (r"drucker", "printers"), (r"windows.?updates?|update installieren", "windowsupdate"), (r"kein(?:en)? (?:ton|sound)", "sound")]]
 
 
 def with_facts(text: str, asked: str, before: list[dict]) -> str:
@@ -275,11 +277,11 @@ def with_facts(text: str, asked: str, before: list[dict]) -> str:
         text += f"\n\n[Files with this name: {find_files(hit[1])}]"
     if when := clock_time(asked, before=earlier):
         text += f"\n\n[If this is about a reminder or an alarm, the time that is meant is at={when}]"
-    if COUNTS.search(asked):
-        # The newest words win: "wie lange ist das noch" means the date just spoken of.
-        said = [asked, *(m["content"] or "" for m in reversed(before[-4:]) if m["role"] in {"user", "assistant"}), text]
-        if dates := next((d for d in map(dates_in, said) if d), None):
-            text += "\n\n[Calendar, worked out: " + "; ".join(dates) + "]"
+    said = [asked]
+    if COUNTS.search(asked):  # the newest words win: "wie lange ist das noch" means the date just spoken of
+        said += [*(m["content"] or "" for m in reversed(before[-4:]) if m["role"] in {"user", "assistant"}), text]
+    if dates := next((d for d in map(dates_in, said) if d), None):
+        text += "\n\n[Calendar, worked out: " + "; ".join(dates) + "]"
     return text
 
 
@@ -450,7 +452,16 @@ def is_recent(task: str) -> bool:
 def about_work(kind: str, task: str = "") -> str | None:
     """Orders and questions about long jobs, in the words Jarvis says. None: a matter for the language model."""
     now = bench.status()
-    if kind == "progress":
+    if kind == "show":
+        if not is_recent(""):
+            return None
+        work = next(iter(bench.works()), None)
+        found = work and next((f for pattern in ("*.html", "*.docx", "*.xlsx", "*.pptx", "*.pdf", "picture.png", "scene.blend") for f in work.glob(pattern)), None)
+        if found:
+            run_action("pc_open", {"target": str(found)})
+        if not now:
+            return "Bitte sehr, Sir." if found else None
+    if kind in {"progress", "show"}:
         if not now:
             return None
         minutes = round((time.time() - now["since"]) / 60)

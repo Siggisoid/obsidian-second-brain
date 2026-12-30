@@ -189,6 +189,8 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         if hit := re.fullmatch(pattern, said):
             site, words = hit.groups() if hit[1] in SEARCH else hit.groups()[::-1]
             return "pc_open", {"target": SEARCH[site] + quote_plus(words)}, f"Ich suche {words}."
+    if hit := re.fullmatch(r"frage?(?: mal)? chat ?gpt (.+)", said):
+        return "pc_open", {"target": "https://chatgpt.com/?q=" + quote_plus(hit[1])}, "Ich reiche es weiter, Sir."
     if re.fullmatch(rf"(?:doch )?nicht {DOWN}|{DOWN} abbrechen|(?:lass )?{PC} an(?:lassen)?", said):
         return "pc_run", {"command": "shutdown /a"}, "Gut, der Rechner bleibt an."
     if off := re.fullmatch(rf"(?:fahre?|schalte?|mache?) {PC} (?:in (?P<n>\w+) (?P<unit>minuten?|stunden?) )?(?:runter|herunter|aus)|{PC} (?:ausschalten|{DOWN})", said):
@@ -209,6 +211,8 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         return "pc_run", {"command": "rundll32.exe user32.dll,LockWorkStation"}, "Gesperrt, Sir."
     if PROGRESS.fullmatch(said):
         return "progress", {}, ""
+    if re.fullmatch(r"(?:und )?zeige?(?: mir)?(?: es| das| ihn| sie)?(?: mal)?(?: her| an)?(?: mal)?", said):
+        return "show", {}, ""
     if HALT.fullmatch(said):
         return "halt", {}, ""
     if BETTER.fullmatch(said):

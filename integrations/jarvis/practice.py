@@ -148,6 +148,12 @@ def browse(args, **_) -> None:
     windows.insert(0, window(f"{args[-1]} - {Path(args[0]).stem.title()}", Path(args[0]).name))
 
 
+def play(what: str, app: str = "", which: str = "1") -> str:
+    note(playing=what, app=app)
+    windows.insert(0, window(f"{what} - YouTube - Google Chrome", "chrome.exe") if app == "youtube" else window(what, "Spotify.exe"))
+    return f"Playing on {app or 'Spotify'}: {what}"
+
+
 def restored(name: str) -> str:
     if not (hit := next(BIN.glob(f"*{name}*"), None)):
         raise FileNotFoundError(f"Nothing in the recycle bin is called {name}.")
@@ -180,7 +186,7 @@ def pretend() -> None:
     pc_windows.to_recycle_bin = lambda path: note(deleted=str(path)) or shutil.move(path, BIN / path.name)
     pc_windows.from_recycle_bin = restored
     pc_actions.ACTIONS["pc_message"] = (lambda **message: note(sent=message) or "Sent.", *pc_actions.ACTIONS["pc_message"][1:])
-    pc_actions.ACTIONS["pc_play"] = (lambda what, app="", which="1": note(playing=what, app=app) or f"Playing on {app or 'Spotify'}: {what}", *pc_actions.ACTIONS["pc_play"][1:])
+    pc_actions.ACTIONS["pc_play"] = (play, *pc_actions.ACTIONS["pc_play"][1:])
     pc_actions.ACTIONS["pc_run"] = (shell, *pc_actions.ACTIONS["pc_run"][1:])
     os.environ["USERPROFILE"] = os.environ["HOME"] = str(USER)  # from here on this is the home folder
     own_path, real, prepare = pc_actions.own_path, pc_actions.run_action, pc_actions.prepare

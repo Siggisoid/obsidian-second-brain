@@ -341,7 +341,7 @@ def test_a_named_browser_opens_the_website():
 
 def test_long_orders_are_told_apart():
     for text, kind in [("Bau mir ein Haus", "make"), ("Mach mir bitte eine 3D-Hand", "make"), ("Mach die 3D-Hand viel besser", "improve"),
-                       ("Programmiere mir ein Snake-Spiel", "make"), ("Wie weit bist du?", "progress"), ("Brich die Arbeit ab", "halt")]:
+                       ("Programmiere mir ein Snake-Spiel", "make"), ("Wie weit bist du?", "progress"), ("Zeig mal her.", "show"), ("Brich die Arbeit ab", "halt")]:
         assert understand(text)[0] == kind, text
     for text in ("Erstelle einen Ordner", "Erstelle eine Playlist mit Rock", "Mach das Spiel an", "Mach die 3D-Ansicht aus"):
         assert (understand(text) or ("",))[0] not in {"make", "improve"}, text
@@ -860,7 +860,7 @@ def test_he_stays_in_the_language_of_the_order(mind):
 
 
 def test_the_right_page_of_the_settings():
-    for asked, page in [("Ich hätte gern alles in Schwarz", "colors"), ("Mach meinen Mauszeiger riesig", "easeofaccess-mousepointer"), ("Internet ist weg, glaub ich", "network-status"),
+    for asked, page in [("Mach meinen Mauszeiger riesig", "easeofaccess-mousepointer"), ("Internet ist weg, glaub ich", "network-status"),
                         ("Alles ist auf einmal riesig und verschwommen", "display"), ("die anderen hören mich nicht", "privacy-microphone")]:
         assert f"ms-settings:{page}]" in start.with_facts(asked, asked, []), asked
     assert "ms-settings" not in start.with_facts("Such im Internet nach Katzen", "Such im Internet nach Katzen", [])
@@ -870,7 +870,9 @@ def test_a_forgotten_call_gets_the_one_fitting_tool(mind):
     said = "Ich sende die Nachricht an Lukas auf WhatsApp."
     assert mind("Dann schick's nur an Lukas.", (said, ""), ("Ist raus, Sir.", "pc_message")) == ("Ist raus, Sir.", 2)
     asked = mind.requests[1]["messages"][-1]["content"]
-    assert "pc_message(app, to, text)" in asked and "web_search" not in asked
+    assert "pc_message(app, to, text)" in asked and "web_search" not in asked and said not in asked
+    mind("Dann schick's nur an Lukas.", (said, ""), (said, ""), ("Ist raus, Sir.", "pc_message"))
+    assert mind.requests[2]["messages"][-1]["content"].startswith("Call pc_message")  # the same words would bring the same answer
     assert mind("Sag mir morgen Abend Bescheid", ("", ""), ("Notiert, Sir.", "jarvis_remind"))[1] == 2
     assert "jarvis_remind" in mind.requests[1]["messages"][-1]["content"]
     assert honest.problem("Notiert, Sir.", "Erinner mich", honest.tool_messages("jarvis_remind", {}, "Not saved: when?"), []) == honest.OTHER_WAY
@@ -896,7 +898,7 @@ def test_a_reminder_for_a_day_does_not_ring_at_midnight(face, monkeypatch):
 
 
 def test_the_next_march_is_meant():
-    assert any("März 20" in found for found in start.dates_in("Ein Hotel in Prag für zwei Nächte im März"))
+    assert "the next one is März 20" in start.with_facts("Ein Hotel im März", "Ein Hotel im März", [])
 
 
 def test_a_file_he_does_not_know_is_not_written_over(tmp_path, monkeypatch):
@@ -925,7 +927,7 @@ def test_notes_with_umlauts_stay_readable():
 
 def test_a_print_is_only_claimed_after_the_command():
     wrote = honest.tool_messages("pc_write_file", {}, "Wrote it.")
-    assert honest.problem("Der Plan ist ausgedruckt, Sir.", "Druck mir den aus", wrote, []) == honest.GO_ON
+    assert honest.problem("Der Plan ist ausgedruckt, Sir.", "Druck mir den aus", wrote, []) == honest.CLAIMED
     assert "-Verb Print" in start.with_facts("Und druck mir den aus", "Und druck mir den aus", [])
 
 
@@ -934,3 +936,41 @@ def test_he_never_says_deleted_when_it_was_refused():
     order = "Halt, die Einkaufsliste nicht!"
     assert honest.problem("Ich habe die Einkaufsliste gelöscht, Sir.", order, refused, []) == honest.STAYS
     assert honest.problem("Sie bleibt, Sir.", order, refused, []) is None
+
+
+def test_a_pdf_can_be_printed_and_windows_goes_dark():
+    line = r"powershell Start-Process -Verb Print -FilePath 'C:\Users\x\a.pdf'"
+    assert not any(command.match(line) for command, _ in pc_actions.BETTER_TOOL)
+    assert "AppsUseLightTheme" in start.with_facts("Ich hätte gern alles in Schwarz", "Ich hätte gern alles in Schwarz", [])
+
+
+def test_a_false_claim_never_reaches_the_user(mind):
+    lie = ("Ich habe die Rechnung gelöscht, Sir.", "pc_list_files")
+    assert mind("Räum mal den Downloads Ordner auf", *[lie] * (honest.TRIES + 1))[0] == honest.NOTHING_DONE
+    assert "pc_move_file" in honest.fitting(honest.AGAIN, "", "nur sortieren")
+
+
+def test_a_later_wish_reaches_the_work(mind):
+    said = "Die Webseite wird mit Katzen und einem Countdown bis zum 14. Februar 2027 erstellt, Sir."
+    assert mind("Mit Katzen und so. Und ein Countdown.", (said, ""), ("Kommt dazu, Sir.", "jarvis_make")) == ("Kommt dazu, Sir.", 2)
+    assert "improve=true" in mind.requests[1]["messages"][-1]["content"]
+
+
+def test_he_shows_his_newest_work(tmp_path, monkeypatch):
+    (tmp_path / "Haus").mkdir()
+    (tmp_path / "Haus" / "picture.png").touch()
+    opened = []
+    monkeypatch.setattr(start.bench, "works", lambda: [tmp_path / "Haus"])
+    monkeypatch.setattr(start, "run_action", lambda tool, args: opened.append(args["target"]))
+    assert start.obey("Zeig mal her.") == "Bitte sehr, Sir." and opened == [str(tmp_path / "Haus" / "picture.png")]
+    monkeypatch.setattr(start.bench, "works", lambda: [])
+    assert start.obey("Zeig mal her.") is None
+
+
+def test_half_a_success_is_not_called_a_failure(monkeypatch):
+    done = honest.tool_messages("jarvis_remind", {}, "Reminder saved for tomorrow.") + honest.tool_messages("pc_open", {}, "Failed: no")
+    answer = {"choices": [{"message": {"content": "Die Seite ist geöffnet, Sir."}}]}
+    request = {"messages": [{"role": "user", "content": "Öffne die Seite und erinner mich"}]}
+    used = iter([done, [], [], [], []])
+    monkeypatch.setattr(honest, "tools_used", lambda *_: next(used))
+    assert honest.checked(lambda _: answer, request, Path("x"))[0]["choices"][0]["message"]["content"] == honest.PARTLY

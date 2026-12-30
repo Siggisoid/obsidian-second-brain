@@ -16,12 +16,12 @@ from contextlib import closing
 from pathlib import Path
 
 DONE = (r"(?:geöffnet|gestartet|geschlossen|gestellt|gesetzt|gemacht|erstellt|gebaut|gemalt|gezeichnet|gespeichert|"
-        r"notiert|gedruckt|ausgedruckt|abgebrochen|gestoppt|wiederhergestellt|geschoben|gelegt|gebracht|geholt|erinnert|geworfen|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|kopiert|gedrückt|geklickt|"
+        r"notiert|gedruckt|ausgedruckt|abgebrochen|gestoppt|wiederhergestellt|geschoben|gelegt|gebracht|geholt|erinnert|geworfen|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|korrigiert|angepasst|kopiert|gedrückt|geklickt|"
         r"eingegeben|abgespielt|eingeschaltet|ausgeschaltet|ausgeführt|heruntergefahren|fertiggestellt|erledigt|"
         r"aufgerufen|gedimmt|gesenkt|erhöht|gestrichen|ergänzt|minimiert|maximiert|hinzugefügt|eingetragen|entfernt|aktualisiert|umbenannt|stummgeschaltet|heruntergeregelt)")
 MY_CLAIM = re.compile(rf"\bich habe\b(?!.{{0,80}}\bnicht\b)[^.!?]{{0,120}}\b{DONE}\b", re.I)
 CLAIM = re.compile(
-    rf"{MY_CLAIM.pattern}|\b(?:wurde|wurden|ist|sind|wird)(?!.{{0,80}}\b(?:nicht|kein\w*)\b)(?: [^\s.!?]+){{0,12}} {DONE}\b"
+    rf"{MY_CLAIM.pattern}|\b(?:wurde|wurden|ist|sind|wird)(?!.{{0,80}}\b(?:nicht|kein\w*)\b)(?: (?:\d+\.|[^\s.!?]+)){{0,16}} {DONE}\b"
     r"|^(?:erledigt|fertig|notiert|gespeichert)\b|\b(?:läuft|laufen|steht) (?:jetzt|nun|wieder)\b|\bich habe die situation\b|\bbereit(?: für|,) ihre\b|\bwarte auf ihre\b", re.I)
 # "Ich bringe Discord nach vorn", "Dann schaue ich nach": a step that is still to come.
 STATES = (r"(?:habe|hatte|hätte|würde|könnte|konnte|möchte|wäre|dürfte|sollte|wollte|müsste|brauche|bräuchte|verstehe|sehe|denke|glaube|finde|"
@@ -58,11 +58,16 @@ LIKELY = [(re.compile(words, re.I), tool) for words, tool in [
     (r"\b(?:pc|rechner|computer|system)\b.{0,20}\bneu\b", 'pc_run("shutdown /r /t 60")'),
     (r"\b(?:erinner\w*|reminder|wecker|timer|bescheid)\b", "jarvis_remind, or jarvis_reminders to cancel one"),
     (r"\b(?:whatsapp|wattsapp|discord|telegram)\b.{0,60}\b(?:schreib|send|schick)|\b(?:schreib|send|schick)\w*\b.{0,60}\b(?:whatsapp|wattsapp|discord|telegram|nachricht)", "pc_message(app, to, text)"),
+    (r"^(?:und )?(?:starte?|mach)\b.*\bneu$", 'pc_run("shutdown /r /t 60") for the computer, pc_open for a program'),
+    (r"^(?:ok(?:ay)?,? )?(?:mach )?weiter\b.*(?:geht|machen)?|\bmusik läuft (?:jetzt |nun )?(?:wieder|weiter)", 'pc_media("play_pause") for music or a video that stands still'),
+    (r"\bwird\b.{0,120}\b(?:erstellt|gebaut|aktualisiert|korrigiert|angepasst|geändert|ergänzt)\b", "jarvis_make with improve=true and the wish in task, or the tool that changes the list or note"),
+    (r"\bsortier|räum\w*\b.*\bauf\b|\baufräum", "pc_list_files, then pc_new_folder and pc_move_file, one call for each file"),
     (r"\broute\b|\bmaps\b", 'pc_open("https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"), or bicycling, walking, transit'),
     (r"chat ?gpt|tsch[äa]tt", 'pc_open("https://chatgpt.com/?q=THE+QUESTION")'),
     (r"^(?:und |noch ?mal )?(?:zurück\b|spul)", 'pc_keys("j"), ten seconds back in a video ("l" is forward)')]]
 GO_ON = ("You stopped in the middle. Do what you just announced now, with the tools, until my order is done. "
          "Then tell me the outcome in one sentence, in my language.")
+CLAIMED = ("You say it is done, but you only looked, nothing has changed. Do it now with the tool for it, then tell me the outcome in one sentence, in my language.")
 DECIDE = ("Do not ask, decide: take what I most likely mean and do it now, with a tool. Ask only if you would have to guess "
           "whom something is for, or if it cannot be undone.")
 OTHER_WAY = ("Do not give up yet. You operate this computer, so find another way and do it now, with a tool: pc_open with the full "
@@ -70,6 +75,8 @@ OTHER_WAY = ("Do not give up yet. You operate this computer, so find another way
              "pc_click, pc_type or pc_keys to work in a program, pc_find_files for a file, pc_look or web_search with the full address to read something out, pc_run for a command, jarvis_make for anything that has to be made. "
              "One tool failed: take a different one. What I declined stays declined. Only if every way is closed, say in one sentence, in my language, what you tried.")
 TRIES = 3
+REFUSED = ("Failed", "Could not", "Not ")
+PARTLY = "Das hat nur zum Teil geklappt, Sir. Sagen Sie mir bitte, was noch fehlt."
 NOTHING_DONE = "Das habe ich nicht geschafft, es ist nichts passiert. Sagen Sie es bitte noch einmal mit anderen Worten."
 
 
@@ -94,16 +101,18 @@ def tools_used(database: Path, query: str) -> list[dict] | None:
             tool_messages(json.loads(given)["tool"], json.loads(given).get("arguments") or {}, str(json.loads(came).get("result", "")), str(key))]
 
 
-def nudge(wrong: str, said: str, order: str) -> str:
-    """The hint for the next try: AGAIN with the one tool that fits, if that is clear."""
-    tool = wrong == AGAIN and next((tool for text in (order, said) for words, tool in LIKELY if words.search(text)), None)
-    return f"You called no tool, so nothing has happened. Do not announce it and do not ask, call the tool now: {tool}." if tool else wrong
+def fitting(wrong: str, said: str, order: str) -> str | None:
+    """The one tool he forgot to call, if that is clear."""
+    return next((tool for text in (order, said) for words, tool in LIKELY if words.search(text)), None) if wrong in (AGAIN, DECIDE, OTHER_WAY) else None
 
 
-def anew(messages: list[dict], order: dict, used: list[dict], said: str, hint: str) -> list[dict]:
-    """The talk for another try. His idle words are quoted and not left standing as his own: he would only repeat them."""
+def anew(messages: list[dict], order: dict, used: list[dict], said: str, hint: str, tool: str | None = None, again: bool = False) -> list[dict]:
+    """The talk for another try. His idle words are quoted at most, and with `tool` not even that: he would only repeat them."""
     if used:
         return [*messages, {"role": "assistant", "content": said}, {"role": "user", "content": hint}]
+    if tool:
+        return [*messages[:-1], {**order, "content": f"Call {tool} now, for this order, and say nothing before: {order['content']}" if again else
+                                 f"{order['content']}\n\n[This needs a tool: {tool}. You have everything you need, call it at once.]"}]
     return [*messages[:-1], {**order, "content": f"{order['content']}\n\n[You only said: \"{said[:200]}\". {hint}]"}]
 
 
@@ -126,14 +135,14 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
             return GO_ON if used else AGAIN
         if done and UNWANTED in done[-1]["content"]:
             return STAYS if re.search(rf"\b{DONE}\b|\b(?:weg|zu|leer)\b", said, re.I) else None
-        if is_order and done and done[-1]["content"].startswith(("Failed", "Could not", "Not ")) and not GIVES_UP.search(said) and not said.endswith("?"):
+        if is_order and done and done[-1]["content"].startswith(REFUSED) and not GIVES_UP.search(said) and not said.endswith("?"):
             return OTHER_WAY
         if is_order and done and all(m["role"] != "tool" or m["name"] in ONLY_LOOKED for m in done) and CHANGED.search(said) and TO_DO.search(order):
-            return GO_ON
+            return CLAIMED
         if is_order and done and re.search(r"\b(?:aus)?gedruckt\b", said, re.I) and "pc_run" not in {m.get("name") for m in done}:
-            return GO_ON
+            return CLAIMED
         if is_order and done and re.search(r"\b(?:gestartet|geöffnet)\b", said, re.I) and not OPENS & {m.get("name") for m in done}:
-            return GO_ON
+            return CLAIMED
         if is_order and not done:
             if ASKS.search(said):
                 return DECIDE
@@ -160,7 +169,10 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path, ord
         tries -= 1
         if wrong == AGAIN and not any(idle.search(said) for idle in (CLAIM, LOOKS, PROMISE, GIVES_UP)):
             tries = 0  # perhaps only small talk: asked once, that has to do
-        messages = anew([*talk, *done], first, done, said, nudge(wrong, said, order))
+        tool, before = fitting(wrong, said, order), asked
+        messages = anew([*talk, *done], first, done, said, wrong, tool)
+        if messages[-1]["content"] == before:
+            messages = anew([*talk, *done], first, done, said, wrong, tool, again=True)
         asked = messages[-1]["content"]
         try:
             answer = complete({**request, "messages": messages})
@@ -170,8 +182,9 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path, ord
         answer["choices"][0]["message"]["content"] = NOTHING_DONE
     elif wrong == STAYS:
         answer["choices"][0]["message"]["content"] = "Gut, Sir, es bleibt alles, wie es ist."
-    elif wrong == OTHER_WAY and done and done[-1]["content"].startswith(("Failed", "Could not", "Not ")) and CLAIM.search(said):
-        answer["choices"][0]["message"]["content"] = NOTHING_DONE
+    elif wrong == CLAIMED or wrong == OTHER_WAY and done and done[-1]["content"].startswith(REFUSED) and CLAIM.search(said):
+        nothing = all(m["role"] != "tool" or m["name"] in ONLY_LOOKED or m["content"].startswith(REFUSED) for m in done)
+        answer["choices"][0]["message"]["content"] = NOTHING_DONE if nothing else PARTLY
     elif wrong == NOT_BOUGHT:
         answer["choices"][0]["message"]["content"] = "Bestellt ist noch nichts, Sir. Den letzten Klick machen Sie bitte selbst."
     return answer, done

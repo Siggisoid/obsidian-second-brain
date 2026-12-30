@@ -383,14 +383,14 @@ def pc_click(name: str, window: dict) -> str:
 def pc_type(text: str, window: dict) -> str:
     pc_windows.focus(window["handle"])
     pc_windows.type_text(text)
-    return f"Typed it into {window['title']}."
+    return f"Typed it into {window['title']}. To correct it: pc_keys backspace with times={len(text)}, then pc_type."
 
 
 def pc_keys(keys: str, window: dict, times: str = "1") -> str:
-    codes, count = pc_windows.key_codes(keys), min(50, max(1, int(times)))
+    codes, count = pc_windows.key_codes(keys), min(500, max(1, int(times)))
     pc_windows.focus(window["handle"])
     for _ in range(count):
-        time.sleep(0.05)
+        time.sleep(0.05 if count <= 50 else 0.01)
         pc_windows.press(codes)
     return f"Pressed {keys} {f'{count} times ' if count > 1 else ''}in {window['title']}."
 
@@ -563,9 +563,9 @@ BETTER_TOOL = [(re.compile(rf"^\s*(?:cd [^&]+&&? *)?(?:powershell(?:\.exe)?(?: -
     (r"(?:mkdir|md)\b|New-Item\b.*Directory", "pc_new_folder"), (r"echo\b.*>|(?:Set|Add)-Content\b|Out-File\b|New-Item\b", "pc_write_file with the whole text"),
     (r"notepad(?:\.exe)?\b", "pc_write_file with the whole text to save something, pc_open to show it"),
     (r"(?:move|ren|rename|mv|Move-Item|Rename-Item)\b", "pc_move_file"), (r"(?:del|rm|rmdir|rd|erase|Remove-Item)\b", "pc_delete_file"),
-    (r"(?:explorer(?:\.exe)?|start|Start-Process|xdg-open)\b(?!.*-Verb Print)", "pc_open"), (r"echo\b", "words, not a command: say it"), (r"(?:type|cat|Get-Content)\b", "pc_read_file"),
+    (r"ms-settings:|(?:explorer(?:\.exe)?|start|Start-Process|xdg-open)\b(?!.*-Verb Print)", "pc_open"), (r"echo\b", "words, not a command: say it"), (r"(?:type|cat|Get-Content)\b", "pc_read_file"),
     (r"(?:dir|ls|tree|find|where)\b", "pc_list_files or pc_find_files"),
-    (r".*(?<!acrobat )\bpdf\b", "jarvis_make with the whole text of the document in task"),
+    (r"(?!.*-Verb Print).*(?<!acrobat )\bpdf\b", "jarvis_make with the whole text of the document in task"),
     (r"(?:wmic|systeminfo|hostname|uptime|ifconfig|ip)\b|ipconfig(?! */(?:ren|flush))", "pc_info")]]
 
 
