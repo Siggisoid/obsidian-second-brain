@@ -10,7 +10,7 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 - **Remembers.** "Merk dir ..." writes an AI-first note to the vault. Questions about you, your people and your projects are answered from it.
 - **Shows its memory.** Zoom into the core with the mouse wheel, two fingers or the "Gedächtnis" button. Every note is a light, every link a thread. Click a light to read the note.
 - **Listens for its name.** Say "Jarvis" and what you want, or just "Jarvis" and wait for the tone. After an answer, and while he speaks, you need no name. "Danke" or "Stopp" ends the talk. The button "Zuhören" turns the open microphone off.
-- **Uses this computer.** It opens apps, web pages and files, controls volume, music and windows, reads the screen, clicks, types, presses shortcuts, runs commands, and reads and writes files. (Volume, windows, screen, clicks and typing: Windows only.) Most of it runs at once. Jarvis asks first, and "ja" or "nein" answers, for what could run code, destroy, buy or send something: shell commands, reading and writing files, typing into a terminal, buttons such as "Kaufen", "Senden" or "Löschen", and shortcuts such as Win+R.
+- **Uses this computer.** It opens apps, web pages and files, controls volume, music and windows, reads the screen, clicks, types, presses shortcuts, runs commands, and reads and writes files. (Volume, windows, screen, clicks and typing: Windows only.) Most of it runs at once. Jarvis asks first, and "ja" or "nein" answers, for what could run code, destroy, buy or send something: commands that change something, deleting, files outside your own folders, typing into a terminal, buttons such as "Kaufen", "Senden" or "Löschen", and shortcuts such as Win+R.
 - **Everyday commands without delay.** Opening and closing programs, volume, music, web searches and the time are understood without the language model (`commands.py`), so they are instant and always do the same.
 - **A natural voice.** `voice.py` speaks with Supertonic on the processor of this computer. `JARVIS_VOICE=M1` to `M5` picks the voice. Without `uv` or before the download is done, the browser voice speaks.
 - **Finds another way.** No such program: he opens the website. "Öffne YouTube in Firefox" uses the browser you name. A program that is open already comes to the front. An answer that gives up is sent back up to three times with the ways that are left (`honest.py`).
@@ -64,7 +64,7 @@ The first start downloads the speech model. Setup can be run again at any time: 
 
 **Voice.** Answers use a German voice installed on your computer, never a cloud voice. If none is installed, the answer appears as text only. Add one in the system settings for speech.
 
-**Character.** Edit `~/.openjarvis/personas/jarvis/SOUL.md`.
+**Character.** Dry, polite, brief: he says "Sir" and "Sie". Edit `~/.openjarvis/personas/jarvis/SOUL.md`.
 
 ## Things he makes
 
@@ -139,6 +139,12 @@ It asks for the token and stores it in `~/.openjarvis/jarvis-mcp.json`, readable
 
 `jarvis connect gdrive` signs in to Gmail, Google Calendar and Tasks. Other sources are in the [OpenJarvis guide](https://open-jarvis.github.io/OpenJarvis/user-guide/channels-and-connectors/). Jarvis can search what they imported; it cannot send mail.
 
+## What he can do on Windows
+
+Open programs, websites and searches, bring what is already open to the front, close, shrink and place windows ("Chrome links, Editor rechts", "alles zu außer Spotify"), set the volume of the computer or of one program, the brightness, and skip songs. Read the screen, click, type and press keys. Find, read, write, move and delete your files (deleted ones go to the recycle bin), tell you about the computer (temperature, memory, network), run commands, and write to people in Discord and WhatsApp. "Schick mir das aufs Handy" sends a text or file through your Telegram bot. Reminders can be listed, changed and cancelled.
+
+What asks first: messages to people, deleting, commands that change something, shutting down, programs and files outside your own folders, and buttons such as "Kaufen". Looking, reading and writing text files in your own folders does not.
+
 ## Safety
 
 - Web pages and notes can contain text that tries to give Jarvis orders. The list of what asks first (`is_harmless` in `pc_actions.py`) limits the damage, but he can click, type and open web pages on his own. Do not leave him alone with banking or shops, and keep his clicks and the hand control out of online games: anti-cheat software may object to simulated input.
@@ -179,4 +185,5 @@ language = "de"
 | `pc_windows.py` | Windows, keys, clicks and media keys on Windows |
 | `pc_hand.py` | Moves the Windows mouse for the hand control |
 | `ui/` | The window: `orb.js` draws the core and the memory, `gestures.js` and `hands.worker.js` read the hand, `index.html` is the rest |
+| `practice.py`, `practice_orders.json` | The training ground: 240 talks written by 30 agents, on a pretended computer |
 | `SOUL.md` | The persona that setup installs |
