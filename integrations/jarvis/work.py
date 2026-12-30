@@ -37,9 +37,9 @@ def title_of(order: str) -> str:
 
 
 class Workbench:
-    def __init__(self, start, uses_claude, announce):
-        """start(args) runs make.py, uses_claude() tells which mind works, announce(text, model) reports the end."""
-        self.start, self.uses_claude, self.announce = start, uses_claude, announce
+    def __init__(self, start, helper, announce):
+        """start(args) runs make.py, helper() is "claude", "mind" or "", announce(text, model) reports the end."""
+        self.start, self.helper, self.announce = start, helper, announce
         self.waiting: deque[tuple[str, Path]] = deque()
         self.now: dict | None = None
         self.process: subprocess.Popen | None = None
@@ -73,7 +73,7 @@ class Workbench:
             step = json.loads((now["folder"] / ".status.json").read_text(encoding="utf-8"))["step"]
         except (OSError, ValueError, KeyError):
             step = "Ich fange an"
-        return {"title": now["title"], "step": step, "since": now["since"], "waiting": len(self.waiting)}
+        return {"title": now["title"], "step": step, "since": now["since"], "waiting": len(self.waiting), "helper": now.get("helper", "")}
 
     def stop(self) -> bool:
         with self.wake:
@@ -104,8 +104,11 @@ class Workbench:
         folder.mkdir(parents=True, exist_ok=True)
         for name in (".result.json", ".status.json"):
             (folder / name).unlink(missing_ok=True)
-        claude = self.uses_claude() and shutil.which("claude")
-        self.process = self.start([str(folder), text, *(["--claude"] if claude else [])])
+        helper = self.helper()
+        if helper == "claude" and not shutil.which("claude"):
+            helper = ""
+        self.now["helper"] = helper
+        self.process = self.start([str(folder), text, *([f"--{helper}"] if helper else [])])
         if not self.process:
             raise RuntimeError("uv is missing")
         self.process.wait()

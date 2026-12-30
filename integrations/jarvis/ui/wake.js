@@ -8,10 +8,13 @@ const words = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim
 
 const GREETING = /^(?:(?:aye|ey|ah|er|herr|hey|he|hallo|hi|ok|okay|ja|so|also|bitte|guten morgen|guten abend|jarvis) ?)*$/;
 
+let alias = ""; // the name the user gave him, or the name of the AI that thinks for him
+export const setName = (name) => { alias = words(name) === "jarvis" ? "" : words(name).replace(/ /g, "[^\\p{L}\\p{N}]+"); };
+
 /** Null when he is not addressed; otherwise what was asked of him, maybe "".
  * Only a name at the start or the end counts: "ich habe Jarvis installiert" is no order. */
 export function calledFor(text) {
-  const names = [...text.matchAll(new RegExp(NAME.source, "giu"))];
+  const names = [...text.matchAll(new RegExp(alias ? `${NAME.source}|(?<!\\p{L})${alias}(?!\\p{L})` : NAME.source, "giu"))];
   if (!names.length) return null;
   const first = names[0], last = names.at(-1);
   const after = text.slice(last.index + last[0].length).replace(/^[\s,.!?:;-]+/, "").trim();

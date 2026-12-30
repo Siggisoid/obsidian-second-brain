@@ -212,6 +212,12 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
     if re.search(r"(?i)herunterfahr|runterfahr|f[aä]hr\w*\b.*\brunter|ausschalt|shut ?down|neu ?start", text):
         return "Not saved: a reminder only speaks, it switches nothing off. Use pc_run with shutdown /s /t SECONDS, or shutdown /r /t SECONDS to restart, now."
     if not at and in_minutes <= 0:
+        try:
+            saved = call_face("/remind", {"text": text, "due": None, "call": call, "repeat": repeat})
+        except (OSError, KeyError):
+            return NO_WINDOW
+        if saved["due"]:
+            return told_reminder(saved)
         return f"Not saved: when? Give at or in_minutes. To rename one or move it, cancel it with jarvis_reminders and call this with its time again. {jarvis_reminders()}\nFor a birthday or another known day obsidian_search finds the date, then at=that day, 09:00. To remember a fact, write it into the notes: obsidian_search, then obsidian_update_note."
     try:
         due = datetime.fromisoformat(at) if at else datetime.now() + timedelta(minutes=in_minutes)
@@ -223,11 +229,15 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
     if due < datetime.now().astimezone() - timedelta(minutes=1):
         return "Not saved: that time is in the past."
     try:
-        saved = call_face("/remind", {"text": text, "due": due.timestamp(), "call": call, "repeat": repeat})
-        due = datetime.fromtimestamp(saved["due"])
+        return told_reminder(call_face("/remind", {"text": text, "due": due.timestamp(), "call": call, "repeat": repeat}))
     except (OSError, KeyError):
         return NO_WINDOW
+
+
+def told_reminder(saved: dict) -> str:
+    due = datetime.fromtimestamp(saved["due"])
     again = f", then again {saved['repeat']}" if saved.get("repeat") else ""
+    again += ", instead of the one before" if saved.get("instead") else ""
     return f"Reminder saved for {told(due)}, {due:%H:%M}{again}. The time to tell the user is {due:%H:%M}, it is already worked out, add nothing."
 
 

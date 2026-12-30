@@ -71,7 +71,7 @@ def bench(tmp_path, monkeypatch):
             if "Hand" in args[1] else "")
         return subprocess.Popen([sys.executable, "-c", code, *args], start_new_session=sys.platform != "win32")
 
-    made = work.Workbench(start, lambda: False, lambda text, model: said.append(text))
+    made = work.Workbench(start, lambda: "", lambda text, model: said.append(text))
     made.started, made.said = started, said
     threading.Thread(target=made.run, daemon=True).start()
 

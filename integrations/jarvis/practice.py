@@ -50,7 +50,7 @@ SHELL = {  # what a command pretends to print: the first word found in it
     "psdrive": "Name Used(GB) Free(GB)\nC 779 152", "volume": "C 152 GB free of 931 GB", "logicaldisk": "C: 163208757248 999653638144",
     "ipconfig": "IPv4-Adresse: 192.168.178.40", "ipaddress": "192.168.178.40", "get-process": "chrome 1800 MB\nDiscord 600 MB",
     "uptime": "29.12.2026 18:02", "computerinfo": "Windows 11 Pro, AMD Ryzen 7 5700X, 32 GB RAM", "videocontroller": "NVIDIA GeForce RTX 5070 Ti",
-    "taskkill": "SUCCESS: The process has been terminated.", "winget": "Successfully installed", "nvidia-smi": "NVIDIA GeForce RTX 5070 Ti, 45 C, 12 %", "processor": "AMD Ryzen 7 5700X", "memory": "32 GB, 19 GB free",
+    "ping": "Antwort von 8.8.8.8: Bytes=32 Zeit=14ms TTL=117\nMinimum = 13ms, Maximum = 15ms, Mittelwert = 14ms", "taskkill": "SUCCESS: The process has been terminated.", "winget": "Successfully installed", "nvidia-smi": "NVIDIA GeForce RTX 5070 Ti, 45 C, 12 %", "processor": "AMD Ryzen 7 5700X", "memory": "32 GB, 19 GB free",
 }
 INFO = """System: Microsoft Windows 11 Pro 10.0.26200, computer name ALEX-PC, switched on since 29.12.2026 18:02
 Processor: AMD Ryzen 7 5700X 8-Core Processor, 12 % busy

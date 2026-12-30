@@ -42,6 +42,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 import honest
+import minds
 import pc_hand
 import pc_windows
 import remote
@@ -107,6 +108,7 @@ talks: dict[str, list] = {}  # the talk of each channel
 deeds: dict[str, list] = {}  # the tools used for each order: who sees only his own words in a talk soon only talks
 spoken = {"words": ""}  # the newest order, word for word
 phone_process: list[subprocess.Popen] = []
+latest: dict = {}  # the reminder that was set or cancelled last, when, and the words of that order
 just_asked: dict[str, dict] = {}  # what the user was asked for last
 asked: dict[str, str] = {}  # the action a channel was asked about
 
@@ -157,6 +159,8 @@ def reminders(cancel: str) -> str:
         return [i for i in items if i not in gone]
 
     change_reminders(change)
+    if gone:
+        latest.update(item=gone[-1], at=time.time(), words=spoken["words"])
     left = [i for i in change_reminders(lambda items: items) if i["due"] > time.time() and "made" not in i]
 
     def line(item):
@@ -230,8 +234,102 @@ IN_OTHER = re.compile(rf"(?:nee?,? |nein,? |und |bitte |lieber |doch |das |mach 
 GO_ON_PLAYING = re.compile(r"(?:(?:ok|okay|so|gut|und|jetzt|dann|mach|es)[ ,.]*)*weiter(?: ?geht'?s| ?machen| ?spielen)?(?: bitte| jetzt)?[.!]?", re.I)
 
 
+def look() -> dict:
+    """The AI that thinks right now, with its name and its colour. While Claude works on something, everything is his."""
+    data, work = accounts.load(), bench.status()
+    known, chosen = minds.known(data), minds.active(data)
+    if work and work["helper"] == "claude" and chosen != "anthropic":
+        chosen = minds.CLAUDE
+    return {"id": chosen, **known.get(chosen, known[minds.OWN])}
+
+
+def use_mind(key: str) -> None:
+    """Think with another AI from now on. The own model then leaves the graphics card."""
+    accounts.save("mind", key)
+    resting.clear()
+    threading.Thread(target=keep_model, daemon=True).start()
+
+
+def about_minds(text: str) -> str | None:
+    """"Wechsel zu Gemini", "Mach Gemini grün", "Nenn Gemini Friday". None: something else is meant."""
+    data = accounts.load()
+    wish = minds.wish(text, data)
+    if not wish:
+        return None
+    (kind, key, value), known = wish, minds.known(data)
+    now = known[minds.active(data)]["name"]
+    if kind == "list":
+        others = [m["name"] for k, m in known.items() if k != minds.active(data)]
+        who = "Ich denke gerade mit meiner eigenen KI, Sir." if minds.active(data) == minds.OWN else f"Gerade ist {now} dran, Sir."
+        return f"{who} {'Bereit stehen noch ' + ' und '.join(others) + '.' if others else 'Weitere KIs verbinden Sie im Fenster unter Verbinden.'}"
+    if kind == "use":
+        if key not in known:
+            return f"{minds.KNOWN[key][0] if key in minds.KNOWN else 'Claude'} ist noch nicht verbunden, Sir. Das geht im Fenster unter Verbinden."
+        use_mind(key)
+        if key == minds.OWN:
+            return "Ich bin wieder ganz ich selbst, Sir."
+        if key == minds.CLAUDE:
+            return f"{known[key]['name']} übernimmt die großen Aufgaben, Sir. Reden und Befehle bleiben bei mir."
+        return f"Ab jetzt denkt {known[key]['name']}, Sir."
+    set_look(key, {kind: value})
+    if kind == "color":
+        return "Steht mir das, Sir?"
+    return f"Sehr wohl, Sir. Ab jetzt heiße ich {value}." if key == minds.active(data) else f"Notiert, Sir. {known[key]['name']} heißt ab jetzt {value}."
+
+
+def set_look(key: str, given: dict) -> None:
+    looks = accounts.load().get("looks", {})
+    accounts.save("looks", {**looks, key: {**looks.get(key, {}), **given}})
+
+
+resting: dict[str, float] = {}  # an AI that did not answer is left alone for a while, and until when
+
+
+def ask_mind(request: dict) -> dict:
+    """The answer of the chosen AI. OSError when there is none or it does not answer; the user is told why, once."""
+    data = accounts.load()
+    key = minds.active(data)
+    mind = data.get("minds", {}).get(key)
+    if not mind or resting.get(key, 0) > time.time():
+        raise OSError("resting")
+    is_quick = request.get("model") == minds.MODEL
+    try:
+        return minds.ask(key, mind, request, is_quick)
+    except (OSError, KeyError, IndexError, TypeError, ValueError) as exc:
+        why, stays = minds.reason(exc)
+        name = minds.known(data)[key]["name"]
+        print(f"{key}: {type(exc).__name__} {getattr(exc, 'code', '')}")  # not the text: it can hold the key
+        resting[key] = time.time() + 300
+        if stays:
+            accounts.save("mind", minds.OWN)
+        tell(f"Sir, {name} {why}. {'Ich nehme wieder meine eigene KI.' if stays else 'So lange denke ich selbst.'}")
+        raise OSError("no answer") from exc
+
+
+def tell(text: str) -> None:
+    """Something the window says by itself."""
+    item = {"text": text, "due": time.time(), "made": ""}
+    change_reminders(lambda items: [*items, item])
+
+
+def other_mind(request: dict) -> dict:
+    """What OpenJarvis asks "the other mind". The own model steps in at the same point when that one does not answer."""
+    try:
+        return ask_mind(request)
+    except OSError:
+        given = {"model": local_api("info")["model"], "messages": [minds.as_ollama(m) for m in request["messages"]], "tools": request.get("tools") or [],
+                 "stream": False, "think": False, "options": {"num_ctx": int(CONTEXT), "temperature": 0.3, "num_predict": 4096}}
+        message = ollama("chat", given)["message"]
+        for i, one in enumerate(message.get("tool_calls") or []):
+            one.update(id=one.get("id") or f"own_{time.time_ns()}_{i}", type="function")
+            one["function"]["arguments"] = json.dumps(one["function"]["arguments"])
+        return {"model": minds.MODEL, "choices": [{"index": 0, "message": message, "finish_reason": "stop"}], "usage": {}}
+
+
 def obey(text: str) -> str | None:
     """Carry out an everyday command at once. None: a matter for the language model."""
+    if answer := about_minds(text):
+        return answer
     command = understand(text)
     if command is None and GO_ON_PLAYING.fullmatch(text.strip()) and last_tool() in {"pc_media", "pc_play"}:
         command = "pc_media", {"action": "play_pause"}, "Weiter geht es, Sir."
@@ -393,16 +491,23 @@ def with_work(text: str) -> str:
     return f"{text}\n\n[You are still working in the background on: {now['title']}. {now['step']}. It is not finished.]" if now else text
 
 
-def think(complete, body: bytes) -> bytes:
+def think(complete, body: bytes, hint: str = "") -> bytes:
     """Answer a chat request of the window, Telegram or the phone. The talk comes in as plain words; the tools he used come back in here."""
     try:
         request = json.loads(body)
         *before, last = request["messages"]
         order = last["content"]
         request["messages"] = [m for said in before for m in (said, *(deeds.get(said["content"], []) if said["role"] == "user" else []))]
-        request["messages"].append({**last, "content": with_windows(with_work(with_facts(with_notes(order), order, before)))})
+        data = accounts.load()
+        given = with_windows(with_work(with_facts(with_notes(order), order, before)))
+        given += hint
+        if name := data.get("looks", {}).get(minds.active(data), {}).get("name"):
+            given += f"\n\n[Your name is {name} now. The rest of you stays as it is.]"
+        request["messages"].append({**last, "content": given})
         if not order.startswith("[Result of"):
             spoken["words"] = order
+        if minds.active(data) not in {minds.OWN, minds.CLAUDE}:
+            request["model"] = minds.MODEL
     except (KeyError, IndexError, TypeError, ValueError):
         return complete(body)
 
@@ -424,7 +529,8 @@ def chat(channel: str, text: str) -> str:
     talk = talks.setdefault(channel, [])
     body = json.dumps({"model": local_api("info")["model"], "max_tokens": 1024,
                        "messages": [*talk, {"role": "user", "content": text}]}).encode()
-    data = json.loads(think(lambda given: json.dumps(local_api("chat/completions", given)).encode(), body))
+    hint = "\n\n[I am on the phone: answer in one or two short sentences, without lists and links.]" if channel == "phone" else ""
+    data = json.loads(think(lambda given: json.dumps(local_api("chat/completions", given)).encode(), body, hint))
     answer = data["choices"][0]["message"]["content"] or ""
     answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.S).strip() or "Dazu fällt mir nichts ein."
     talk += [{"role": "user", "content": text}, {"role": "assistant", "content": answer}]
@@ -532,7 +638,16 @@ def start_make(args: list[str]) -> subprocess.Popen | None:
     return start_helper("make.py", PACKAGES, *args)
 
 
-bench = Workbench(start_make, lambda: bool(accounts.load().get("claude")), announce)
+def helper() -> str:
+    """Who does the big jobs: Claude Code, another AI, or nobody but the own model."""
+    data = accounts.load()
+    chosen = minds.active(data)
+    if data.get("claude") and chosen in {minds.CLAUDE, "anthropic"}:
+        return "claude"
+    return "mind" if chosen in data.get("minds", {}) else ""
+
+
+bench = Workbench(start_make, helper, announce)
 
 
 def is_about_newest(task: str) -> bool:
@@ -582,6 +697,7 @@ AWAY = re.compile(r"\b(?:zu|zumachen|schließ\w*|schliess\w*|weg\w*|raus\w*|been
 
 
 DAY_NAMED = re.compile(rf"\b(?:(?:über)?morgen|heute|{'|'.join(DAYS)})\b", re.I)
+INSTEAD = re.compile(r"^(?:(?:ach|äh|hm|ne) )*(?:nee?|nein|doch|quatsch|wobei|stopp|warte|mach)\b|\b(?:lieber|draus|stattdessen|verschieb\w*|drauf)\b", re.I)
 STOP = re.compile(r"^(?:\w+ )?(?:halt|stopp?|nein|nee)\b|\b(?:doch|bitte|noch) nicht\b", re.I)
 NOT_YET = re.compile(r"\b(?:noch|doch|stopp?|halt|nein|nee) nicht (?:ab|los)?(?:schick|send)\w*|\b(?:schick|sende?) (?:(?:es|das|sie|ihn|die nachricht|noch|lieber) )*doch nicht\b", re.I)
 OTHERS = re.compile(r"\b(?:an|der|dem) (?!mein\w*|mich|das\b|den\b|die\b|der\b|dem\b|handy|tablet|ipad|iphone|smartphone|telefon|uns\b)[^\W\d]{3,}|\bmeine[rm] (?!handy|tablet|ipad|iphone|smartphone|telefon)\w+", re.I)
@@ -633,7 +749,9 @@ class Face(http.server.SimpleHTTPRequestHandler):
             due = due_reminders()
             with lock:
                 actions = [{"id": key, **describe(**action)} for key, action in waiting.items()]
-            return self.send_json({"actions": actions, "reminders": due, "work": bench.status()})
+            return self.send_json({"actions": actions, "reminders": due, "work": bench.status(), "mind": look()})
+        if url.path == "/mind/v1/models":  # OpenJarvis asks once at the start whether this server is there
+            return self.send_json({"data": [{"id": minds.MODEL}]})
         if url.path == "/load":
             try:
                 return self.send_json(pc_windows.load() if os.name == "nt" else {})
@@ -699,6 +817,11 @@ class Face(http.server.SimpleHTTPRequestHandler):
             if self.path in CHAT_PATHS:
                 return self.pass_on(body)
             data = json.loads(body)
+            if self.path in {"/mind/v1/chat/completions", "/mind/ask"}:
+                try:
+                    return self.send_json(other_mind(data) if self.path.startswith("/mind/v1/") else ask_mind(data))
+                except (OSError, KeyError, ValueError):
+                    return self.send_error(503)
             if self.path == "/hand":
                 if not pc_hand.available():
                     return self.send_error(501, "Hand control needs Windows")
@@ -746,11 +869,14 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if self.path == "/phone":
                 phone_state.update(text=str(data["state"]), seen=time.time())
-                return self.send_json({"call": calls.pop(0) if calls else None})
+                return self.send_json({"call": calls.pop(0) if calls else None, "name": look()["name"]})
             if self.path == "/connect":
                 return self.connect(data)
             if self.path == "/remind":
-                due = datetime.fromtimestamp(float(data["due"]))
+                fresh = latest if latest and time.time() - latest["at"] < 600 else None
+                if data["due"] is None and not fresh:
+                    return self.send_json({"due": None})
+                due = datetime.fromtimestamp(float(data["due"] or fresh["item"]["due"]))
                 if (due.hour, due.minute) == (0, 0) and not re.search(r"mitternacht|zwölf|\b(?:0|null|12|24)\b|minute|stunde", spoken["words"], re.I):
                     due = due.replace(hour=9)  # only the day was named
                 elif due.date() > datetime.now().date() and (due.hour, due.minute) == time.localtime()[3:5] and not re.search(r"\d|minute|stunde|\bum\b|gleiche", spoken["words"], re.I):
@@ -764,8 +890,11 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 repeat = "daily" if re.search(r"\btäglich|\bjede[nrs]? (?:tag|morgen|abend|nacht)\b", spoken["words"], re.I) else "weekly" if re.search(rf"\bwöchentlich|\bjede[nr]? (?:woche|{'|'.join(DAYS)})\b", spoken["words"], re.I) else data.get("repeat")
                 if repeat in {"daily", "weekly"}:
                     item["repeat"] = repeat
-                change_reminders(lambda items: [*items, item])
-                return self.send_json({"due": due.timestamp(), "repeat": item.get("repeat")})
+                # Without a time, or with "nee, lieber": this one takes the place of the one just spoken of.
+                instead = fresh and (data["due"] is None or fresh["words"] != spoken["words"] and INSTEAD.search(spoken["words"])) and fresh["item"]
+                was = change_reminders(lambda items: [*(i for i in items if i != instead), item])
+                latest.update(item=item, at=time.time(), words=spoken["words"])
+                return self.send_json({"due": due.timestamp(), "repeat": item.get("repeat"), "instead": bool(instead) and instead in was})
             if self.path == "/send":
                 return self.send_json({"result": send_to_phone(str(data["text"]), str(data["file"]))})
             if self.path == "/reminders":
@@ -784,13 +913,45 @@ class Face(http.server.SimpleHTTPRequestHandler):
     def connect(self, data: dict):
         """Store or remove an account: {"telegram": {...}}, {"claude": {}} or {"phone": null}."""
         (name, given), = data.items()
+        if name == "mind":  # {"new": the form}, {"use": id}, {"forget": id} or {"look": id, "name": ..., "color": ..., "hud": ...}
+            try:
+                self.connect_mind(given)
+            except ValueError as exc:
+                return self.send_json({"problem": str(exc)})
+            return self.send_json({"ok": True})
         make = {"telegram": lambda d: remote.telegram_account(str(d["token"]).strip()), "phone": remote.phone_account,
                 "claude": remote.claude_account, "voice": remote.voice_account}[name]
         try:
             accounts.save(name, make(given) if given is not None else None)
         except ValueError as exc:
             return self.send_json({"problem": str(exc)})
+        if name == "claude":
+            accounts.save("mind", minds.CLAUDE if given is not None else None)
         return self.send_json({"ok": True})
+
+    def connect_mind(self, given: dict):
+        stored = accounts.load().get("minds", {})
+        if "new" in given:
+            key, mind = minds.connect(given["new"])
+            called = mind.pop("called", "")
+            accounts.save("minds", {**stored, key: mind})
+            if called:
+                set_look(key, {"name": called})
+            use_mind(key)
+        elif "forget" in given:
+            accounts.save("minds", {k: v for k, v in stored.items() if k != given["forget"]})
+            looks = accounts.load().get("looks", {})
+            accounts.save("looks", {k: v for k, v in looks.items() if k != given["forget"]})
+            use_mind(minds.active(accounts.load()))
+        elif (key := given.get("use") or given.get("look")) not in minds.known(accounts.load()):
+            raise ValueError("Diese KI ist nicht verbunden.")
+        elif "use" in given:
+            use_mind(key)
+        else:
+            name = " ".join(str(given["name"]).split())[:30]
+            if not re.search(r"\w", name):
+                raise ValueError("Der Name fehlt.")
+            set_look(key, {"name": name, "color": minds.bright(str(given["color"])), "hud": given["hud"] is True})
 
     def is_private(self) -> bool:
         # Tailscale marks what comes in from the public internet ("funnel").
@@ -885,7 +1046,8 @@ def warm_up() -> None:
         file.setsampwidth(2)
         file.setframerate(16000)
         file.writeframes(bytes(32000))
-    for work in (lambda: transcribe(quiet.getvalue()), lambda: chat("start", "Hallo"), keep_model):
+    hello = [lambda: chat("start", "Hallo")] if minds.active(accounts.load()) in {minds.OWN, minds.CLAUDE} else []
+    for work in (lambda: transcribe(quiet.getvalue()), *hello, keep_model):
         try:
             work()
         except (OSError, ValueError, KeyError):
@@ -895,9 +1057,16 @@ def warm_up() -> None:
 
 def keep_model() -> None:
     """An Ollama that runs on its own forgets the model after five quiet minutes, and the next answer takes many seconds."""
-    given = {"model": local_api("info")["model"], "keep_alive": -1, "options": {"num_ctx": int(CONTEXT)}}
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"{OLLAMA}generate", json.dumps(given).encode(), timeout=120):
-        pass
+    is_needed = minds.active(accounts.load()) in {minds.OWN, minds.CLAUDE}
+    try:
+        ollama("generate", {"model": local_api("info")["model"], "keep_alive": -1 if is_needed else 0, "options": {"num_ctx": int(CONTEXT)}})
+    except (OSError, ValueError, KeyError):
+        pass  # the next question loads it
+
+
+def ollama(path: str, given: dict) -> dict:
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(OLLAMA + path, json.dumps(given).encode(), timeout=300) as res:
+        return json.load(res)
 
 
 def start_ollama() -> None:
@@ -972,7 +1141,8 @@ def main() -> int:
     start_ollama()
     with ui:
         server = subprocess.Popen([jarvis, "serve", "--host", "127.0.0.1", "--port", str(API_PORT)],
-                                  env=with_gpu_library({**os.environ, "JARVIS_NUM_CTX": CONTEXT}))
+                                  env=with_gpu_library({**os.environ, "JARVIS_NUM_CTX": CONTEXT,
+                                                         "NIM_HOST": f"http://127.0.0.1:{UI_PORT}/mind"}))  # the slot for one more model server
         voice = start_helper("voice.py", ["supertonic==1.3.1", "sherpa-onnx==2.0.4"], os.environ.get("JARVIS_VOICE", "M5"))
         for work in (telegram.run, phone_service, bench.run):
             threading.Thread(target=work, daemon=True).start()

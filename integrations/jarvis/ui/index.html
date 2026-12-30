@@ -11,6 +11,8 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23120d0a' stroke='%23c99a5b' stroke-width='2'/><circle cx='16' cy='16' r='6' fill='%23ffdf9a'/></svg>">
 <style>
 :root { --bg: #141518; --text: #f3e6d2; --dim: #a8967e; --line: #4a3a2b; --gold: #ffd993; }
+:root[data-tinted] { --gold: color-mix(in oklab, var(--accent) 80%, white); --bg: color-mix(in oklab, var(--accent) 3%, #121316); --text: color-mix(in oklab, var(--accent) 14%, #f4f4f4);
+  --dim: color-mix(in oklab, var(--accent) 34%, #96969a); --line: color-mix(in oklab, var(--accent) 34%, #17181b); }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 400 17px/1.5 system-ui, sans-serif; overflow: hidden; }
@@ -65,6 +67,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #links form > button { color: #1c130a; background: var(--gold); border: 0; border-radius: 8px; padding: 10px 18px; }
 #links .big { font-size: 30px; line-height: 1.2; color: var(--gold); font-variant-numeric: tabular-nums; }
 #links .problem:empty { display: none; } #links .problem { color: #ff9d85; } #links a { color: var(--gold); overflow-wrap: anywhere; }
+#minds ul { list-style: none; margin: 0 0 16px; padding: 0; } #minds li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); margin: 0; }
+#minds li input:not([type]) { flex: 1 1 130px; width: 0; padding: 7px 10px; } #minds li [type=color] { flex: none; width: 44px; height: 38px; padding: 3px; cursor: pointer; }
+#minds li label { display: flex; align-items: center; gap: 6px; margin: 0; } #minds li [type=checkbox] { flex: none; width: 18px; height: 18px; accent-color: var(--gold); }
+#minds li button { padding: 7px 12px; } #minds li [aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+#minds summary { cursor: pointer; padding: 8px 0; color: var(--gold); } #minds select { width: 100%; min-width: 0; font: inherit; color: var(--text); background: #111215; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
 #links code { background: #0b0b0c; border-radius: 6px; padding: 2px 6px; font-size: 14px; }
 #top [aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 dialog { width: min(560px, 100% - 32px); background: #141416; color: var(--text); border: 1px solid var(--gold);
@@ -114,11 +121,26 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
   <button id="close" class="quiet" type="button" aria-label="Notiz schließen">&times;</button>
   <h2 id="title" tabindex="-1"></h2><p class="path"></p><div id="text"></div>
 </aside>
-<div id="hud"><time></time><p></p></div>
+<div id="hud"><time></time><p></p><p id="mind"></p></div>
 <a id="number" hidden></a>
 <dialog id="links" aria-labelledby="linksTitle">
   <button class="quiet x" type="button" aria-label="Schließen">&times;</button>
   <h2 id="linksTitle">Jarvis einrichten</h2>
+  <section id="minds" aria-labelledby="t5"><h3 id="t5">KIs</h3>
+    <p>Wer für Jarvis denkt. Am schnellsten wechselst du mit der Stimme, auch am Telefon: "Jarvis, wechsel zu Gemini", "Mach Gemini grün", "Nenn Gemini Friday", "Zurück zu deiner eigenen KI".</p>
+    <ul></ul>
+    <details><summary>Weitere KI verbinden</summary>
+    <form><label>Welche KI<select name="kind">
+        <option value="gemini">Gemini (Google)</option><option value="chatgpt">ChatGPT (OpenAI)</option><option value="anthropic">Claude (mit API-Schlüssel, auch zum Reden)</option>
+        <option value="mistral">Mistral</option><option value="deepseek">DeepSeek</option><option value="grok">Grok (xAI)</option><option value="openrouter">OpenRouter (viele Modelle)</option>
+        <option value="">Eine andere</option></select></label>
+      <p class="how"></p>
+      <label class="other" hidden>Adresse<input name="url" placeholder="http://localhost:1234/v1" autocomplete="off"></label>
+      <label><span>Schlüssel</span><input name="key" type="password" autocomplete="off"></label>
+      <label><span>Wie soll sie heißen? (freiwillig)</span><input name="name" autocomplete="off" maxlength="30"></label>
+      <label>Modell (freiwillig, sonst sucht Jarvis das passende)<input name="model" autocomplete="off"></label>
+      <p><b>Was dabei nach draußen geht:</b> Solange diese KI denkt, bekommt der Anbieter, was du sagst, die Notizen, die Jarvis dafür nachschlägt, und die Namen deiner offenen Fenster. Der Schlüssel bleibt auf diesem PC.</p>
+      <p class="problem" role="alert"></p><button>Verbinden und benutzen</button></form></details></section>
   <section data-account="voice" aria-labelledby="t0"><h3 id="t0">Nur auf deine Stimme hören</h3>
     <div class="on" hidden><p>Jarvis kennt deine Stimme und beachtet nur noch dich. Mit einer guten Aufnahme von dir ließe er sich täuschen.</p><button class="quiet off" type="button">Stimme vergessen</button></div>
     <form class="setup"><p>Lies sieben kurze Sätze vor, so wie du sonst mit ihm sprichst. Danach beachtet er andere Stimmen, Fernseher und Musik nicht mehr. Deine Stimme bleibt auf diesem PC.</p>
@@ -157,8 +179,8 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
       <li>Einmalig am PC: Öffne die Eingabeaufforderung und gib <code>tailscale serve --bg 5173</code> ein.</li>
       <li>Öffne auf dem Gerät <a id="window"></a> und wähle im Teilen-Menü "Zum Home-Bildschirm".</li></ol></section>
 
-  <section data-account="claude" aria-labelledby="t4"><h3 id="t4">Claude für große Aufgaben</h3>
-    <div class="on" hidden><p>Verbunden. Was Jarvis herstellen soll, macht jetzt Claude. Alles andere bleibt bei seiner eigenen KI.</p><button class="quiet off" type="button">Claude trennen</button></div>
+  <section data-account="claude" aria-labelledby="t4"><h3 id="t4">Claude-Abo für große Aufgaben</h3>
+    <div class="on" hidden><p>Verbunden. Was Jarvis herstellen soll, macht Claude. Reden und Befehle bleiben bei seiner eigenen KI, damit es schnell geht.</p><button class="quiet off" type="button">Claude trennen</button></div>
     <form class="setup"><p>Freiwillig. Jarvis stellt Dinge mit seiner eigenen KI auf diesem PC her. Claude ist klüger, dafür geht dein Auftrag an Anthropic und zählt auf dein Claude-Abo. Dein Gedächtnis wird nicht mitgeschickt.</p>
       <p class="problem" role="alert"></p><button>Claude verbinden</button></form></section>
 </dialog>
@@ -177,7 +199,7 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
 <script type="module">
 import { openEar } from "./ear.js";
 import { createOrb, layoutMemory } from "./orb.js";
-import { afterNo, calledFor, isEcho, isGoodbye, isNoise, verdict, isUnfinished } from "./wake.js";
+import { afterNo, setName, calledFor, isEcho, isGoodbye, isNoise, verdict, isUnfinished } from "./wake.js";
 
 const HISTORY = 20;
 const $ = (s) => document.querySelector(s);
@@ -578,6 +600,7 @@ $("#overlay").onclick = async () => {
   if (documentPictureInPicture.window) return documentPictureInPicture.window.close();
   const small = await documentPictureInPicture.requestWindow({ width: 300, height: 300 });
   small.document.title = "Jarvis";
+  worn = ""; // the small window gets the colour too
   small.document.head.append($("style").cloneNode(true));
   const parts = [$("#core"), $("#stage")];
   orb.leave();
@@ -748,6 +771,7 @@ async function showLinks() {
     section.querySelector(".on").hidden = !account;
     section.querySelector(".setup").hidden = Boolean(account);
   }
+  showMinds(accounts.minds);
   $("#number").hidden = !phone;
   if (phone) {
     $("#number").textContent = `Jarvis anrufen: ${phone.number}`;
@@ -764,6 +788,62 @@ async function showLinks() {
   $("#window").textContent = address || "die Adresse, die dann hier steht";
   if (address) $("#window").href = address;
 }
+// The AIs: who thinks, what each is called and how it looks.
+const sendMind = async (mind) => {
+  const res = await fetch("/connect", { method: "POST", body: JSON.stringify({ mind }) });
+  if (!res.ok) throw new Error("Das geht nur direkt am PC.");
+  const { problem } = await res.json();
+  if (problem) throw new Error(problem);
+};
+let mindsShown = "";
+function showMinds(minds) {
+  if (mindsShown === (mindsShown = JSON.stringify(minds))) return; // nobody loses what he is typing
+  $("#minds ul").replaceChildren(...minds.map(({ id, name, color, hud, model, active, given }) => {
+    const make = (tag, props) => Object.assign(document.createElement(tag), props);
+    const row = make("li", {}), problem = make("p", { className: "problem" });
+    problem.setAttribute("role", "alert");
+    const act = (mind) => sendMind(mind).then(showLinks).catch((err) => { problem.textContent = err.message; });
+    const title = make("input", { value: name, maxLength: 30, title: model });
+    const paint = make("input", { type: "color", value: color }), rings = make("input", { type: "checkbox", checked: hud });
+    title.setAttribute("aria-label", `Name von ${name}`); paint.setAttribute("aria-label", `Farbe von ${name}`);
+    title.onchange = paint.onchange = rings.onchange = () => act({ look: id, name: title.value, color: paint.value, hud: rings.checked });
+    const label = make("label", { title: "Zusätzliche Ringe um den Kern" });
+    label.append(rings, "Ringe");
+    const use = make("button", { type: "button", className: "quiet", textContent: active ? "Denkt gerade" : "Benutzen", onclick: () => act({ use: id }) });
+    use.setAttribute("aria-pressed", active);
+    row.append(title, paint, label, use);
+    if (given) row.append(make("button", { type: "button", className: "quiet", textContent: "Trennen", onclick: () => act({ forget: id }) }));
+    row.append(problem);
+    return row;
+  }));
+}
+const HOW = {
+  gemini: ["https://aistudio.google.com/apikey", "Es gibt ein kostenloses Kontingent mit Tageslimit. Lies dort nach, was Google dann mit deinen Daten macht."],
+  chatgpt: ["https://platform.openai.com/api-keys", "Kostet pro Nutzung. Ein ChatGPT-Abo gilt hier nicht."],
+  anthropic: ["https://console.anthropic.com/settings/keys", "Kostet pro Nutzung. Für dein Claude-Abo nimm den Punkt weiter unten."],
+  mistral: ["https://console.mistral.ai/api-keys", "Aus Frankreich."], deepseek: ["https://platform.deepseek.com/api_keys", "Kostet pro Nutzung. Die Server stehen in China."],
+  grok: ["https://console.x.ai", "Kostet pro Nutzung."], openrouter: ["https://openrouter.ai/settings/keys", "Ein Schlüssel für viele Modelle. Kostet pro Nutzung."],
+};
+const mindForm = $("#minds form");
+mindForm.kind.onchange = () => {
+  const how = HOW[mindForm.kind.value], text = mindForm.querySelector(".how");
+  text.replaceChildren(...(how ? ["Schlüssel holen: ", Object.assign(document.createElement("a"), { href: how[0], target: "_blank", rel: "noreferrer", textContent: new URL(how[0]).host }), `. ${how[1]}`]
+    : ["Alles, was das OpenAI-Format spricht, zum Beispiel LM Studio auf diesem PC, das kostet nichts. Den Schlüssel lässt du leer, wenn es keinen gibt."]));
+  mindForm.querySelector(".other").hidden = Boolean(how);
+  mindForm.key.required = Boolean(how); mindForm.url.required = mindForm.elements.name.required = !how;
+};
+mindForm.kind.onchange();
+mindForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const problem = mindForm.querySelector(".problem"), button = mindForm.querySelector("button");
+  problem.textContent = ""; button.disabled = true; button.textContent = "Ich probiere sie aus";
+  try {
+    await sendMind({ new: Object.fromEntries(new FormData(mindForm)) });
+    mindForm.reset(); mindForm.kind.onchange(); $("#minds details").open = false;
+  } catch (err) { problem.textContent = err.message; }
+  button.disabled = false; button.textContent = "Verbinden und benutzen";
+  showLinks().catch(() => {});
+};
 $("#connect").onclick = () => {
   showLinks().catch(() => {});
   $("#links").showModal();
@@ -828,9 +908,24 @@ $("#yes").onclick = () => decide(true);
 $("#no").onclick = () => decide(false);
 $("#approve").oncancel = (e) => { e.preventDefault(); decide(false); };
 
+// Every AI has its own colour. The page follows the core.
+let worn = "";
+function wear({ id, name, color, hud }) {
+  if (worn === (worn = [id, name, color, hud].join())) return;
+  const isGold = color === "#ffd993";
+  orb.setLook(color, hud, isGold, name === "Claude" || name === "Jarvis" ? "J.A.R.V.I.S." : name.toUpperCase());
+  for (const { documentElement: root } of [document, window.documentPictureInPicture?.window?.document].filter(Boolean)) {
+    root.toggleAttribute("data-tinted", !isGold);
+    root.style.setProperty("--accent", color);
+  }
+  setName(name);
+  $("#mind").textContent = id === "own" && name === "Jarvis" ? "" : name;
+}
+
 async function checkEvents() {
   try {
-    const { actions, reminders, work } = await (await fetch("/events")).json();
+    const { actions, reminders, work, mind } = await (await fetch("/events")).json();
+    wear(mind);
     for (const { text, due, made } of reminders) {
       const key = `${due} ${text}`; // handed out for a few seconds, so every device gets it
       if (reminded.has(key)) continue;

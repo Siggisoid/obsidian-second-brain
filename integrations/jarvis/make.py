@@ -7,6 +7,7 @@
 work.py starts it:
     make.py <folder> "<order>"            the own language model does it, through Ollama
     make.py <folder> "<order>" --claude   Claude Code does it, if the user connected it
+    make.py <folder> "<order>" --mind     another AI does it, asked through start.py, which has the key
     make.py <folder> --tools              the tools alone, as an MCP server for Claude Code
 
 Everything lands in the folder: scene.blend, model.glb, documents, programs. .status.json
@@ -26,6 +27,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+import minds
 import requests
 import sculpt
 from mcp.server.fastmcp import FastMCP, Image
@@ -38,6 +40,7 @@ from research.lib.sources.duckduckgo import DuckDuckGoSource  # noqa: E402
 
 FOLDER = Path(sys.argv[1]).resolve() if len(sys.argv) > 2 else Path.cwd()
 OLLAMA = "http://127.0.0.1:11434/api/"
+FACE = "http://127.0.0.1:5173"
 MODELS = [os.environ.get("JARVIS_MAKER_MODEL", ""), "qwen4:35b-a3b", "qwen3.5:9b", "qwen3.5:4b"]  # the first one installed
 CONTEXT = 49152
 KEEP = 90_000  # letters of the talk that stay; older steps are dropped
@@ -102,9 +105,9 @@ def small(path: Path, side: int = 1280) -> Image:
     return Image(data=data.getvalue(), format="jpeg")
 
 
-def ollama(path: str, data: dict | None = None) -> dict:
+def ollama(path: str, data: dict | None = None, server: str = OLLAMA) -> dict:
     body = None if data is None else json.dumps(data).encode()
-    request = urllib.request.Request(OLLAMA + path, body, {"Content-Type": "application/json"})
+    request = urllib.request.Request(server + path, body, {"Content-Type": "application/json"})
     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=STEP_SECONDS) as res:
         return json.load(res)
 
@@ -321,6 +324,17 @@ def shorten(talk: list[dict]) -> list[dict]:
     return [*start, *rest]
 
 
+def think(model: str, talk: list[dict], offered: list[dict]) -> dict:
+    """The next step, from the other AI if one is chosen. While that one does not answer the own model goes on."""
+    if "--mind" in sys.argv:
+        try:
+            return minds.as_ollama(ollama("/mind/ask", {"messages": talk, "tools": offered}, FACE)["choices"][0]["message"])
+        except (OSError, KeyError, IndexError):
+            pass
+    return ollama("chat", {"model": model, "messages": talk, "tools": offered, "stream": False, "think": True,
+                           "keep_alive": "10m", "options": {"num_ctx": CONTEXT, "num_predict": 16384}})["message"]
+
+
 async def work(order: str) -> None:
     installed = {m["name"] for m in ollama("tags")["models"]}
     model = next(m for m in MODELS if m in installed)
@@ -329,8 +343,7 @@ async def work(order: str) -> None:
     for _ in range(STEPS):
         if time.time() > until or (FOLDER / ".result.json").exists():
             return
-        answer = ollama("chat", {"model": model, "messages": shorten(talk), "tools": offered, "stream": False, "think": True,
-                                 "keep_alive": "10m", "options": {"num_ctx": CONTEXT, "num_predict": 16384}})["message"]
+        answer = think(model, shorten(talk), offered)
         talk.append({k: v for k, v in answer.items() if k in ("role", "content", "tool_calls")})
         if not answer.get("tool_calls"):
             talk.append({"role": "user", "content": "Go on with a tool. If the work is done, call finish."})

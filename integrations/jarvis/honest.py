@@ -46,7 +46,8 @@ TO_DO = re.compile(r"\b(?:mach|öffne|start|stell|schreib|such|zeig|spiel|lösch
 # Orders with several parts: the words of a part, and what has to run for it.
 PARTS = [(re.compile(words, re.I), tools) for words, tools in [
     (r"\b(?:mach|stell|dreh)\w* (?:\w+ ){0,3}(?:lauter|leiser)\b", {"pc_media"}), (r"\bmerk dir\b|\bnotier\w*\b", {"obsidian_capture", "obsidian_save_note", "obsidian_update_note", "obsidian_replace_text", "pc_write_file"}),
-    (r"\b(?:erinner|weck) mich\b", {"jarvis_remind", "jarvis_reminders"})]]
+    (r"\b(?:erinner|weck) mich\b", {"jarvis_remind", "jarvis_reminders"}), (r"\b(?:rechner|pc|computer)\b.*\b(?:herunter|runter)(?:fahren)?\b", {"pc_run"}),
+    (r"\bpapierkorb\b.*\bleere?n?\b", {"pc_run"})]]
 FORGOTTEN = "One part of my order is still open: {}. Do it now with {}, then tell me the outcome of everything in one sentence, in my language."
 ONLY_LOOKED = {"obsidian_search", "obsidian_read_note", "pc_find_files", "pc_list_files", "pc_read_file", "pc_look", "pc_info", "web_search", "jarvis_date", "think"}
 CHANGED = re.compile(r"\b(?:gespeichert|notiert|gelöscht|geändert|gestrichen|ergänzt|hinzugefügt|eingetragen|entfernt|aktualisiert|geworfen|aufgeräumt|sortiert|verschoben|umbenannt|ausgeführt|steh(?:t|en) (?:jetzt|nun))\b", re.I)
@@ -82,7 +83,7 @@ LIKELY = [(re.compile(words, re.I), tool) for words, tool in [
     (r"\bsortier|räum\w*\b.*\bauf\b|\baufräum", "pc_list_files, then pc_new_folder and pc_move_file, one call for each file"),
     (r"\broute\b|\bmaps\b", 'pc_open("https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"), or bicycling, walking, transit'),
     (r"\b(?:frag|such|öffne|geh|mach|gib)\w*\b.*(?:chat ?gpt|tsch[äa]tt)", 'pc_open("https://chatgpt.com/?q=THE+QUESTION")'),
-    (r"\böffne\w*\b", "pc_open(target), a program, a file or a full https:// address"),
+    (r"\böffne\w*\b|\bmach\w*\b.{0,40}\bauf\b", "pc_open(target), a program, a file or a full https:// address"),
     (r"^(?:und |noch ?mal )?(?:zurück\b|spul)", 'pc_keys("j"), ten seconds back in a video ("l" is forward)')]]
 GO_ON = ("You stopped in the middle. Do what you just announced now, with the tools, until my order is done. "
          "Then tell me the outcome in one sentence, in my language.")

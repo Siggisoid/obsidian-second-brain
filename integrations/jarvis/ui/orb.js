@@ -54,6 +54,15 @@ export function layoutMemory(graph) {
   return { nodes: [...nodes].sort((a, b) => b.degree - a.degree), edges, folders, spacing: 7 * fit };
 }
 
+const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+const parse = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+/** The dark end of a colour leans towards the next pure red, green or blue: orange gets red shadows, ice gets blue ones. */
+export function shade([r, g, b]) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  if (max === min) return [r * 0.6, g * 0.62, b * 0.66];
+  return [r, g, b].map((v) => (v === max ? v : min * 0.2 + (v - min) * 0.42));
+}
+
 export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   const ctx = canvas.getContext("2d");
   const drawCore = createCore(behind);
@@ -65,6 +74,17 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   // View: which world point sits in the screen's focus, and how far we are in.
   const view = { x: CX, y: CY, z: 1 }, goal = { x: CX, y: CY, z: 1 };
   let memory = null, hover = null, open = null, busy = {};
+  // Gold is how everything is drawn. Another colour is laid over it: accent and shadow, how much of them, and the busier instruments.
+  let look = { accent: [255, 217, 147], deep: [255, 160, 60], tint: 0, hud: 0 }, wanted = look;
+  let title = "";
+  const rgba = (r, g, b, a) => {
+    if (look.tint > 0.004) {
+      const k = Math.min(1, Math.max(0, (g / Math.max(r, 1) - 0.45) / 0.5));
+      const to = (k < 0.6 ? mix(look.deep, look.accent, k / 0.6) : mix(look.accent, [255, 255, 255], (k - 0.6) / 0.4)).map((v) => v * r / 255);
+      [r, g, b] = mix([r, g, b], to, look.tint).map(Math.round);
+    }
+    return `rgba(${r},${g},${b},${a})`;
+  };
 
   // The small overlay window shows nothing but the core.
   const isSmall = () => w < 420 && h < 420;
@@ -91,7 +111,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     const picked = hover || open;
 
     ctx.lineWidth = px;
-    ctx.strokeStyle = `rgba(255,180,95,${alpha * (picked ? 0.08 : 0.16)})`;
+    ctx.strokeStyle = rgba(255,180,95,alpha * (picked ? 0.08 : 0.16));
     ctx.beginPath();
     for (const [a, b] of memory.edges) {
       if (!seen(a) && !seen(b)) continue;
@@ -100,7 +120,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     ctx.stroke();
     if (picked) {
       ctx.lineWidth = 1.6 * px;
-      ctx.strokeStyle = `rgba(255,224,160,${alpha * 0.8})`;
+      ctx.strokeStyle = rgba(255,224,160,alpha * 0.8);
       ctx.beginPath();
       for (const n of picked.links) { ctx.moveTo(picked.x, picked.y); ctx.lineTo(n.x, n.y); }
       ctx.stroke();
@@ -112,10 +132,10 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
       const r = Math.min(9 * px, Math.max(n.size, 1.3 * px)) * (1 + level * 0.5 * Math.sin(flow * 3 + n.x));
       const lit = near ? (near.has(n) ? 1 : 0.35) : 0.9;
       for (const spread of r > 4 * px ? [3.4, 2.5, 1.7] : [2.4]) {
-        ctx.fillStyle = `rgba(255,170,80,${alpha * lit * (r > 4 * px ? 0.11 : 0.22)})`;
+        ctx.fillStyle = rgba(255,170,80,alpha * lit * (r > 4 * px ? 0.11 : 0.22));
         ctx.beginPath(); ctx.arc(n.x, n.y, r * spread, 0, TAU); ctx.fill();
       }
-      ctx.fillStyle = `rgba(255,228,170,${alpha * lit})`;
+      ctx.fillStyle = rgba(255,228,170,alpha * lit);
       ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, TAU); ctx.fill();
     }
 
@@ -129,22 +149,22 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
       if (!force && taken.some((o) => Math.abs(o.x - x) < o.half + half && Math.abs(o.y - y) < o.tall + tall)) return;
       taken.push({ x, y, half, tall });
       ctx.lineWidth = 4 * px; ctx.lineJoin = "round";
-      ctx.strokeStyle = `rgba(25,20,17,${alpha * 0.9})`;
+      ctx.strokeStyle = rgba(25,20,17,alpha * 0.9);
       ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
     };
     const short = (s) => (s.length > 34 ? `${s.slice(0, 33)}...` : s);
-    if (picked && seen(picked)) label(picked.title, picked.x, picked.y - 22 * px, 15, `rgba(255,240,214,${alpha})`, true);
+    if (picked && seen(picked)) label(picked.title, picked.x, picked.y - 22 * px, 15, rgba(255,240,214,alpha), true);
     const close = memory.spacing / px; // screen distance between neighbouring notes
     const far = 1 - smooth(45, 80, close);
-    if (far > 0) for (const f of memory.folders) label(f.name || "Vault", f.x, f.y - f.r - 6 * px, 14, `rgba(255,214,150,${alpha * far})`);
+    if (far > 0) for (const f of memory.folders) label(f.name || "Vault", f.x, f.y - f.r - 6 * px, 14, rgba(255,214,150,alpha * far));
     if (close > 26) for (const n of visible.slice(0, 400)) {
-      if (n !== picked) label(short(n.title), n.x, n.y + Math.min(9 * px, n.size) + 17 * px, 12, `rgba(243,230,210,${alpha * smooth(26, 45, close)})`);
+      if (n !== picked) label(short(n.title), n.x, n.y + Math.min(9 * px, n.size) + 17 * px, 12, rgba(243,230,210,alpha * smooth(26, 45, close)));
     }
   }
 
   // The instruments around the core. In them: how busy the computer is.
   function drawInstruments(t, alpha) {
-    const turn = angle * 0.6 + t * 0.03 * (calm.matches ? 0 : 1), gold = (a) => `rgba(255,190,110,${a * alpha})`;
+    const turn = angle * 0.6 + t * 0.03 * (calm.matches ? 0 : 1), gold = (a) => rgba(255,190,110,a * alpha);
     const arc = (r, from, to, width, color) => {
       ctx.lineWidth = width; ctx.strokeStyle = color;
       ctx.beginPath(); ctx.arc(CX, CY, BEZEL * r, from, to); ctx.stroke();
@@ -165,12 +185,53 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
       const [start, end] = [from, from + 0.48], left = i < 2;
       arc(1.215, start, end, 5, gold(0.13));
       const share = 0.48 * Math.min(1, value / 100);
-      arc(1.215, left ? start : end - share, left ? start + share : end, 5, value > 85 ? `rgba(255,120,80,${0.9 * alpha})` : gold(0.8));
+      arc(1.215, left ? start : end - share, left ? start + share : end, 5, value > 85 ? rgba(255,120,80,0.9 * alpha) : gold(0.8));
       ctx.textAlign = left ? "right" : "left"; ctx.fillStyle = gold(0.85);
       const middle = (start + end) / 2;
       ctx.fillText(`${name} ${value} %`, CX + Math.cos(middle) * BEZEL * 1.25, CY + Math.sin(middle) * BEZEL * 1.25);
     });
     ctx.textBaseline = "alphabetic";
+  }
+
+  // The busier instruments, as on Tony Stark's screens: broken rings that turn against each other, and the voice as a ring of bars.
+  function drawHud(t, alpha) {
+    const turn = angle * 0.5 + t * 0.06 * (calm.matches ? 0 : 1), light = (a) => rgba(255, 205, 135, a * alpha), pale = (a) => rgba(255, 228, 175, a * alpha);
+    const ring = (r, parts, fill, width, way, color, only = () => true) => {
+      ctx.lineWidth = width; ctx.strokeStyle = color; ctx.beginPath();
+      for (let i = 0; i < parts; i++) {
+        if (!only(i)) continue;
+        const from = turn * way + i * TAU / parts;
+        ctx.moveTo(CX + Math.cos(from) * BEZEL * r, CY + Math.sin(from) * BEZEL * r);
+        ctx.arc(CX, CY, BEZEL * r, from, from + TAU / parts * fill);
+      }
+      ctx.stroke();
+    };
+    ring(1.0, 3, 0.86, 2, -0.5, pale(0.55));
+    ring(0.925, 48, 0.72, 26, 0.35, light(0.2), (i) => i % 16 > 2);
+    ring(0.925, 48, 0.72, 26, 0.35, pale(0.6), (i) => i % 16 > 12);
+    ring(0.845, 120, 0.35, 9, -0.7, light(0.5), (i) => i % 40 < 33);
+    ring(0.79, 4, 0.55, 5, 1.1, pale(0.6));
+    ring(0.765, 2, 0.8, 1.4, -1.4, light(0.6));
+    ring(1.5, 6, 0.42, 1.6, 0.25, light(0.5));
+    ring(1.53, 3, 0.16, 9, 0.25, light(0.4));
+    ring(1.57, 90, 0.2, 5, -0.2, light(0.25), (i) => i % 30 < 18);
+    ctx.lineWidth = 5; ctx.strokeStyle = pale(0.5 + level * 0.4); ctx.beginPath();
+    for (let i = 0; i < 96; i++) { // the voice; at rest a quiet wave
+      const a = i * TAU / 96, wave = Math.abs(Math.sin(a * 5 + flow * 1.7) * Math.sin(a * 3 - flow * 1.1));
+      const long = 0.012 + wave * (0.02 + level * 0.13 + mood[2] * 0.03);
+      for (const r of [0.66, 0.66 + long]) ctx[r === 0.66 ? "moveTo" : "lineTo"](CX + Math.cos(a) * BEZEL * r, CY + Math.sin(a) * BEZEL * r);
+    }
+    ctx.stroke();
+    ctx.fillStyle = light(0.8); ctx.beginPath();
+    for (let i = 0; i < 3; i++) { // pointers that run along the outside
+      const a = -turn * 0.8 + i * TAU / 3;
+      for (const [r, off] of [[1.035, 0], [1.075, -0.022], [1.075, 0.022]]) ctx[off ? "lineTo" : "moveTo"](CX + Math.cos(a + off) * BEZEL * r, CY + Math.sin(a + off) * BEZEL * r);
+    }
+    ctx.fill();
+    if (!isSmall()) {
+      ctx.font = "300 58px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = pale(0.85);
+      ctx.fillText(title, CX, CY, BEZEL * 1.05); ctx.textBaseline = "alphabetic";
+    }
   }
 
   let page = null, pending = 0;
@@ -184,7 +245,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   function frame() {
     const now = performance.now(); // each window counts its own frame time
     // Leave the graphics card to games: full speed only while something happens.
-    const resting = state === "idle" && mood[1] < 0.12 && level < 0.02 && Math.abs(view.z - goal.z) < 0.01;
+    const resting = Math.abs(look.tint - wanted.tint) + Math.abs(look.hud - wanted.hud) + Math.abs(look.accent[0] - wanted.accent[0]) < 0.5 && state === "idle" && mood[1] < 0.12 && level < 0.02 && Math.abs(view.z - goal.z) < 0.01;
     if (now - last < (!resting ? 12 : canvas.ownerDocument.hasFocus() ? 30 : 95)) return run();
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
@@ -205,6 +266,9 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     view.x += (goal.x - view.x) * glide; view.y += (goal.y - view.y) * glide;
 
     const inside = memory ? smooth(1.35, 2.4, view.z) : 0;
+    const change = 1 - Math.exp(-dt * 2.2);
+    look = { accent: mix(look.accent, wanted.accent, change), deep: mix(look.deep, wanted.deep, change),
+      tint: look.tint + (wanted.tint - look.tint) * change, hud: look.hud + (wanted.hud - look.hud) * change };
     const s = base * view.z * dpr, [fx, fy] = focus();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -214,10 +278,12 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
       uCenter: [fx * dpr + (CX - view.x) * s, fy * dpr + (CY - view.y) * s], uRadius: BEZEL * s, uTilt: tilt,
       uTime: t * speed % 3600, uFlow: flow, uSpin: angle, uLevel: level, uBeat: beat,
       uPower: mood[1], uThink: mood[2], uInside: inside,
+      uTint: look.tint, uAccent: look.accent.map((v) => v / 255), uDeep: look.deep.map((v) => v / 255),
     });
     ctx.globalCompositeOperation = "lighter";
     if (inside > 0) drawMemory(t, inside);
     if (inside < 1 && !isSmall() && w > 700) drawInstruments(t, 1 - inside);
+    if (inside < 1 && look.hud > 0.01) drawHud(t, (1 - inside) * look.hud);
     ctx.globalCompositeOperation = "source-over";
     run();
   }
@@ -303,6 +369,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     setLevel(value) { levelTarget = value; },
     pulse() { beat = 1; },
     setLoad(load) { busy = load; },
+    setLook(color, hud, isGold, name) { title = name; const accent = parse(color); wanted = { accent, deep: shade(accent), tint: isGold ? 0 : 1, hud: hud ? 1 : 0 }; },
     setMemory(next) { memory = next; hover = open = null; },
     enter() { Object.assign(goal, { x: CX - 30, y: CY, z: 2.6 }); settle(); },
     leave() { open = null; Object.assign(goal, { x: CX, y: CY, z: 1 }); settle(); },

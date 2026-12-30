@@ -195,10 +195,16 @@ void main() {
   color = vec4(c / 16., 1.);
 }`;
 const FINISH = `#version 300 es
-precision highp float; uniform sampler2D uImage, uBloom; uniform vec2 uTarget; uniform float uTime; out vec4 color;
+precision highp float; uniform sampler2D uImage, uBloom; uniform vec2 uTarget; uniform float uTime, uTint; uniform vec3 uAccent, uDeep; out vec4 color;
 void main() {
   vec2 uv = gl_FragCoord.xy / uTarget;
   vec3 c = texture(uImage, uv).rgb + texture(uBloom, uv).rgb * .055;
+  // Another colour than gold: how yellow the light is says whether it is shadow, colour or a highlight.
+  float k = clamp((c.g / max(c.r, 1e-4) - .30) / .62, 0., 1.);
+  float light = max(c.r, max(c.g, c.b));
+  vec3 accent = pow(uAccent, vec3(2.2)), deep = pow(uDeep, vec3(2.2)), white = mix(mix(vec3(1.), accent, .4), vec3(1.), smoothstep(.01, .1, light));
+  vec3 other = (k < .6 ? mix(deep, accent, k / .6) : mix(accent, white, (k - .6) / .4)) * light;
+  c = mix(c, other, uTint);
   c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14); // film curve
   c = pow(clamp(c, 0., 1.), vec3(1. / 2.2));
   // A trace of noise keeps the dark gradients free of bands.
@@ -230,7 +236,7 @@ export function createCore(canvas) {
       gl.useProgram(p);
       for (const [name, v] of Object.entries(values)) {
         const at = places[name] ??= gl.getUniformLocation(p, name);
-        if (Array.isArray(v)) gl.uniform2f(at, v[0], v[1]); else gl.uniform1f(at, v);
+        if (Array.isArray(v)) gl[`uniform${v.length}f`](at, ...v); else gl.uniform1f(at, v);
       }
       return p;
     };
@@ -296,6 +302,6 @@ export function createCore(canvas) {
     gl.disable(gl.BLEND);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, steps[0].texture); gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(gl.getUniformLocation(programs.finish({}), "uBloom"), 1);
-    pass(programs.finish, scene, null, { uTime: v.uTime });
+    pass(programs.finish, scene, null, { uTime: v.uTime, uTint: v.uTint, uAccent: v.uAccent, uDeep: v.uDeep });
   };
 }

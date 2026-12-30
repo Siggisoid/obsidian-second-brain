@@ -17,6 +17,7 @@ import array
 import hmac
 import json
 import math
+import random
 import re
 import sys
 import tempfile
@@ -38,7 +39,12 @@ BYE = re.compile(r"\b(?:tschüss?|auf wiederhören|bis dann|bis bald|leg auf|dan
 NOISE = re.compile(r"^(?:untertitel|vielen dank für(?:s| das) zuschauen|copyright|swr \d)", re.I)
 
 web = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-pool = ThreadPoolExecutor(2)
+pool = ThreadPoolExecutor(6)
+speaker = ThreadPoolExecutor(1)  # one sentence after the other, so that the first is ready first
+MOMENTS = ["Einen Moment, Sir.", "Sofort, Sir.", "Ich sehe nach, Sir."]
+# The caller paused, but the sentence wants to go on.
+UNFINISHED = re.compile(r"(?:\.\.\.|,|-)\s*$|\b(?:und|oder|aber|denn|dass|weil|wenn|ob|also|ähm?|öhm?|hm+|mit|für|von|vom|bei|beim|in|im|am|auf|zum|zur|nach|über|unter|der|die|den|dem|des|"
+                        r"ein|eine|einen|einem|einer|mein|meine|meinen|meinem|meiner|ich)[.\s]*$", re.I)
 
 
 def post(url: str, body: bytes, kind: str = "application/json", timeout: int = 120) -> bytes:
@@ -126,8 +132,8 @@ class Call(pj.Call):
 
     def say(self, text: str):
         sound = Path(self.folder.name) / "say.wav"
-        # The next sentence is made while one is playing. pool has a thread for each.
-        voices = [pool.submit(post, f"{VOICE}/say", part.encode(), "text/plain") for part in sentences(text)]
+        # The next sentence is made while one is playing.
+        voices = [speaker.submit(post, f"{VOICE}/say", part.encode(), "text/plain") for part in sentences(text)]
         for voice in voices:
             self.wait(150, voice.done)
             sound.unlink(missing_ok=True)
@@ -141,9 +147,10 @@ class Call(pj.Call):
             self.player = None  # closes the file
         self.read = self.heard.stat().st_size  # not his own echo
 
-    def listen(self, patience: float = 12) -> bytes | None:
-        """One sentence of the caller, or None when nobody speaks."""
-        frames, loud, quiet, noise = [], 0, 0, 120.0
+    def listen(self, patience: float = 12) -> str | None:
+        """One sentence of the caller, or None when nobody speaks. It is written down during the first
+        short pause already, so nothing is left to do when the pause turns out to be the end."""
+        frames, loud, quiet, noise, early = [], 0, 0, 120.0, None
         self.read = max(44, self.read) + (max(44, self.read) % 2)
         end = time.monotonic() + patience
         while loud >= 5 or time.monotonic() < end:
@@ -157,19 +164,34 @@ class Call(pj.Call):
                 frames.append(frame)
                 level = loudness(frame)
                 if level > max(260, 3 * noise):
-                    loud, quiet = loud + 1, 0
+                    loud, quiet, early = loud + 1, 0, None
                 else:
                     quiet += 1
                     noise = 0.95 * noise + 0.05 * level
                     if loud < 5 and quiet > 15:
                         loud, frames = 0, frames[-15:]
-                if loud >= 5 and quiet >= 28 or len(frames) > 1000:
-                    return b"".join(frames)
+                if loud >= 5 and quiet >= 9 and not early:
+                    early = pool.submit(transcribe, b"".join(frames))
+            if early and early.done() or len(frames) > 1000:
+                text = early.result() if early else self.off_thread(transcribe, b"".join(frames))
+                if not text:  # a cough or a passing car
+                    frames, loud, early = [], 0, None
+                elif quiet >= (60 if UNFINISHED.search(text) else 24) or len(frames) > 1000:
+                    return text
         return None
+
+    def answer(self, text: str) -> str:
+        """What Jarvis says to that. He lets the caller know when it takes longer."""
+        job = pool.submit(post, f"{FACE}/talk", json.dumps({"channel": "phone", "text": text}).encode())
+        for patience, words in ((1.3, random.choice(MOMENTS)), (9, "Das dauert etwas länger, Sir. Bleiben Sie dran.")):
+            if not self.wait(patience, job.done):
+                self.say(words)
+        self.wait(150, job.done)
+        return json.loads(job.result(timeout=0))["answer"]
 
     def check_pin(self) -> bool:
         pin = self.phone.config["pin"]
-        self.say("Hier ist Jarvis. Bitte geben Sie Ihre Pin ein.")
+        self.say(f"Hier ist {self.phone.name}. Bitte geben Sie Ihre Pin ein.")
         for left in range(TRIES - 1, -1, -1):
             self.wait(20, lambda: len(self.digits) >= len(pin) or "#" in self.digits)
             given, self.digits = self.digits.strip("#*"), ""
@@ -179,11 +201,12 @@ class Call(pj.Call):
         return False
 
     def talk(self, opening: str):
+        for words in MOMENTS:
+            pool.submit(post, f"{VOICE}/say", words.encode(), "text/plain")  # it remembers them
         self.say(opening)
         silent = 0
         while silent < 2:
-            sound = self.listen()
-            text = self.off_thread(transcribe, sound) if sound else ""
+            text = self.listen()
             if not text:
                 silent += 1
                 if silent < 2:
@@ -192,8 +215,7 @@ class Call(pj.Call):
             silent = 0
             if BYE.search(text):
                 break
-            body = json.dumps({"channel": "phone", "text": text}).encode()
-            self.say(json.loads(self.off_thread(post, f"{FACE}/talk", body))["answer"])
+            self.say(self.answer(text))
         self.say("Bis bald, Sir.")
 
     def end(self):
@@ -226,7 +248,7 @@ class Account(pj.Account):
 
 class Phone:
     def __init__(self, config: dict, port: int = 0, address: str = ""):
-        self.config, self.state = config, "Verbindet"
+        self.config, self.state, self.name = config, "Verbindet", "Jarvis"
         self.call = self.refused = None
         self.blocked = 0.0
         settings = pj.EpConfig()
@@ -269,7 +291,7 @@ class Phone:
             if message is None and not self.call.check_pin():
                 self.blocked = time.monotonic() + BLOCKED_SECONDS
                 return
-            self.call.talk(f"Hier ist Jarvis. {message}" if message else "Was kann ich tun?")
+            self.call.talk(f"Hier ist {self.name}. {message}" if message else "Was kann ich tun?")
         except HungUp:
             pass
         except (OSError, ValueError, KeyError, pj.Error) as exc:
@@ -286,7 +308,8 @@ class Phone:
             if time.monotonic() - asked > 1:
                 asked = time.monotonic()
                 try:
-                    message = json.loads(post(f"{FACE}/phone", json.dumps({"state": self.state}).encode(), timeout=5))["call"]
+                    told = json.loads(post(f"{FACE}/phone", json.dumps({"state": self.state}).encode(), timeout=5))
+                    message, self.name = told["call"], told["name"]
                 except (OSError, ValueError, KeyError):
                     pass
             if self.call or message is not None:

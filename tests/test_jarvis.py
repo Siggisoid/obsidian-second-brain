@@ -22,6 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "jarvis"))
 
 import honest  # noqa: E402
+import minds  # noqa: E402
 import pc_actions  # noqa: E402
 import pc_hand  # noqa: E402
 import pc_windows  # noqa: E402
@@ -425,8 +426,8 @@ def test_accounts_never_show_their_secrets(face, accounts):
     shown = json.dumps(face("/connect")[1])
     assert "030 1234567" in shown and "geheim" not in shown and "482913" not in shown
     assert face("/call", {"text": "hi"})[0] == 200
-    assert face("/phone", {"state": "Verbunden"})[1] == {"call": "hi"}
-    assert face("/phone", {"state": "Verbunden"})[1] == {"call": None}
+    assert face("/phone", {"state": "Verbunden"})[1] == {"call": "hi", "name": "Jarvis"}
+    assert face("/phone", {"state": "Verbunden"})[1]["call"] is None
     assert face("/connect")[1]["phone"]["state"] == "Verbunden"
     face("/connect", {"phone": None}, Origin=OWN)
     assert accounts.load() == {}
@@ -1199,3 +1200,137 @@ def test_a_pattern_is_not_opened_as_an_address(face, monkeypatch):
     answer = face("/action", {"tool": "pc_open", "args": {"target": "https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"}})[1]
     assert "only the pattern" in answer["result"]
     assert "without a tool" in start.with_facts("", "mach ein Quiz mit mir über Hauptstädte", [])
+
+
+def test_a_change_of_mind_moves_the_reminder(face, monkeypatch):
+    start.latest.clear()
+
+    def say(words, text, minutes):
+        monkeypatch.setitem(start.spoken, "words", words)
+        return face("/remind", {"text": text, "due": minutes and time.time() + 60 * minutes})[1]
+
+    def kept():
+        return [(i["text"], round((i["due"] - time.time()) / 60)) for i in json.loads((setup_jarvis.openjarvis_home() / "reminders.json").read_text(encoding="utf-8"))]
+
+    assert say("Weck mich", "Aufstehen", None)["due"] is None
+    say("Weck mich in zwanzig Minuten", "Aufstehen", 20)
+    assert say("nee mach dreißig", "Aufstehen", 30)["instead"] and kept() == [("Aufstehen", 30)]
+    say("nenn das Pizza im Ofen", "Pizza im Ofen", None)
+    assert kept() == [("Pizza im Ofen", 30)]
+    say("und erinner mich in einer Stunde an die Wäsche", "Wäsche", 60)
+    assert kept() == [("Pizza im Ofen", 30), ("Wäsche", 60)]
+    monkeypatch.setitem(start.spoken, "words", "die zweite machst du täglich")
+    face("/reminders", {"cancel": "Wäsche"})
+    assert face("/remind", {"text": "Wäsche", "due": None})[1]["repeat"] == "daily" and kept() == [("Pizza im Ofen", 30), ("Wäsche", 60)]
+
+
+MINDS = {"claude": {"on": True}, "minds": {"gemini": {"name": "Gemini", "url": "https://x/v1", "key": "SECRET", "model": "m"}}, "looks": {"gemini": {"name": "Friday"}}}
+
+
+@pytest.mark.parametrize("words,wish", [
+    ("Wechsel zu Gemini", ("use", "gemini", "")), ("Jarvis, wechsle bitte zu Friday.", ("use", "gemini", "")), ("nimm mal ChatGPT", ("use", "chatgpt", "")),
+    ("Kannst du zu Claude wechseln?", ("use", "claude", "")), ("schalt um auf Cloud", ("use", "claude", "")), ("zurück zu deiner eigenen KI", ("use", "own", "")),
+    ("nimm die andere KI", ("use", "gemini", "")), ("Welche KI benutzt du gerade?", ("list", "", "")), ("mach Friday grün", ("color", "gemini", "#4dff88")),
+    ("Claude soll rot werden", ("color", "claude", "#ff4a2e")), ("Nenn Gemini Ultron", ("name", "gemini", "Ultron")), ("Gemini soll Ultron heißen", ("name", "gemini", "Ultron")),
+    ("wechsel zu Spotify", None), ("mach das Licht rot", None), ("nenn das Pizza im Ofen", None), ("öffne ChatGPT", None), ("starte Claude", None), ("nimm das zweite", None),
+    ("stell den Wecker auf acht", None), ("Claude soll aufhören", None), ("mach die Musik aus", None), ("schalt den Rechner aus", None)])
+def test_the_user_switches_paints_and_names_the_ais(words, wish):
+    assert minds.wish(words, MINDS) == wish
+
+
+def test_the_talk_reaches_a_strict_ai_in_order():
+    call = {"function": {"name": "pc_look", "arguments": {}}}
+    talk = [{"role": "user", "content": "key sk-ant-" + "a" * 30}, {"role": "assistant", "content": "", "tool_calls": [call, call]}, {"role": "tool", "content": "one"},
+            {"role": "user", "content": "picture", "images": ["AA"]}, {"role": "tool", "content": "two"}, {"role": "tool", "content": "lost"},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "x", **call}]}, {"role": "user", "content": "stop"}]
+    sent = minds.as_openai(talk, is_google=True)
+    assert [m["role"] for m in sent] == ["user", "assistant", "tool", "tool", "user", "user", "assistant", "tool", "user"]
+    assert "sk-ant" not in sent[0]["content"] and sent[1]["tool_calls"][0]["function"]["arguments"] == "{}" and "extra_content" in sent[1]["tool_calls"][0]
+    assert [m["tool_call_id"] for m in sent[2:4]] == [c["id"] for c in sent[1]["tool_calls"]] and sent[4]["content"][1]["image_url"]["url"] == "data:image/jpeg;base64,AA"
+    assert minds.as_ollama({"role": "assistant", "content": None, "tool_calls": [{"id": "a", "function": {"name": "f", "arguments": "{broken"}}]}) == {
+        "role": "assistant", "content": "", "tool_calls": [{"id": "a", "function": {"name": "f", "arguments": {}}}]}
+    assert minds.newest(["claude-sonnet-4-20250514", "claude-sonnet-4-6", "claude-sonnet-5-6"], [r"claude-sonnet-[\d-]+"]) == "claude-sonnet-5-6"
+
+
+@pytest.fixture
+def ai(monkeypatch):
+    """Another AI. code: what it answers with."""
+    state = types.SimpleNamespace(code=200, seen=[], tools=True)
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.out({"data": [{"id": "embed-1"}, {"id": "chat-1"}]})
+
+        def do_POST(self):
+            asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            state.seen.append((self.headers.get("Authorization"), asked))
+            calls = [{"id": "c1", "type": "function", "function": {"name": "ready", "arguments": "{}"}, "extra": "back"}]
+            self.out({"choices": [{"message": {"role": "assistant", "content": "Hier.", **({"tool_calls": calls} if state.tools else {})}}]})
+
+        def out(self, data):
+            self.send_response(state.code)
+            self.end_headers()
+            self.wfile.write(json.dumps(data).encode())
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    state.url = f"http://127.0.0.1:{server.server_port}/v1"
+    yield state
+    server.shutdown()
+
+
+def test_another_ai_thinks_and_the_own_one_steps_in(face, ai, tmp_path, monkeypatch):
+    monkeypatch.setattr(start, "accounts", remote.Accounts(tmp_path / "connect.json"))
+    monkeypatch.setattr(start, "keep_model", lambda: None)
+    start.resting.clear()
+    new = {"kind": "", "name": "Vision", "url": ai.url, "key": "SECRET", "model": ""}
+    assert face("/connect", {"mind": {"new": new}})[0] == 403
+    assert "https" in face("/connect", {"mind": {"new": {**new, "url": "http://example.com/v1"}}}, Origin=OWN)[1]["problem"]
+    ai.tools = False
+    assert "Werkzeuge" in face("/connect", {"mind": {"new": new}}, Origin=OWN)[1]["problem"]
+    ai.tools = True
+    assert face("/connect", {"mind": {"new": new}}, Origin=OWN)[1] == {"ok": True}
+    shown = face("/connect")[1]["minds"]
+    assert [(m["id"], m["active"], m["model"]) for m in shown] == [("own", False, ""), ("vision", True, "chat-1")] and "SECRET" not in json.dumps(shown)
+    assert face("/events")[1]["mind"]["color"] == minds.FIRE and face("/phone", {"state": "x"})[1]["name"] == "Vision"
+
+    question = {"model": minds.MODEL, "messages": [{"role": "user", "content": "Hallo"}]}
+    said = face("/mind/v1/chat/completions", question)[1]["choices"][0]["message"]
+    assert said["content"] == "Hier." and ai.seen[-1][0] == "Bearer SECRET" and ai.seen[-1][1]["model"] == "chat-1"
+    question["messages"] += [{**said, "tool_calls": [{"id": "c1", "function": {"name": "ready", "arguments": "{}"}}]}, {"role": "tool", "tool_call_id": "c1", "content": "ok"}]
+    face("/mind/v1/chat/completions", question)
+    assert ai.seen[-1][1]["messages"][1]["tool_calls"][0]["extra"] == "back"  # its own notes
+
+    monkeypatch.setattr(start, "local_api", lambda path: {"model": "own"})
+    monkeypatch.setattr(start, "ollama", lambda path, given: {"message": {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "f", "arguments": {"a": 1}}}]}})
+    ai.code, asked = 429, len(ai.seen)
+    for _ in range(2):  # the second time it is left alone
+        own = face("/mind/v1/chat/completions", question)[1]["choices"][0]["message"]["tool_calls"][0]
+        assert own["function"]["arguments"] == '{"a": 1}' and own["id"]
+    assert len(ai.seen) == asked + 1 and face("/mind/ask", question)[0] == 503
+    assert [r["text"] for r in face("/events")[1]["reminders"]] == ["Sir, Vision hat für den Moment ihr Limit erreicht. So lange denke ich selbst."]
+    assert start.about_minds("Wechsel zu Vision") == "Ab jetzt denkt Vision, Sir."
+    ai.code = 401
+    face("/mind/v1/chat/completions", question)
+    assert minds.active(start.accounts.load()) == "own"
+
+    assert face("/connect", {"mind": {"look": "vision", "name": "Ultron", "color": "#102030", "hud": True}}, Origin=OWN)[1] == {"ok": True}
+    assert minds.known(start.accounts.load())["vision"] == {"name": "Ultron", "color": "#55aaff", "hud": True, "model": "chat-1"}
+    assert "keine Farbe" in face("/connect", {"mind": {"look": "vision", "name": "x", "color": "red", "hud": True}}, Origin=OWN)[1]["problem"]
+    assert start.helper() == "" and start.about_minds("Nimm Ultron") and start.helper() == "mind"
+    face("/connect", {"mind": {"forget": "vision"}}, Origin=OWN)
+    assert list(minds.known(start.accounts.load())) == ["own"]
+
+
+def test_claude_is_blue_and_works_on_the_big_jobs(face, tmp_path, monkeypatch):
+    monkeypatch.setattr(start, "accounts", remote.Accounts(tmp_path / "connect.json"))
+    monkeypatch.setattr(start, "keep_model", lambda: None)
+    monkeypatch.setattr(remote.shutil, "which", lambda name: name)
+    face("/connect", {"claude": {}}, Origin=OWN)
+    assert start.look()["color"] == minds.ICE and start.helper() == "claude"
+    assert "wieder ganz ich" in start.about_minds("Zurück zu dir selbst") and start.look()["color"] == minds.GOLD and start.helper() == ""
+    monkeypatch.setattr(start.bench, "status", lambda: {"title": "Haus", "step": "x", "since": 0, "waiting": 0, "helper": "claude"})
+    assert start.look()["color"] == minds.ICE
