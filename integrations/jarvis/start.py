@@ -42,10 +42,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlsplit
 
+import eyes
 import honest
 import meant
 import minds
 import mobile
+import pc_actions
 import pc_hand
 import pc_windows
 import places
@@ -404,6 +406,17 @@ def see(text: str, picture: str) -> str:
     return ollama("chat", {**given, "model": local_api("info")["model"], "stream": False, "think": False, "options": {"num_ctx": int(CONTEXT), "temperature": 0.3}})["message"]["content"]
 
 
+def think_seeing(messages: list[dict], shape: dict) -> dict:
+    """A look at a screenshot, always by the own model: a screen can show anything, so no other AI gets it."""
+    answer = ollama("chat", {"model": local_api("info")["model"], "messages": messages, "stream": False, "think": False, "format": shape,
+                             "options": {"num_ctx": int(CONTEXT), "temperature": 0, "num_predict": 700}})
+    return json.loads(answer["message"]["content"])
+
+
+pc_actions.sight = eyes.Eyes(think_seeing, lambda text, asks: tell(text, ask=asks),
+                             lambda task, on, label: wait_for_yes({"tool": "pc_see", "args": {"task": task, "on": on, "allowed": label}}))
+
+
 def keep_picture(picture: str) -> str:
     """Into the memory, next to the talk about it."""
     data = base64.b64decode(picture, validate=True)
@@ -463,6 +476,9 @@ def obey(text: str) -> str | None:
     """Carry out an everyday command at once. None: a matter for the language model."""
     if answer := about_minds(text):
         return answer
+    if pc_actions.sight.status() and STOP.search(text.strip()):
+        pc_actions.sight.stop()
+        return "Gut, Sir, ich lasse die Finger davon."
     command = understand(text)
     if command is None and GO_ON_PLAYING.fullmatch(text.strip()) and last_tool() in {"pc_media", "pc_play"}:
         command = "pc_media", {"action": "play_pause"}, "Weiter geht es, Sir."
@@ -877,6 +893,8 @@ def about_work(kind: str, task: str = "") -> str | None:
         since = f"seit {minutes} Minuten" if minutes > 1 else "seit eben"
         return f"Ich arbeite {since} an {now['title']}, Sir. {now['step']}."
     if kind == "halt":
+        if pc_actions.sight.stop():
+            return "Gut, Sir, ich lasse die Finger davon."
         return "Gut, Sir, ich lege die Arbeit nieder." if bench.stop() else None
     if kind == "improve" and not is_about_newest(task):
         return None
@@ -944,7 +962,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
             due = due_reminders()
             with lock:
                 actions = [{"id": key, **describe(**action)} for key, action in waiting.items()]
-            return self.send_json({"actions": actions, "reminders": due, "work": bench.status(), "mind": look(),
+            return self.send_json({"actions": actions, "reminders": due, "work": bench.status() or pc_actions.sight.status(), "mind": look(),
                                     "ready": ready["model"], "cards": [c for c in cards if time.time() - c["at"] < REMINDER_SECONDS],
                                     "spots": {name: spot for name, spot in places.spots.items() if time.time() - spot["at"] < places.FRESH and spot["accuracy"] <= 2000}})
         if url.path == "/mind/v1/models":  # OpenJarvis asks once at the start whether this server is there

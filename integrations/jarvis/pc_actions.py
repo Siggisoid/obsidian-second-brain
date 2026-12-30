@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, quote_plus, unquote
 
+import eyes
 import mobile
 import pc_windows
 from app_match import JUNK, best_app, norm
@@ -381,9 +382,86 @@ def pc_look(window: dict) -> str:
             + "It shows:\n" + "\n".join(names))
 
 
+class PcHands:
+    """What eyes.py looks at and steers on this computer."""
+
+    name, place, opens = "pc", "Windows computer", "a full https address, or the name of a program"
+    pause = {"open": 2.5, "wait": 2, "click": 0.8, "double_click": 1.5, "scroll_down": 0.4, "scroll_up": 0.4}
+
+    def __init__(self):
+        self.mouse = pc_windows.cursor()
+
+    def window(self) -> dict:
+        found = pc_windows.windows()
+        if not found:
+            raise ValueError("no window is open")
+        return found[0]
+
+    def front(self) -> str:
+        return self.window()["title"]
+
+    def taken(self) -> bool:
+        now = pc_windows.cursor()
+        return abs(now[0] - self.mouse[0]) + abs(now[1] - self.mouse[1]) > 60
+
+    def shot(self) -> bytes:
+        window = self.window()
+        pc_windows.focus(window["handle"])
+        self.pixels, width, height, self.area = pc_windows.screen(window["handle"])
+        return eyes.png(width, height, self.pixels)
+
+    def same(self, _) -> bool:
+        """Whether the last step changed next to nothing. A clock or a blinking cursor does not count."""
+        now = pc_windows.screen(self.window()["handle"])[0]
+        pairs = [abs(a - b) for a, b in zip(self.pixels[::301], now[::301], strict=False)]
+        return len(now) == len(self.pixels) and sum(d > 24 for d in pairs) < len(pairs) * 0.002
+
+    def may(self, action: str, label: str, text: str) -> bool:
+        args = {"open": {"target": text}, "type": {"text": text}, "keys": {"keys": text}}.get(action, {"name": label})
+        if action == "open" and DOMAIN.fullmatch(text.lower()):
+            args = {"target": f"https://{text}"}
+        if action == "type" and len(text) > 1000:
+            return False
+        return action in {"wait", "scroll_down", "scroll_up"} or is_harmless({"open": "pc_open", "type": "pc_type", "keys": "pc_keys"}.get(action, "pc_click"), args, self.window())
+
+    def do(self, action: str, x: int, y: int, text: str) -> None:
+        if action == "open":
+            pc_open(f"https://{text}" if DOMAIN.fullmatch(text.lower()) else text)
+        elif action == "type":
+            pc_type(text, self.window())
+        elif action == "keys":
+            pc_keys(text, self.window())
+        elif action.startswith("scroll"):
+            pc_windows.scroll(-6 if action == "scroll_down" else 6)
+        elif action != "wait":
+            left, top, width, height = self.area
+            pc_windows.click(left + x * (width - 1) // 1000, top + y * (height - 1) // 1000, action)
+        self.mouse = pc_windows.cursor()
+
+
+sight: eyes.Eyes | None = None  # start.py puts it in, it knows the model
+
+
+def pc_see(task: str, on: str = "pc", allowed: str = "") -> str:
+    if sight is None:
+        raise ValueError("only possible while Jarvis' window runs")
+    if on not in {"pc", "android"}:
+        raise ValueError("Apple lets no program see or touch the screen of an iPad or iPhone. The user can send a screenshot with the picture button, or jarvis_device opens apps there")
+    if on == "pc" and os.name != "nt":
+        raise ValueError("pc_see needs Windows")
+    return sight.start(task, PcHands() if on == "pc" else mobile.PhoneHands(android()), allowed)
+
+
 def pc_click(name: str, window: dict) -> str:
     pc_windows.focus(window["handle"])
-    item = pc_windows.pick(name, pc_windows.look(window["handle"]))
+    try:
+        item = pc_windows.pick(name, pc_windows.look(window["handle"]))
+    except (ValueError, RuntimeError):  # drawn, not named: games, Blender, many web pages
+        hands = PcHands()
+        if not sight or not (at := sight.where(name, hands.shot())):
+            raise
+        hands.do("click", *at, "")
+        return f"Clicked {name} in {window['title']}, found by looking."
     pc_windows.click(item["x"], item["y"])
     return f"Clicked {item['name']} in {window['title']}."
 
@@ -481,14 +559,15 @@ def pc_play(what: str, app: str = "", which: str = "1") -> str:
     return f"Spotify showed no play button. {on_youtube()}"
 
 
-def steer_device(action: str, what: str, on: str) -> str:
-    def account() -> dict | None:
-        try:
-            return json.loads((openjarvis_home() / "connect.json").read_text(encoding="utf-8")).get("android")
-        except (OSError, ValueError):
-            return None
+def android() -> dict | None:
+    try:
+        return json.loads((openjarvis_home() / "connect.json").read_text(encoding="utf-8")).get("android")
+    except (OSError, ValueError):
+        return None
 
-    return mobile.device(action, what, on, account)
+
+def steer_device(action: str, what: str, on: str) -> str:
+    return mobile.device(action, what, on, android)
 
 
 NO_SUCH_APP = ("There is no app or file called {}. Do not give up: is it a website? Then call pc_open with its full address, "
@@ -496,9 +575,8 @@ NO_SUCH_APP = ("There is no app or file called {}. Do not give up: is it a websi
 MAX_FREE_URL = 200
 RISKY_WINDOW = re.compile(  # typing here runs programs
     r"ConsoleWindowClass|CASCADIA|#32770|PowerShell|Eingabeaufforderung|Terminal|Visual Studio Code|Registrierungs", re.I)
-RISKY_LABEL = re.compile(
-    r"kauf|bezahl|bestell|send|löschen|entfern|überweis|abonnier|deinstall|format|buy|pay|order|delete|remove|erlauben", re.I)
-OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times"}, "pc_play": {"app", "which"}}
+RISKY_LABEL = pc_windows.RISKY_LABEL
+OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times"}, "pc_see": {"allowed"}, "pc_play": {"app", "which"}}
 WINDOW_SIZES = {"minimize": 6, "maximize": 3, "restore": 9}
 PLACINGS = ["left", "right", "middle", "side by side", "other screen"]
 # These act on the window in front. It is fixed when Jarvis asks, so that what the
@@ -515,6 +593,7 @@ ACTIONS = {
     "pc_keys": (pc_keys, "Tasten drücken", ["keys"]),
     "pc_message": (pc_message, "Nachricht senden", ["app", "to", "text"]),
     "pc_run": (pc_run, "Befehl ausführen", ["command"]),
+    "pc_see": (pc_see, "Am Bildschirm weitermachen", ["task", "on"]),
     "device": (steer_device, "Handy oder Tablet steuern", ["action", "what", "on"]),
     "pc_open": (pc_open, "Öffnen", ["target"]),
     "pc_info": (pc_info, "PC-Werte ansehen", []),
@@ -541,6 +620,8 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
     because web pages and notes can talk the language model into things."""
     if tool == "pc_play":
         return len(args["what"]) <= 100  # a long search could carry a note out
+    if tool == "pc_see":
+        return "allowed" not in args  # looking is free, and every risky step in it asks
     if tool == "device":
         what = args["what"]
         if args["action"] == "open" and args["on"] != "android" and not what.startswith("https://") and what.casefold() not in mobile.LINKS:

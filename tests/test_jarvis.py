@@ -22,6 +22,7 @@ pytest.importorskip("tomllib")
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "jarvis"))
 
+import eyes  # noqa: E402
 import honest  # noqa: E402
 import meant  # noqa: E402
 import minds  # noqa: E402
@@ -1685,3 +1686,86 @@ assert.deepEqual(stops, [3]);
 """
     done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+class Hands:
+    """A pretended screen for eyes.py. may(): "Kaufen" needs a yes."""
+
+    name, place, opens, pause = "pc", "computer", "an address", dict.fromkeys(eyes.DOES, 0)
+
+    def __init__(self, title="Shop"):
+        self.title, self.done, self.moved = title, [], False
+
+    def front(self):
+        return self.title
+
+    def taken(self):
+        return self.moved
+
+    def shot(self):
+        return b"picture"
+
+    def same(self, before):
+        return self.done[-1][0] == "scroll_down"
+
+    def may(self, action, label, text):
+        return label != "Kaufen"
+
+    def do(self, action, x, y, text):
+        if text == "broken":
+            raise ValueError("no such key")
+        self.done.append((action, x, y, text))
+
+
+def seeing(*steps):
+    """Eyes whose model answers with these steps, and what was asked, told and put to the user."""
+    log = types.SimpleNamespace(asked=[], told=[], first=[])
+    plan = iter(steps)
+
+    def think(messages, shape):
+        log.asked.append(messages[-1]["content"])
+        return {"sees": "Eine Seite", "found": "", "label": "", "x": 500, "y": 500, "text": "", "risky": False, **next(plan)}
+
+    log.eyes = eyes.Eyes(think, lambda text, asks: log.told.append((text, asks)), lambda *step: log.first.append(step))
+    return log
+
+
+def test_he_works_by_looking():
+    hands, log = Hands(), seeing({"action": "click", "label": "Suche", "x": 100, "y": 200}, {"action": "keys", "text": "broken"}, {"action": "click", "label": "weg", "x": 4000}, {"action": "scroll_down", "found": "330 m, Wikipedia"}, {"action": "done", "text": "330 Meter, Sir."})
+    assert log.eyes.start("Wie hoch ist er?", hands) == "Say this to the user: 330 Meter, Sir." and log.eyes.status() is None
+    assert hands.done == [("click", 100, 200, ""), ("scroll_down", 500, 500, "")]
+    assert "keys broken: failed, no such key" in log.asked[-1] and "x and y must be" in log.asked[-1] and "scroll_down: nothing on the screen changed | found: 330 m, Wikipedia" in log.asked[-1]
+
+
+def test_working_by_sight_stays_careful():
+    for hands, step in ((Hands(), {"action": "click", "label": "Kaufen"}), (Hands(), {"action": "click", "label": "Los", "risky": True}), (Hands("WhatsApp"), {"action": "keys", "text": "enter"})):
+        log = seeing(step)
+        assert "brauche ich Ihr Ja" in log.eyes.start("Mach das", hands) and hands.done == [] and log.first[0][:2] == ("Mach das", "pc")
+    hands, log = Hands(), seeing({"action": "click", "label": "Kaufen"}, {"action": "click", "label": "Kaufen"})
+    assert "Ihr Ja" in log.eyes.start("Kauf es", hands, allowed="Kaufen") and len(hands.done) == 1  # one yes is for one step
+    hands = Hands()
+    hands.moved = True
+    assert "Maus genommen" in seeing().eyes.start("x", hands)
+    assert "nicht weiter" in seeing(*[{"action": "click", "label": "tot"}] * 6).eyes.start("x", Hands())
+    assert not pc_actions.is_harmless("pc_see", {"task": "x", "on": "pc", "allowed": "Kaufen"}) and pc_actions.is_harmless("pc_see", {"task": "x", "on": "pc"})
+    with pytest.raises(ValueError, match="Apple"):
+        pc_actions.pc_see("x", "ipad")
+
+
+def test_long_work_at_the_screen_goes_on_and_can_be_stopped():
+    log = seeing(*[{"action": "wait", "text": str(n)} for n in range(30)])
+    hands = Hands()
+    hands.pause = {"wait": 0.05}
+    assert log.eyes.start("Such lange", hands, patience=0.1).startswith("You are working") and log.eyes.status()["step"] == "Eine Seite"
+    assert log.eyes.start("Noch etwas", hands).startswith("Failed") and log.eyes.stop()
+    for _ in range(100):
+        if log.told:
+            break
+        time.sleep(0.02)
+    assert log.told == [("Ich habe aufgehört, Sir.", False)] and log.eyes.status() is None
+
+
+def test_a_picture_file_from_pixels():
+    from PIL import Image
+    picture = Image.open(io.BytesIO(eyes.png(4, 2, bytes(range(24)))))
+    assert picture.size == (4, 2) and picture.getpixel((1, 0)) == (3, 4, 5) and picture.getpixel((3, 1)) == (21, 22, 23)

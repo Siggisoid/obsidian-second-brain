@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Eugeniu Ghelbur and contributors
+# SPDX-License-Identifier: MIT
+# Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
+# Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """The user's other devices: Android by adb, iPhone and iPad by links.
 
 Android can be steered for real (Google's debugging bridge, over the cable or Wi-Fi; the phone
@@ -9,6 +13,7 @@ import os
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import time
 import xml.etree.ElementTree as ET
@@ -136,6 +141,8 @@ def steer(name: str, action: str, what: str) -> str:
             what = what.replace(letter, plain)
         adb("-s", name, "shell", "input text " + shlex.quote(what.encode("ascii", "ignore").decode().replace(" ", "%s")))
         return f"Typed on the phone: {what}"
+    if action not in SWIPES and action not in KEYS:
+        raise ValueError(f"no such key on a phone: {action}. There is: {', '.join(KEYS)}")
     adb("-s", name, "shell", "input " + (f"swipe {SWIPES[action]}" if action in SWIPES else f"keyevent {KEYS[action]}"))
     return f"Done on the phone: {action}."
 
@@ -154,6 +161,50 @@ def device(action: str, what: str, on: str, account=lambda: None) -> str:
     url = known or (what if what.startswith("https://") else f"shortcuts://run-shortcut?name={quote(what)}")
     show_link(what, url)
     return f"The Jarvis window on the device opens {what} now{'' if known or '://' in what else ', as the Shortcut with that name'}. That window has to be open there."
+
+
+class PhoneHands:
+    """What eyes.py looks at and steers on the phone."""
+
+    name, place, opens = "android", "Android phone", "a full https address, or the name of an app"
+    pause = {"open": 3, "wait": 2, "click": 1, "keys": 0.8}
+
+    def __init__(self, account: dict | None):
+        self.on, self.picture = phone(account), b""
+
+    def front(self) -> str:
+        return next(iter(re.findall(r"mCurrentFocus=.*? (\S+?)/", adb("-s", self.on, "shell", "dumpsys", "window"))), "")
+
+    def taken(self) -> bool:
+        return False
+
+    def shot(self) -> bytes:
+        self.picture = subprocess.run([program(), "-s", self.on, "exec-out", "screencap", "-p"], capture_output=True, stdin=subprocess.DEVNULL, timeout=20,
+                                      creationflags=0x08000000 if os.name == "nt" else 0).stdout
+        if self.picture[:4] != b"\x89PNG":
+            raise ValueError("Das Handy gibt kein Bild von seinem Bildschirm her. Ist er an und entsperrt?")
+        return self.picture
+
+    def same(self, before: bytes) -> bool:
+        return self.shot() == before
+
+    def may(self, action: str, label: str, text: str) -> bool:
+        return not pc_windows.RISKY_LABEL.search(label) and len(text) <= 1000 and (action != "open" or len(text) <= 200)
+
+    def do(self, action: str, x: int, y: int, text: str) -> None:
+        width, height = struct.unpack(">II", self.picture[16:24])
+        x, y = x * (width - 1) // 1000, y * (height - 1) // 1000
+        if action in {"click", "double_click", "right_click"}:
+            move = f"tap {x} {y}" if action != "right_click" else f"swipe {x} {y} {x} {y} 700"  # a long press
+            for _ in range(2 if action == "double_click" else 1):
+                adb("-s", self.on, "shell", f"input {move}")
+        elif action.startswith("scroll"):
+            here, there = (7, 3) if action == "scroll_down" else (3, 7)
+            adb("-s", self.on, "shell", f"input swipe {width // 2} {height * here // 10} {width // 2} {height * there // 10} 300")
+        elif action == "keys":
+            steer(self.on, {"alt+left": "back", "esc": "back", "escape": "back"}.get(text.lower().strip(), text.lower().strip()), "")
+        elif action != "wait":
+            steer(self.on, action, text)
 
 
 def android_place(account: dict | None) -> tuple[float, float, float, float] | None:

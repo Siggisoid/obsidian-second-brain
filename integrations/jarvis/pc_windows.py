@@ -50,6 +50,8 @@ $items = foreach ($e in $found) {
 }
 ConvertTo-Json @($items) -Compress
 """
+RISKY_LABEL = re.compile(
+    r"kauf|bezahl|bestell|send|löschen|entfern|überweis|abonnier|deinstall|format|buy|pay|order|delete|remove|erlauben", re.I)
 CLICKABLE = {"Button", "Hyperlink", "MenuItem", "TabItem", "ListItem", "CheckBox", "RadioButton", "TreeItem",
              "Edit", "ComboBox", "SplitButton", "DataItem"}
 
@@ -435,12 +437,67 @@ def pick(name: str, items: list[dict]) -> dict:
     return hits[0]
 
 
-def click(x: int, y: int) -> None:
+def click(x: int, y: int, kind: str = "click") -> None:
     import ctypes
 
     api = user32()
     api.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
     api.SetCursorPos(x, y)
     time.sleep(0.05)
-    api.mouse_event(2, 0, 0, 0, 0)
-    api.mouse_event(4, 0, 0, 0, 0)
+    down, up = (8, 16) if kind == "right_click" else (2, 4)
+    for _ in range(2 if kind == "double_click" else 1):
+        api.mouse_event(down, 0, 0, 0, 0)
+        api.mouse_event(up, 0, 0, 0, 0)
+
+
+def cursor() -> tuple[int, int]:
+    import ctypes
+    from ctypes import wintypes
+
+    at, api = wintypes.POINT(), user32()
+    api.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    api.GetCursorPos(ctypes.byref(at))
+    return at.x, at.y
+
+
+def scroll(notches: int) -> None:
+    user32().mouse_event(0x800, 0, 0, notches * 120, 0)
+
+
+def screen(handle: int, wide: int = 1280) -> tuple[bytes, int, int, tuple[int, int, int, int]]:
+    """The screen a window is on: its pixels in red, green and blue, width and height of that picture, and where the screen lies."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Monitor(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("all", wintypes.RECT), ("work", wintypes.RECT), ("flags", wintypes.DWORD)]
+
+    class Bitmap(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("width", wintypes.LONG), ("height", wintypes.LONG), ("planes", wintypes.WORD), ("bits", wintypes.WORD), ("rest", wintypes.DWORD * 6)]
+
+    api, gdi, pointer = user32(), ctypes.WinDLL("gdi32"), ctypes.c_void_p
+    api.SetThreadDpiAwarenessContext(pointer(-4))
+    api.MonitorFromWindow.restype = api.GetDC.restype = gdi.CreateCompatibleDC.restype = gdi.CreateCompatibleBitmap.restype = gdi.SelectObject.restype = pointer
+    monitor = Monitor(size=ctypes.sizeof(Monitor))
+    api.GetMonitorInfoW(pointer(api.MonitorFromWindow(wintypes.HWND(handle), 2)), ctypes.byref(monitor))
+    left, top, width, height = monitor.all.left, monitor.all.top, monitor.all.right - monitor.all.left, monitor.all.bottom - monitor.all.top
+    w = min(wide, width) // 4 * 4
+    h = height * w // width
+    source = pointer(api.GetDC(None))
+    canvas = pointer(gdi.CreateCompatibleDC(source))
+    picture = pointer(gdi.CreateCompatibleBitmap(source, w, h))
+    old = pointer(gdi.SelectObject(canvas, picture))
+    try:
+        gdi.SetStretchBltMode(canvas, 4)  # smooth, or small letters fall apart
+        is_copied = gdi.StretchBlt(canvas, 0, 0, w, h, source, left, top, width, height, 0x40CC0020)
+        gdi.SelectObject(canvas, old)
+        data = ctypes.create_string_buffer(w * h * 4)
+        if not is_copied or not gdi.GetDIBits(canvas, picture, 0, h, data, ctypes.byref(Bitmap(40, w, -h, 1, 32)), 0):
+            raise OSError("Windows did not give the picture of the screen.")
+    finally:
+        gdi.DeleteObject(picture)
+        gdi.DeleteDC(canvas)
+        api.ReleaseDC(None, source)
+    pixels = bytearray(w * h * 3)
+    pixels[0::3], pixels[1::3], pixels[2::3] = data.raw[2::4], data.raw[1::4], data.raw[0::4]
+    return bytes(pixels), w, h, (left, top, width, height)

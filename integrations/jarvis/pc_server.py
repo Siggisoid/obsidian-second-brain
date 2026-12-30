@@ -87,6 +87,14 @@ def pc_look() -> str:
 
 
 @mcp.tool()
+def pc_see(task: str, on: str = "pc") -> str:
+    """See the screen as it looks (screenshots) and work on it with mouse and keyboard until the task is done: what is on the screen, clicking through a program or
+    website, comparing and researching on several pages, showing the user something at the right spot, filling in forms, anything pc_look and pc_click cannot do.
+    task: the whole goal in the user's words with all details, not single clicks. on: "pc", or "android" for the phone."""
+    return propose("pc_see", task=task, on=on)
+
+
+@mcp.tool()
 def pc_click(name: str) -> str:
     """Click a button, link, tab or field in the front window. name: its label as
     shown on the screen, for example "Speichern"."""
