@@ -1,6 +1,7 @@
 """integrations/jarvis: what he does with himself (ball, skills, routines), painting, everyday answers, mail, bus and train."""
 
 import json
+import re
 import sys
 import types
 from datetime import date, datetime, timedelta, timezone
@@ -137,7 +138,7 @@ ANSWERS = "<main>x</main><script>addEventListener('message', ({ data }) => { if 
 def test_a_new_skill_is_checked_before_it_gets_in(own, tmp_path):
     assert skills.check(build(tmp_path / "a")) == "5 von 5 Prüfungen bestanden" and skills.check(build(tmp_path / "t", kind="tool")) == "6 von 6 Prüfungen bestanden"
     assert skills.check(build(tmp_path / "p", ANSWERS, kind="panel", hears=["hake (.+) ab"], **{"try": ["hake sport ab"]})) == "7 von 7 Prüfungen bestanden"
-    for i, (page, wrong) in enumerate((("<script>nope()</script><p>x</p>", "nope"), ("<script></script>", "Nothing"), ("<main>x</main>", "no answer"), ("<main><p style='width:900px'>x</p></main>", "stick out"))):
+    for i, (page, wrong) in enumerate((("<script>nope()</script><p>x</p>", "nope"), ("<script></script>", "Nothing"), ("<main>x</main>", "no answer"), ("<main><p style='width:900px'>x</p></main>", "sticks out"))):
         with pytest.raises(ValueError, match=wrong):
             skills.check(build(tmp_path / f"page{i}", page, kind="panel", hears=["hake (.+) ab"], **{"try": ["hake sport ab"]}))
     assert own.install(tmp_path / "a") == "Schnee" and [s["id"] for s in own.shown()] == ["schnee"]
@@ -150,6 +151,17 @@ def test_a_new_skill_is_checked_before_it_gets_in(own, tmp_path):
         with pytest.raises(KeyError):
             own.notes(key)
     assert not pc_actions.is_harmless("install_skill", {"folder": "a"})
+
+
+@pytest.mark.skipif(not skills.browser(), reason="needs a browser")
+def test_the_examples_for_the_model_are_right(tmp_path):
+    abouts = re.findall(r"^skill\.json: (\{.*?\})$", skills.rules("x"), re.S | re.M)
+    for about, example in zip(abouts, ("decoration", "timer", "list")):
+        folder = build(tmp_path / example, skills.EXAMPLES[example], **json.loads(about))
+        assert len(skills.try_page(folder, skills.read(folder))) == {"decoration": 5, "timer": 8, "list": 9}[example]
+    assert len(abouts) == 3
+    folder = build(tmp_path / "tool", skills.EXAMPLES["tool"], skills.EXAMPLES["test"], kind="tool")
+    assert skills.check(folder) == "5 von 5 Prüfungen bestanden"
 
 
 def test_a_routine_does_several_things(own):

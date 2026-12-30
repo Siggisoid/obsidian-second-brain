@@ -255,6 +255,9 @@ def look_at_page(name: str, width: int = 1280, height: int = 800) -> list:
     if not page.is_file():
         raise ValueError(f"{name} does not exist.")
     shot.unlink(missing_ok=True)
+    if name == "page.html" and (FOLDER / "skill.json").is_file():  # as the window shows it
+        page = FOLDER / ".page.html"
+        page.write_text(skills.page_of(FOLDER), encoding="utf-8")
     skills.run_browser(page, "--default-background-color=141518ff", f"--window-size={min(1920, width)},{min(1200, height)}", "--virtual-time-budget=2500", f"--screenshot={shot}")
     if not shot.is_file():
         raise RuntimeError("The browser gave no picture. Try once more.")
@@ -388,6 +391,7 @@ async def work(order: str) -> None:
             name, args = call["function"]["name"], call["function"]["arguments"]
             text, pictures = await use(name, args)
             talk.append({"role": "tool", "tool_name": name, "content": text or "ok"})
+            answer.setdefault("came", []).append(text[:1500])
             if pictures:
                 talk.append({"role": "user", "content": f"[The picture from {name}]", "images": pictures})
         with (FOLDER / ".log.jsonl").open("a", encoding="utf-8") as log:

@@ -1400,7 +1400,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
             if parts[0] == "new":
                 folder = works_home() / Path(parts[1]).name
                 skills.read(folder)
-                page = (folder / "page.html").read_bytes()
+                page = skills.page_of(folder).encode()
             elif parts[1:] == ["notes"]:
                 notes = own_skills.notes(parts[0])
                 return self.send_json({"notes": json.loads(notes.read_text(encoding="utf-8")) if notes.is_file() else None})
