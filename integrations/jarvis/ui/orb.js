@@ -15,8 +15,33 @@ const MOODS = { //  spin, light, thinking
 
 const smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
-// Notes laid out without a physics run: every folder is a disc of notes (best
-// connected in the middle), the discs sit on a spiral from large to small.
+// The memory is a brain. Its parts are ellipsoids: middle, radii (up and down differ), how the surface is folded.
+// x runs from the forehead (left) to the back, y down, z from one ear to the other. One unit is SCALE.
+const SCALE = 270;
+const BRAIN = [
+  ...[-1, 1].flatMap((side) => [
+    { at: [0, -0.18, side * 0.39], r: [1, 0.72, 0.44, 0.37], fold: "worms" },
+    { at: [-0.2, 0.17, side * 0.5], r: [0.58, 0.27, 0.27, 0.25], fold: "worms" },
+    { at: [0.63, 0.34, side * 0.2], r: [0.35, 0.27, 0.27, 0.32], fold: "stripes" },
+  ]),
+  { at: [0.33, 0.6, 0], r: [0.13, 0.42, 0.42, 0.13], fold: "" },
+];
+const within = ({ at, r }, p, grown = 1) => {
+  const y = p[1] - at[1];
+  return ((p[0] - at[0]) / r[0]) ** 2 + (y / (y < 0 ? r[1] : r[2])) ** 2 + ((p[2] - at[2]) / r[3]) ** 2 < grown;
+};
+export const inBrain = (p) => BRAIN.some((part) => within(part, p));
+
+const halton = (i, b) => { let f = 1, x = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; x += f * (i % b); } return x; };
+/** Neighbours in space become neighbours in the list. */
+function inOrder(points) {
+  if (points.length < 3) return points;
+  const wide = [0, 1, 2].map((k) => { let lo = Infinity, hi = -Infinity; for (const p of points) { lo = Math.min(lo, p[k]); hi = Math.max(hi, p[k]); } return hi - lo; });
+  const k = wide.indexOf(Math.max(...wide)), sorted = [...points].sort((a, b) => a[k] - b[k]), half = points.length >> 1;
+  return [...inOrder(sorted.slice(0, half)), ...inOrder(sorted.slice(half))];
+}
+
+/** Every note gets a place in the brain, every folder a region of its own. */
 export function layoutMemory(graph) {
   const nodes = graph.nodes.map((n) => ({ ...n, degree: 0, links: [] }));
   const byPath = new Map(nodes.map((n) => [n.path, n]));
@@ -30,28 +55,46 @@ export function layoutMemory(graph) {
   }
   const groups = new Map();
   for (const n of nodes) groups.has(n.folder) ? groups.get(n.folder).push(n) : groups.set(n.folder, [n]);
-  const folders = [...groups].map(([name, list]) => ({ name, list, r: 7 * Math.sqrt(list.length) + 6 }))
-    .sort((a, b) => b.r - a.r);
-  const placed = [];
-  for (const f of folders) {
-    for (let i = 0; ; i++) { // first free spot on the spiral
-      const d = 5 * Math.sqrt(i), a = i * 2.399963;
-      f.x = Math.cos(a) * d; f.y = Math.sin(a) * d;
-      if (placed.every((o) => Math.hypot(o.x - f.x, o.y - f.y) > o.r + f.r + 8)) break;
+  let points = [];
+  for (let i = 1; points.length < nodes.length; i++) {
+    const p = [halton(i, 2) * 2 - 1, halton(i, 3) * 2 - 0.95, halton(i, 5) * 1.6 - 0.8];
+    if (inBrain(p)) points.push(p);
+  }
+  points = inOrder(points);
+  const spacing = SCALE * Math.sqrt(2.4 / Math.max(12, nodes.length)); // as seen from outside
+  let next = 0;
+  const folders = [...groups].sort((a, b) => b[1].length - a[1].length).map(([name, list]) => {
+    const middle = [0, 0, 0];
+    for (const n of list) {
+      n.home = points[next++].map((v) => v * SCALE);
+      n.p = [...n.home];
+      n.size = Math.min(2.6, 1 + Math.sqrt(n.degree) * 0.28) * spacing / 10;
+      n.home.forEach((v, k) => { middle[k] += v / list.length; });
     }
-    placed.push(f);
+    return { name, p: middle };
+  });
+  return { nodes, edges, folders, spacing };
+}
+
+/** The folded surface: only the ridges, as fine dots that know where they face. */
+function cortex() {
+  const dots = [];
+  for (const part of BRAIN) {
+    const { at, r, fold } = part, count = Math.round(9500 * (r[0] * r[1] + r[1] * r[3] + r[0] * r[3]));
+    for (let i = 0; i < count; i++) {
+      const y = 1 - (2 * i + 1) / count, ring = Math.sqrt(1 - y * y), a = i * 2.399963;
+      const dir = [Math.cos(a) * ring, y, Math.sin(a) * ring], radii = [r[0], y < 0 ? r[1] : r[2], r[3]];
+      const p = dir.map((v, k) => at[k] + v * radii[k]);
+      if (BRAIN.some((other) => other !== part && within(other, p, 0.98))) continue;
+      const [u, v, w] = p.map((x) => x * 1.25);
+      const hills = Math.sin(6 * u + 2 * Math.sin(4 * v + 1)) + Math.sin(7 * v + 2 * Math.sin(5 * w + 2)) + Math.sin(6 * w + 2 * Math.sin(5 * u));
+      const ridge = fold === "worms" ? Math.abs(Math.sin(hills * 2.3)) : fold ? Math.abs(Math.sin(46 * p[1] + 3 * p[0])) : 0.7;
+      if (ridge < 0.55) continue;
+      const lift = 1 + (ridge - 0.55) * 0.07, facing = dir.map((x, k) => x / radii[k]), long = Math.hypot(...facing);
+      dots.push({ p: p.map((x, k) => (at[k] + (x - at[k]) * lift) * SCALE), facing: facing.map((x) => x / long), ridge });
+    }
   }
-  const extent = Math.max(1, ...placed.map((f) => Math.hypot(f.x, f.y) + f.r));
-  const fit = 300 / extent;
-  for (const f of folders) {
-    f.x = CX - 30 + f.x * fit; f.y = CY + f.y * fit; f.r *= fit;
-    f.list.sort((a, b) => b.degree - a.degree).forEach((n, i) => {
-      const d = 7 * Math.sqrt(i + 0.3) * fit, a = i * 2.399963;
-      n.x = f.x + Math.cos(a) * d; n.y = f.y + Math.sin(a) * d;
-      n.size = Math.min(2.6, 1 + Math.sqrt(n.degree) * 0.28) * fit;
-    });
-  }
-  return { nodes: [...nodes].sort((a, b) => b.degree - a.degree), edges, folders, spacing: 7 * fit };
+  return dots;
 }
 
 const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
@@ -74,6 +117,26 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   // View: which world point sits in the screen's focus, and how far we are in.
   const view = { x: CX, y: CY, z: 1 }, goal = { x: CX, y: CY, z: 1 };
   let memory = null, hover = null, open = null, busy = {};
+  // The brain turns around `pivot`, a point in it, which is drawn at `spot`.
+  let yaw = 0.35, pitch = 0.16, pivot = [0, 0, 0], pivotGoal = [0, 0, 0], spot = [CX, CY], turned = false, surface = null;
+  let cy = 1, sy = 0, cp = 1, sp = 0;
+  const aim = () => { cy = Math.cos(yaw); sy = Math.sin(yaw); cp = Math.cos(pitch); sp = Math.sin(pitch); };
+  const towards = (x, y, z) => (z * cy - x * sy) * cp - y * sp; // the eye
+  const turnBack = ([x, y]) => {
+    aim();
+    return [x * cy - y * sp * sy, y * cp, x * sy + y * sp * cy];
+  };
+  /** Puts a thing with a place in space (p) onto the screen: x, y, near (how much larger) and seen (0 to 1). */
+  function project(thing, reach) {
+    const a = thing.p[0] - pivot[0], b = thing.p[1] - pivot[1], c = thing.p[2] - pivot[2];
+    const x = a * cy + c * sy, y = b * cp + (c * cy - a * sy) * sp, d = towards(a, b, c);
+    const eye = reach * 3.2;
+    thing.near = eye / Math.max(eye * 0.3, eye - d);
+    thing.x = view.x + (spot[0] + x - view.x) * thing.near;
+    thing.y = view.y + (spot[1] + y - view.y) * thing.near;
+    thing.depth = d;
+    thing.seen = (1 - smooth(reach * 1.1, reach * 1.9, d)) * (1 - 0.92 * smooth(-reach * 0.5, reach * 2.2, -d));
+  }
   // Gold is how everything is drawn. Another colour is laid over it: accent and shadow, how much of them, and the busier instruments.
   let look = { accent: [255, 217, 147], deep: [255, 160, 60], tint: 0, hud: 0 }, wanted = look;
   let title = "";
@@ -109,15 +172,22 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     const [left, top] = toWorld(0, 0), [right, bottom] = toWorld(w, h);
     const seen = (n, pad = 20 * px) => n.x > left - pad && n.x < right + pad && n.y > top - pad && n.y < bottom + pad;
     const picked = hover || open;
+    const reach = Math.max(h, 500) / 2 * px; // how deep the look goes: the closer, the thinner the slice
+    aim();
+    for (const n of memory.nodes) project(n, reach);
+    for (const f of memory.folders) project(f, reach);
+    drawCortex(alpha * (1 - smooth(3.6, 6.5, view.z)), px, reach);
 
     ctx.lineWidth = px;
-    ctx.strokeStyle = rgba(255,180,95,alpha * (picked ? 0.08 : 0.16));
-    ctx.beginPath();
-    for (const [a, b] of memory.edges) {
-      if (!seen(a) && !seen(b)) continue;
-      ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+    for (const back of [true, false]) {
+      ctx.strokeStyle = rgba(255,180,95,alpha * (picked ? 0.08 : 0.2) * (back ? 0.4 : 1));
+      ctx.beginPath();
+      for (const [a, b] of memory.edges) {
+        if (a.depth + b.depth < 0 !== back || a.seen + b.seen < 0.3 || !seen(a) && !seen(b)) continue;
+        ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
     if (picked) {
       ctx.lineWidth = 1.6 * px;
       ctx.strokeStyle = rgba(255,224,160,alpha * 0.8);
@@ -127,17 +197,19 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     }
 
     const near = picked && new Set([picked, ...picked.links]);
-    const visible = memory.nodes.filter((n) => seen(n));
+    const visible = memory.nodes.filter((n) => n.seen > 0.03 && seen(n)).sort((a, b) => a.depth - b.depth);
+    const glow = rgba(255,170,80,1), bright = rgba(255,228,170,1);
     for (const n of visible) {
-      const r = Math.min(9 * px, Math.max(n.size, 1.3 * px)) * (1 + level * 0.5 * Math.sin(flow * 3 + n.x));
-      const lit = near ? (near.has(n) ? 1 : 0.35) : 0.9;
+      const r = Math.min(9 * px, Math.max(n.size * n.near, 1.3 * px)) * (1 + level * 0.5 * Math.sin(flow * 3 + n.x));
+      const lit = near ? (near.has(n) ? 1 : 0.35 * n.seen) : 0.95 * n.seen;
       for (const spread of r > 4 * px ? [3.4, 2.5, 1.7] : [2.4]) {
-        ctx.fillStyle = rgba(255,170,80,alpha * lit * (r > 4 * px ? 0.11 : 0.22));
+        ctx.globalAlpha = alpha * lit * (r > 4 * px ? 0.11 : 0.22); ctx.fillStyle = glow;
         ctx.beginPath(); ctx.arc(n.x, n.y, r * spread, 0, TAU); ctx.fill();
       }
-      ctx.fillStyle = rgba(255,228,170,alpha * lit);
+      ctx.globalAlpha = alpha * lit; ctx.fillStyle = bright;
       ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, TAU); ctx.fill();
     }
+    ctx.globalAlpha = 1;
 
     // Labels: folders from afar, then as many titles as fit without touching.
     ctx.globalCompositeOperation = "source-over";
@@ -156,10 +228,27 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     if (picked && seen(picked)) label(picked.title, picked.x, picked.y - 22 * px, 15, rgba(255,240,214,alpha), true);
     const close = memory.spacing / px; // screen distance between neighbouring notes
     const far = 1 - smooth(45, 80, close);
-    if (far > 0) for (const f of memory.folders) label(f.name || "Vault", f.x, f.y - f.r - 6 * px, 14, rgba(255,214,150,alpha * far));
-    if (close > 26) for (const n of visible.slice(0, 400)) {
-      if (n !== picked) label(short(n.title), n.x, n.y + Math.min(9 * px, n.size) + 17 * px, 12, rgba(243,230,210,alpha * smooth(26, 45, close)));
+    if (far > 0) for (const f of memory.folders) if (f.depth > -reach * 0.35) label(f.name || "Vault", f.x, f.y, 14, rgba(255,226,175,alpha * far * Math.min(1, f.seen * 1.2)));
+    if (close > 26) for (const n of visible.filter((one) => one.seen > 0.45).reverse().slice(0, 300)) { // the nearest first
+      if (n !== picked) label(short(n.title), n.x, n.y + Math.min(9 * px, n.size * n.near) + 17 * px, 12, rgba(243,230,210,alpha * n.seen * smooth(26, 45, close)));
     }
+  }
+
+  function drawCortex(alpha, px, reach) {
+    if (alpha < 0.01) return;
+    surface ||= cortex();
+    const rows = Array.from({ length: 8 }, () => []); // from the far side to the near one
+    for (const dot of surface) {
+      project(dot, reach);
+      const front = towards(dot.facing[0], dot.facing[1], dot.facing[2]); // the rim shines, as glass does
+      rows[Math.min(7, Math.floor((front > 0 ? 3 + 2.5 * (1 - front) + 5 * (dot.ridge - 0.55) : 0.8)))].push(dot);
+    }
+    rows.forEach((dots, i) => {
+      ctx.fillStyle = rgba(255,176,96,alpha * (0.04 + 0.115 * i) * (1 + level * 0.6));
+      ctx.beginPath();
+      for (const { x, y, near } of dots) { const size = 1.7 * px * near; ctx.rect(x - size / 2, y - size / 2, size, size); }
+      ctx.fill();
+    });
   }
 
   // The instruments around the core. In them: how busy the computer is.
@@ -308,7 +397,12 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     view.z *= (goal.z / view.z) ** glide;
     view.x += (goal.x - view.x) * glide; view.y += (goal.y - view.y) * glide;
 
-    const inside = memory ? smooth(1.35, 2.4, view.z) : 0;
+    const inside = memory ? smooth(1.35, 2, view.z) : 0;
+    if (inside > 0) {
+      if (!hover && !open && !fingers.size) yaw += dt * 0.16 * speed * Math.min(1, 2.6 / view.z);
+      pivot = mix(pivot, pivotGoal, glide);
+      for (const n of memory.nodes) if (n.p !== n.home) n.p = Math.hypot(...n.p.map((v, k) => v - n.home[k])) < 0.1 ? n.home : mix(n.p, n.home, glide * 0.4);
+    }
     const change = 1 - Math.exp(-dt * 2.2);
     look = { accent: mix(look.accent, wanted.accent, change), deep: mix(look.deep, wanted.deep, change),
       tint: look.tint + (wanted.tint - look.tint) * change, hud: look.hud + (wanted.hud - look.hud) * change };
@@ -352,7 +446,8 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     const [x, y] = toWorld(sx, sy);
     let best = null, reach = 20 / (base * view.z);
     for (const n of memory.nodes) {
-      const d = Math.hypot(n.x - x, n.y - y);
+      if (!(n.seen > 0.25)) continue;
+      const d = Math.hypot(n.x - x, n.y - y) * (1.6 - 0.6 * n.seen); // rather the one in front
       if (d < reach) { reach = d; best = n; }
     }
     return best;
@@ -367,7 +462,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   }, { passive: false });
   canvas.addEventListener("pointerdown", (e) => {
     canvas.setPointerCapture(e.pointerId);
-    if (!fingers.size) moved = 0;
+    if (!fingers.size) { moved = 0; turned = false; }
     fingers.set(e.pointerId, [e.clientX, e.clientY]);
   });
   canvas.addEventListener("pointermove", (e) => {
@@ -386,7 +481,17 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
       moved = 99;
     } else {
       moved += Math.hypot(e.clientX - from[0], e.clientY - from[1]);
-      if (moved > 6) {
+      if (moved > 6 && goal.z > 1.35) { // turn the brain around what is in the middle of the view
+        if (!turned && !open) {
+          const step = [goal.x - spot[0], goal.y - spot[1]], by = turnBack(step);
+          spot = [goal.x, goal.y];
+          pivot = pivot.map((v, k) => v + by[k]); pivotGoal = pivotGoal.map((v, k) => v + by[k]);
+        }
+        turned = true;
+        const pace = 0.0065 * Math.min(1, 3.5 / goal.z);
+        yaw += (e.clientX - from[0]) * pace;
+        pitch = Math.max(-1.45, Math.min(1.45, pitch - (e.clientY - from[1]) * pace));
+      } else if (moved > 6) {
         goal.x -= (e.clientX - from[0]) / (base * goal.z);
         goal.y -= (e.clientY - from[1]) / (base * goal.z);
         settle();
@@ -418,15 +523,24 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     /** [{ x, y, w, h, side: 1 or -1, lit() }]; tight: there is no room beside them for how busy the computer is. */
     setPanels(list, tight) { panels = list; isTight = tight; },
     setLook(color, hud, isGold, name) { title = name; const accent = parse(color); wanted = { accent, deep: shade(accent), tint: isGold ? 0 : 1, hud: hud ? 1 : 0 }; },
-    setMemory(next) { memory = next; hover = open = null; },
-    enter() { Object.assign(goal, { x: CX - 30, y: CY, z: 2.6 }); settle(); },
-    leave() { open = null; Object.assign(goal, { x: CX, y: CY, z: 1 }); settle(); },
+    setMemory(next) { // what was there glides to its new place
+      const old = new Map(memory?.nodes.map((n) => [n.path, n.p]));
+      for (const n of next?.nodes || []) n.p = old.get(n.path) || n.home;
+      memory = next; hover = null;
+      open = open && next?.nodes.find((n) => n.path === open.path) || null;
+    },
+    enter() {
+      spot = [CX, CY]; pivotGoal = [0, 0, 0]; yaw = 0.35; pitch = 0.16;
+      Object.assign(goal, { x: CX, y: CY - 38, z: Math.min(2.1, Math.max(1.6, w * 0.9 / (2.1 * SCALE * base))) }); settle();
+    },
+    leave() { open = null; spot = [CX, CY]; pivotGoal = [0, 0, 0]; Object.assign(goal, { x: CX, y: CY, z: 1 }); settle(); },
     select(note) {
-      open = note;
+      open = note; hover = null;
       if (!note) return;
       // On wide screens the note covers the right side, so aim left of it.
       const z = Math.min(maxZoom(), Math.max(goal.z, 60 / (memory.spacing * base)));
-      Object.assign(goal, { z, x: note.x + (w > 900 ? 210 / (base * z) : 0), y: note.y });
+      pivotGoal = note.home;
+      Object.assign(goal, { z, x: spot[0] + (w > 900 ? 210 / (base * z) : 0), y: spot[1] });
       settle();
     },
   };

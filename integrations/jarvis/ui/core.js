@@ -166,7 +166,7 @@ void main() {
   vec2 at = (uCenter + q * uRadius) / uSize * 2. - 1.;
   gl_Position = vec4(at.x, -at.y, 0., 1.);
   gl_PointSize = max(uDot * big, 1.);
-  float strength = max(light, 0.) * (.16 + .84 * uPower) * (1. + uLevel * .9) * (1. - uInside * .72);
+  float strength = max(light, 0.) * (.16 + .84 * uPower) * (1. + uLevel * .9) * (1. - uInside * .94);
   vLight = vec4(mix(vec3(1., .36, .07), vec3(1., .66, .30), h2) * strength, 1.);
 }`;
 const DOT = `#version 300 es

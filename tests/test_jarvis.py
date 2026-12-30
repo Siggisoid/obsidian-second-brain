@@ -325,6 +325,27 @@ def test_wake_word_goodbye_and_spoken_approval():
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_every_memory_has_its_own_place_in_the_brain(tmp_path):
+    ui = Path(start.__file__).parent / "ui"
+    for name in ("orb.js", "core.js"):
+        shutil.copy(ui / name, tmp_path / name)
+    (tmp_path / "package.json").write_text('{"type": "module"}', encoding="utf-8")
+    (tmp_path / "check.js").write_text("""
+    import { layoutMemory, inBrain } from "./orb.js";
+    const must = (ok, what) => { if (!ok) throw new Error(what); };
+    for (const count of [0, 1, 3, 1500]) {
+      const nodes = Array.from({ length: count }, (_, i) => ({ path: `n${i}`, title: `${i}`, folder: `f${i % 3}` }));
+      const brain = layoutMemory({ nodes, edges: count > 1 ? [{ from: "n0", to: "n1" }, { from: "n0", to: "gone" }] : [] });
+      must(brain.nodes.length === count && brain.nodes.every((n) => inBrain(n.home.map((v) => v / 270))), "outside the brain");
+      must(new Set(brain.nodes.map((n) => n.home.join())).size === count, "two in one place");
+      must(brain.edges.length === (count > 1 ? 1 : 0), "threads");
+    }
+    """, encoding="utf-8")
+    done = subprocess.run(["node", "check.js"], cwd=tmp_path, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_a_sentence_is_heard_during_the_pause_and_ends_when_it_is_complete():
     module = (Path(start.__file__).parent / "ui" / "ear.js").as_uri()
     script = f"import {{ createCutter }} from {json.dumps(module)};" + """
