@@ -4,9 +4,9 @@
 # Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
 """The ball: while Jarvis is in the background, only his core stays on the screen, above everything else.
 
-It is his own window. ui/index.html then shows nothing but the core and says where it is, and here the
-window gets cut to that circle, so what lies beside it can be clicked as always. Microphone and voice
-go on because it stays the same window. Windows only.
+His big window is minimised then. The page (ui/index.html) goes on listening and speaking, draws the core and sends
+the pictures here, and a small window of its own shows them: round, with a soft rim, and never larger than the ball.
+Windows only.
 """
 
 import json
@@ -87,17 +87,20 @@ def wish(text: str) -> tuple[str, str, str] | None:
 
 
 class Ball:
-    """state is "big" (the whole window), "ball" or "hidden". The page asks for it with news() and answers with cut()."""
+    """state is "big" (the whole window), "ball" or "hidden". The page asks for it with news() and sends its pictures of the core to frame()."""
 
     def __init__(self, file: Path):
         self.file, self.state, self.number = file, "big", 0
-        self.circle, self.hold = None, threading.Lock()  # circle: middle and radius inside the window, in real pixels
-        self.changed = threading.Condition()
-        self.kept = {"size": USUAL, "at": [0.97, 0.93], "is_on": True, "was_large": False}
+        self.changed, self.hold = threading.Condition(), threading.RLock()
+        self.pressed: list[str] = []  # what was picked in the menu of the ball, for the page
+        self.kept = {"size": USUAL, "at": [0.97, 0.93], "is_on": True}
         try:
             self.kept |= json.loads(file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
+
+    small, found, leaves, front_before = 0, 0, 0, 0  # small: the window of the ball, found: the big one
+    shot, grabbed, area, scale, is_aside = None, None, None, 1.0, False
 
     def keep(self, **what) -> None:
         self.kept |= what
@@ -110,12 +113,22 @@ class Ball:
         with self.changed:
             self.number += 1
             self.changed.notify_all()
+        self.repaint()
 
     def news(self, seen: int, wait: float = 20) -> dict:
-        """What the page should look like, as soon as it is different from what it has seen."""
+        """What the page should do, as soon as it is different from what it has seen. side: how large its picture of the core has to be."""
         with self.changed:
             self.changed.wait_for(lambda: self.number != seen, wait if seen == self.number else 0)
-            return {"number": self.number, "state": self.state, "size": self.kept["size"]}
+            pressed, self.pressed = self.pressed, []
+            return {"number": self.number, "state": self.state, "side": round(self.kept["size"] * self.scale), "pressed": pressed}
+
+    def frame(self, pixels: bytes) -> None:
+        """A picture of the core from the page: a square, four bytes for every point, blue first, already multiplied with the last one."""
+        side = math.isqrt(len(pixels) // 4)
+        if not 20 <= side <= 2400 or side * side * 4 != len(pixels):
+            raise ValueError("not a square picture")
+        self.shot = side, pixels
+        self.repaint()
 
     # What the user can say.
 
@@ -124,221 +137,276 @@ class Ball:
         if not (handle := self.window()):
             return False
         with self.hold:
-            self.state, self.circle = "big", None
-            self.dress(handle, is_ball=False)
-        self.tell()
-        try:
-            pc_windows.focus(handle)
-        except RuntimeError:  # Windows keeps another one in front: at least on top of it
-            pass
-        self.front_before = self.front()
+            self.state = "big"
+            self.tell()
+            try:
+                pc_windows.focus(handle)  # brings a minimised one back as large as it was
+                self.front_before = 0
+            except RuntimeError:  # Windows keeps another one in front: that is no reason to become the ball again
+                self.front_before = pc_windows.front_window()
         return True
 
     def shrink(self, state: str = "ball") -> bool:
+        """The big window gets minimised like any other, so nothing of it can lie over the screen."""
         if not (handle := self.window()):
             return False
-        api = windows_api()
+        api = pc_windows.user32()
+        api.SetThreadDpiAwarenessContext(handle_of(-4))  # in real pixels, whatever the scaling of the screen is
         with self.hold:
             if self.state == "big":
-                self.keep(was_large=bool(api.IsZoomed(handle_of(handle))))
-            self.state, self.circle, self.was_behind = state, None, False
-            api.SetWindowRgn(handle_of(handle), handle_of(empty_region()), True)  # nothing to see until the page has only the core left
-            api.ShowWindow(handle_of(handle), 4)  # neither minimised nor over the whole screen, and it takes no focus
+                self.area = pc_windows.free_area(handle)
+            self.state = state
+            api.ShowWindow(handle_of(handle), 6 if pc_windows.front_window() == handle else 7)  # the keyboard goes to the window behind it, or stays where it is
         self.tell()
-        self.give_way(handle)
         return True
-
-    def give_way(self, handle: int) -> None:
-        """The keyboard belongs to the window behind him."""
-        if self.front() == handle and (others := pc_windows.windows()):
-            try:
-                pc_windows.focus(others[0]["handle"])
-            except RuntimeError:
-                pass
 
     def close(self) -> None:
         if handle := self.window():
-            windows_api().PostMessageW(handle_of(handle), 0x0010, 0, 0)
+            pc_windows.user32().PostMessageW(handle_of(handle), 0x0010, 0, 0)
 
     @contextmanager
     def aside(self):
         """Out of the way for a moment, so that the ball is on no screenshot and catches no click of his own."""
-        with self.hold:
-            handle = self.window() if self.state == "ball" and self.circle else 0
-            if handle:
-                windows_api().SetWindowRgn(handle_of(handle), handle_of(empty_region()), True)
-                time.sleep(0.04)
+        if not self.small or self.state != "ball":
+            yield
+            return
+        self.is_aside = True
+        self.repaint(at_once=True)
+        time.sleep(0.04)
         try:
             yield
         finally:
-            if handle:
-                self.put()
+            self.is_aside = False
+            self.repaint()
 
     def move(self, where: str, a_bit: bool = False) -> None:
         self.keep(at=list(moved(tuple(self.kept["at"]), where, a_bit)))
-        self.put()
+        self.repaint()
 
     def resize(self, how: str) -> None:
         self.keep(size=resized(self.kept["size"], how))
-        self.tell()  # the page answers with cut()
+        self.tell()  # the page sends larger pictures
 
-    # What the page and Windows say.
-
-    def cut(self, page: dict) -> None:
-        """The page shows only the core now: page has its middle, its radius and its own size in real pixels."""
-        handle = self.window()
-        if not handle or self.state != "ball":
-            return
-        left, top = page_corner(handle, float(page["width"]), float(page["height"]))
-        self.circle = (left + float(page["x"]), top + float(page["y"]), min(1200.0, max(20.0, float(page["radius"]))))
-        self.core = min(self.circle[2], max(20.0, float(page["core"])))  # without the buttons around it
-        self.put()
-
-    def put(self) -> None:
-        """Cut the window to the circle and lay it where the user wants it."""
-        handle = self.window()
-        with self.hold:
-            if not handle or self.state != "ball" or not self.circle or self.is_dragged:
-                return
-            x, y, radius = self.circle
-            left, top, wide, high = pc_windows.free_area(handle)
-            core, (px, py) = self.core, self.kept["at"]
-            middle = left + core + (wide - 2 * core) * px, top + core + (high - 2 * core) * py
-            if radius > core + 8:  # the buttons around it have to be on the screen too
-                middle = min(max(middle[0], left + radius), left + wide - radius), min(max(middle[1], top + radius), top + high - radius)
-            self.dress(handle, is_ball=True)
-            api = windows_api()
-            api.SetWindowPos(handle_of(handle), handle_of(-1), round(middle[0] - x), round(middle[1] - y), 0, 0, 0x0051)  # on top, same size, no focus, visible
-            api.SetWindowRgn(handle_of(handle), handle_of(round_region(x, y, radius)), True)
-
-    def dress(self, handle: int, is_ball: bool) -> None:
-        api = windows_api()
-        style = api.GetWindowLongW(handle_of(handle), -20)
-        api.SetWindowLongW(handle_of(handle), -20, style | 0x08000000 if is_ball else style & ~0x08000000)  # a click on the ball leaves the other window active
-        if not is_ball:
-            api.SetWindowRgn(handle_of(handle), None, True)
-            api.SetWindowPos(handle_of(handle), handle_of(-2), 0, 0, 0, 0, 0x0053)
-            self.back_on_screen(handle)
-            api.ShowWindow(handle_of(handle), 3 if self.kept["was_large"] else 5)
-
-    def back_on_screen(self, handle: int) -> None:
-        """The window lies where the ball was, so half of it can be outside."""
-        x, y, right, bottom = rectangle(handle)
-        left, top, wide, high = pc_windows.free_area(handle)
-        x, y = max(left, min(x, left + wide - (right - x))), max(top, min(y, top + high - (bottom - y)))
-        windows_api().SetWindowPos(handle_of(handle), None, x, y, 0, 0, 0x0055)
-
-    def drag(self) -> None:
-        """The mouse button went down on the ball: it follows the mouse. A click without a move opens the window."""
-        handle, api = self.window(), windows_api()
-        if not handle or self.state != "ball" or not self.circle:
-            return
-        start, before, way = pc_windows.cursor(), rectangle(handle), 0.0
-        self.is_dragged = True
-        while api.GetAsyncKeyState(1) & 0x8000:
-            now = pc_windows.cursor()
-            way = max(way, math.dist(start, now))
-            if way > 5:
-                api.SetWindowPos(handle_of(handle), None, before[0] + now[0] - start[0], before[1] + now[1] - start[1], 0, 0, 0x0015)
-            time.sleep(0.008)
-        self.is_dragged = False
-        if way <= 5:
-            self.open()
-            return
-        x, y, *_ = rectangle(handle)
-        left, top, wide, high = pc_windows.free_area(handle)
-        core, self.was_behind = self.core, False
-        self.give_way(handle)
-        self.keep(at=[min(1.0, max(0.0, (x + self.circle[0] - left - core) / max(1, wide - 2 * core))), min(1.0, max(0.0, (y + self.circle[1] - top - core) / max(1, high - 2 * core)))])
-        self.put()
-
-    core, front_before, found, was_behind, leaves, is_dragged = 0.0, 0, 0, False, 0, False
+    # What Windows says.
 
     def window(self) -> int:
-        """Jarvis' own window, 0 if it is closed."""
-        api = windows_api()
-        if not (self.found and api.IsWindow(handle_of(self.found))):
+        """Jarvis' own big window, 0 if it is closed."""
+        if not (self.found and pc_windows.user32().IsWindow(handle_of(self.found))):
             self.found = pc_windows.own_window()
         return self.found
 
-    def front(self) -> int:
-        return pc_windows.front_window()
-
     def watch(self) -> None:
         """Another window comes to the front: the ball. The user picks Jarvis in the taskbar: the whole window."""
+        threading.Thread(target=self.live, daemon=True).start()
         while True:
             time.sleep(0.25)
             try:
-                self.look()
+                with self.hold:
+                    self.look()
             except (OSError, RuntimeError, ValueError) as exc:
                 print(f"ball: {type(exc).__name__}: {exc}")
 
     def look(self) -> None:
         handle = self.window()
         if not handle:
-            self.state = "big"
+            if self.state != "big":
+                self.state = "big"
+                self.tell()
             return
-        api, front = windows_api(), self.front()
+        is_small, front = bool(pc_windows.user32().IsIconic(handle_of(handle))), pc_windows.front_window()
+        if self.state != "big":
+            if not is_small:  # picked in the taskbar
+                self.open()
+            return
         is_ours = front == handle or front and pc_windows.owner(front) == pc_windows.owner(handle)  # his own file dialog
-        if self.state == "big":
-            is_left = front and not is_ours and front != self.front_before and pc_windows.class_of(front) not in PASSING
-            self.leaves = self.leaves + 1 if is_left or api.IsIconic(handle_of(handle)) else 0
-            if self.kept["is_on"] and self.leaves > 1:  # twice in a row: not only on the way to another window
-                self.leaves = 0
-                self.shrink()
-            if is_ours:
-                self.front_before = 0
-            return
-        if front != handle:
-            self.was_behind = True
-        elif self.was_behind and not api.GetAsyncKeyState(1) & 0x8000:
+        is_left = front and not is_ours and front != self.front_before and pc_windows.class_of(front) not in PASSING
+        self.leaves = self.leaves + 1 if is_left or is_small else 0
+        if is_ours:
+            self.front_before = 0
+        if self.kept["is_on"] and self.leaves > 1:  # twice in a row: not only on the way to another window
+            self.leaves = 0
+            self.shrink()
+
+    # The window of the ball. Only the thread of live() touches it, everybody else sends it a message.
+
+    def repaint(self, at_once: bool = False) -> None:
+        if self.small:
+            api = pc_windows.user32()
+            (api.SendMessageW if at_once else api.PostMessageW)(handle_of(self.small), REPAINT, 0, 0)
+
+    def live(self) -> None:
+        """A window without a frame that shows the picture as it is, with a soft rim. What is not ball lets every click through."""
+        import ctypes
+        from ctypes import wintypes
+
+        procedure = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_void_p, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t)
+
+        class Kind(ctypes.Structure):
+            _fields_ = [("style", wintypes.UINT), ("procedure", procedure), ("more", ctypes.c_int * 2), ("instance", ctypes.c_void_p), ("icon", ctypes.c_void_p),
+                        ("cursor", ctypes.c_void_p), ("background", ctypes.c_void_p), ("menu", wintypes.LPCWSTR), ("name", wintypes.LPCWSTR)]
+
+        api = self.api = library("user32")
+        self.gdi = library("gdi32")
+
+        def heard(handle, message, first, second):
+            try:
+                if (answer := self.heard(message)) is not None:
+                    return answer
+            except (OSError, RuntimeError, ValueError) as exc:
+                print(f"ball: {type(exc).__name__}: {exc}")
+            return api.DefWindowProcW(handle, message, first, second)
+
+        kind = Kind(procedure=procedure(heard), cursor=api.LoadCursorW(None, 32649), name="JarvisBall")  # the hand
+        if not api.RegisterClassW(ctypes.byref(kind)):
+            return print("ball: Windows does not give it a window")
+        self.small = api.CreateWindowExW(0x08080088, "JarvisBall", "Jarvis Kugel", 0x80000000, 0, 0, 1, 1, None, None, None, None)  # layered, topmost, not in the taskbar, never takes the keyboard
+        self.repaint()
+        message = wintypes.MSG()
+        while api.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+            api.DispatchMessageW(ctypes.byref(message))
+
+    def heard(self, message: int) -> int | None:
+        """One message of Windows to the ball. None: Windows does the usual."""
+        if message == REPAINT:
+            self.paint()
+        elif message == 0x0021:  # a click leaves the other window active
+            return 3
+        elif message == 0x007E:  # another screen or another resolution
+            self.area = None
+            self.paint()
+        elif message == 0x0201:
+            self.api.SetCapture(self.small)
+            self.grabbed = pc_windows.cursor(), rectangle(self.small), 0.0
+        elif message == 0x0200 and self.grabbed:
+            start, before, way = self.grabbed
+            now = pc_windows.cursor()
+            self.grabbed = start, before, max(way, math.dist(start, now))
+            if self.grabbed[2] > 5:
+                self.api.SetWindowPos(self.small, None, before[0] + now[0] - start[0], before[1] + now[1] - start[1], 0, 0, 0x0015)
+        elif message == 0x0202 and self.grabbed:
+            way, self.grabbed = self.grabbed[2], None
+            self.api.ReleaseCapture()
+            if way <= 5:  # a click without a move
+                threading.Thread(target=self.open, daemon=True).start()
+                return 0
+            self.area = pc_windows.free_area(self.small)
+            x, y, right, _ = rectangle(self.small)
+            self.keep(at=share(self.area, right - x, x, y))
+            self.paint()
+        elif message == 0x0215:  # something else took the mouse away
+            self.grabbed = None
+        elif message == 0x0205:
+            self.menu()
+        else:
+            return None
+        return 0
+
+    def menu(self) -> None:
+        """The right mouse button: everything the big window has buttons for."""
+        menu, before, (x, y) = self.api.CreatePopupMenu(), pc_windows.front_window(), pc_windows.cursor()
+        for number, (label, _) in enumerate(MENU, 1):
+            self.api.AppendMenuW(menu, 0 if label else 0x0800, number, label or None)
+        self.api.SetForegroundWindow(self.small)  # or a click beside the menu does not close it
+        picked = self.api.TrackPopupMenu(menu, 0x0180, x, y, 0, self.small, None)
+        self.api.DestroyMenu(menu)
+        if before:
+            self.api.SetForegroundWindow(before)
+        if picked:
+            threading.Thread(target=self.pick, args=(MENU[picked - 1][1],), daemon=True).start()
+
+    def pick(self, what: str) -> None:
+        if what == "open":
             self.open()
+        elif what == "hide":
+            self.shrink("hidden")
+        elif what in {"bigger", "smaller"}:
+            self.resize(what)
+        else:
+            self.pressed.append(what)
+            self.tell()
+
+    def paint(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        api, gdi = self.api, self.gdi
+        if self.state != "ball" or self.is_aside or not self.shot:
+            api.ShowWindow(self.small, 0)
             return
-        with self.hold:
-            kind = region_kind(handle)
-        if self.circle and kind != 3:  # Edge takes the cut away when it draws its frame anew
-            self.put()
-        elif not self.circle and kind != 1:
-            api.SetWindowRgn(handle_of(handle), handle_of(empty_region()), True)
+        if self.scale != (scale := api.GetDpiForWindow(self.small) / 96):
+            self.scale = scale
+            self.tell()  # the page sends sharper pictures
+        side, pixels = self.shot
+        if not self.area:
+            self.area = pc_windows.free_area(self.small)
+        x, y = rectangle(self.small)[:2] if self.grabbed else corner(self.area, side, self.kept["at"])
+        about = (ctypes.c_int32 * 10)(40, side, -side, 1 | 32 << 16)  # 32 bits for every point, the first row on top
+        screen, bits = api.GetDC(None), ctypes.c_void_p()
+        canvas = gdi.CreateCompatibleDC(screen)
+        picture = gdi.CreateDIBSection(canvas, about, 0, ctypes.byref(bits), None, 0)
+        try:
+            if not picture:
+                raise OSError("no picture for the ball")
+            ctypes.memmove(bits, pixels, len(pixels))
+            old = gdi.SelectObject(canvas, picture)
+            api.UpdateLayeredWindow(self.small, screen, ctypes.byref(wintypes.POINT(x, y)), ctypes.byref(wintypes.SIZE(side, side)), canvas, ctypes.byref(wintypes.POINT(0, 0)), 0, (ctypes.c_ubyte * 4)(0, 0, 255, 1), 2)
+            gdi.SelectObject(canvas, old)
+        finally:
+            gdi.DeleteObject(picture)
+            gdi.DeleteDC(canvas)
+            api.ReleaseDC(None, screen)
+        if not api.IsWindowVisible(self.small):
+            api.SetWindowPos(self.small, -1, 0, 0, 0, 0, 0x0053)  # on top of everything, without taking the keyboard
 
 
-def windows_api():
-    """In real pixels, whatever the scaling of the screen is."""
+REPAINT = 0x8001
+MENU = [("Öffnen", "open"), ("Sprechen", "talk"), ("Zuhören an oder aus", "ear"), ("", ""), ("Gedächtnis", "memory"), ("Aufgaben", "tasks"), ("Werke", "works"), ("Verbinden", "connect"), ("Standort an oder aus", "place"),
+        ("Handsteuerung an oder aus", "hand"), ("", ""), ("Größer", "bigger"), ("Kleiner", "smaller"), ("Verstecken", "hide"), ("Beenden", "quit")]
+
+
+def corner(area: tuple[int, int, int, int], side: int, at: list[float]) -> tuple[int, int]:
+    """Where the ball begins. It is always whole on the screen."""
+    left, top, wide, high = area
+    return left + round(max(0, wide - side) * at[0]), top + round(max(0, high - side) * at[1])
+
+
+def share(area: tuple[int, int, int, int], side: int, x: int, y: int) -> list[float]:
+    """The other way round: where it was dropped, as parts of the screen."""
+    left, top, wide, high = area
+    return [min(1.0, max(0.0, (x - left) / max(1, wide - side))), min(1.0, max(0.0, (y - top) / max(1, high - side)))]
+
+
+def handle_of(number: int):
     import ctypes
 
-    api = pc_windows.user32()
-    api.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
-    return api
+    return ctypes.c_void_p(number)
 
 
-def handle_of(number):
+def library(name: str):
+    """In real pixels, whatever the scaling of the screen is, and with whole handles: as plain numbers they would be cut to 32 bits."""
     import ctypes
+    from ctypes import c_int, c_void_p, wintypes
 
-    return number if number is None else ctypes.c_void_p(number)
-
-
-def gdi():
-    import ctypes
-
-    library = ctypes.WinDLL("gdi32")
-    library.CreateRectRgn.restype = library.CreateEllipticRgn.restype = ctypes.c_void_p
-    return library
-
-
-def empty_region() -> int:
-    return gdi().CreateRectRgn(0, 0, 0, 0)
-
-
-def round_region(x: float, y: float, radius: float) -> int:
-    return gdi().CreateEllipticRgn(round(x - radius), round(y - radius), round(x + radius) + 1, round(y + radius) + 1)
-
-
-def region_kind(handle: int) -> int:
-    """0: the window is whole, 1: cut to nothing, 2: a plain rectangle, 3: a circle."""
-    region = gdi().CreateRectRgn(0, 0, 0, 0)
-    kind = windows_api().GetWindowRgn(handle_of(handle), handle_of(region))
-    gdi().DeleteObject(handle_of(region))
-    return kind
+    found = ctypes.WinDLL(name)
+    word, number = wintypes.LPCWSTR, wintypes.UINT
+    for function, answer, *given in {
+        "user32": [
+            ("SetThreadDpiAwarenessContext", c_void_p, c_void_p), ("DefWindowProcW", ctypes.c_ssize_t, c_void_p, number, ctypes.c_size_t, ctypes.c_ssize_t), ("LoadCursorW", c_void_p, c_void_p, c_void_p),
+            ("CreateWindowExW", c_void_p, wintypes.DWORD, word, word, wintypes.DWORD, c_int, c_int, c_int, c_int, c_void_p, c_void_p, c_void_p, c_void_p), ("SetCapture", c_void_p, c_void_p),
+            ("SetWindowPos", c_int, c_void_p, c_void_p, c_int, c_int, c_int, c_int, number), ("ShowWindow", c_int, c_void_p, c_int), ("IsWindowVisible", c_int, c_void_p), ("GetDpiForWindow", number, c_void_p),
+            ("GetDC", c_void_p, c_void_p), ("ReleaseDC", c_int, c_void_p, c_void_p), ("SetForegroundWindow", c_int, c_void_p), ("CreatePopupMenu", c_void_p), ("DestroyMenu", c_int, c_void_p),
+            ("AppendMenuW", c_int, c_void_p, number, ctypes.c_size_t, word), ("TrackPopupMenu", c_int, c_void_p, number, c_int, c_int, c_int, c_void_p, c_void_p),
+            ("UpdateLayeredWindow", c_int, c_void_p, c_void_p, c_void_p, c_void_p, c_void_p, c_void_p, wintypes.DWORD, c_void_p, wintypes.DWORD),
+        ],
+        "gdi32": [
+            ("CreateCompatibleDC", c_void_p, c_void_p), ("CreateDIBSection", c_void_p, c_void_p, c_void_p, number, c_void_p, c_void_p, wintypes.DWORD), ("SelectObject", c_void_p, c_void_p, c_void_p),
+            ("DeleteObject", c_int, c_void_p), ("DeleteDC", c_int, c_void_p),
+        ],
+    }[name]:
+        getattr(found, function).restype, getattr(found, function).argtypes = answer, given
+    if name == "user32":
+        found.SetThreadDpiAwarenessContext(-4)
+    return found
 
 
 def rectangle(handle: int) -> tuple[int, int, int, int]:
@@ -346,16 +414,5 @@ def rectangle(handle: int) -> tuple[int, int, int, int]:
     from ctypes import wintypes
 
     box = wintypes.RECT()
-    windows_api().GetWindowRect(handle_of(handle), ctypes.byref(box))
+    pc_windows.user32().GetWindowRect(handle_of(handle), ctypes.byref(box))
     return box.left, box.top, box.right, box.bottom
-
-
-def page_corner(handle: int, wide: float, high: float) -> tuple[float, float]:
-    """Where the page begins inside its window: Edge has a window of its own for it. Else the title bar is what is left over."""
-    x, y, right, bottom = rectangle(handle)
-    if inner := pc_windows.child(handle, "Chrome_RenderWidgetHostHWND"):
-        box = rectangle(inner)
-        if abs(box[2] - box[0] - wide) < 4:
-            return box[0] - x, box[1] - y
-    edge = max(0.0, (right - x - wide) / 2)
-    return edge, max(0.0, bottom - y - high - edge)

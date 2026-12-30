@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "integrations" / "j
 
 import ball  # noqa: E402
 import extras  # noqa: E402
+import himself  # noqa: E402
 import mail  # noqa: E402
 import manners  # noqa: E402
 import minds  # noqa: E402
@@ -382,3 +383,153 @@ def test_a_skill_is_changed_and_knowledge_is_kept(own, tmp_path, monkeypatch):
     monkeypatch.setattr(start, "tell", lambda text, **more: told.append(text))
     start.offer_skill(folder, "Er ist kalt.")
     assert saved[0][0] == ("Mars", "Der Mars ist rot.") and "über Mars" in told[0]
+
+
+BRAIN, BOTH = ("brain",), ("brain", "core")
+
+
+@pytest.mark.parametrize("text, wish", [
+    ("Mach dein Gehirn zu einem Drachen", ("new", BRAIN)), ("Bau einen Skill, der die Form von deinem Gehirn in ein Herz ändert", ("new", BRAIN)), ("Gib deinem Gehirn die Form von Goku", ("new", BRAIN)),
+    ("Verwandle dich in einen Tesla Cybertruck", ("new", BOTH)), ("Werde zu einer Eule", ("new", BOTH)), ("Ich will, dass du wie ein Roboter aussiehst", ("new", BOTH)), ("Mach deinen Kern zu einem Auge", ("new", ("core",))),
+    ("Kannst du die Form deines Gehirns ändern?", ("ask", BRAIN)), ("Mach dein Gehirn größer", ("bigger", BRAIN)), ("Mach dein Gehirn wieder normal", ("back", BRAIN)),
+    ("Werde zur Kugel", None), ("Speichere das in deinem Gedächtnis", None), ("Zeig mir dein Gehirn", None), ("Mach mir ein Bild von einem Gehirn", None), ("Wie sieht ein Gehirn aus?", None),
+])
+def test_any_shape_can_be_wished_for(text, wish):
+    assert himself.shape_wish(text) == wish
+
+
+@pytest.mark.parametrize("text, is_wish", [
+    ("Lass deine Ringe schneller drehen", True), ("Bau dich um: ich will einen Regen aus Funken", True), ("Dein Gehirn soll pulsieren, wenn du redest", True), ("Kannst du dich selbst umprogrammieren?", True),
+    ("Mach das Licht an", False), ("Mach dein Gehirn auf", False), ("Baue das Haus um", False), ("Was kannst du alles?", False), ("Antworte kürzer", False),
+])
+def test_anything_about_him_can_be_changed(text, is_wish):
+    assert himself.change_wish(text) is is_wish
+
+
+@pytest.fixture
+def me(own, tmp_path, monkeypatch):
+    """He with an empty home and a workbench that only writes down what it was told."""
+    orders = []
+    monkeypatch.setattr(start, "own_skills", own)
+    monkeypatch.setattr(start, "faces", himself.Faces(tmp_path / "faces"))
+    monkeypatch.setattr(start, "works_home", lambda: tmp_path / "works")
+    monkeypatch.setattr(start, "tell", orders.append)
+    monkeypatch.setattr(start, "waiting", {})
+    monkeypatch.setattr(start, "cards", [])
+    monkeypatch.setattr(start, "bench", types.SimpleNamespace(order=lambda text, **more: orders.append((text, more)) or "started"))
+    monkeypatch.setattr(start.accounts, "load", dict)
+    monkeypatch.setattr(start, "wants_shape", {"at": 0.0, "parts": ()})
+    monkeypatch.setattr(start, "wants_change", {"at": 0.0})
+    monkeypatch.setattr(start, "built_shape", {"at": 0.0, "parts": ()})
+    return orders
+
+
+def a_shape(folder: Path, name: str) -> Path:
+    folder.mkdir(parents=True)
+    (folder / "skill.json").write_text(json.dumps({"name": name, "kind": "shape", "of": ["brain"], "does": f"Mein Gehirn als {name}.", "called": [name.casefold()]}), encoding="utf-8")
+    (folder / "shape.js").write_text(f"ball(0, 0, 0, 1); // {name}", encoding="utf-8")
+    return folder
+
+
+def test_a_new_shape_is_built_worn_changed_and_taken_back(me, own, tmp_path, monkeypatch):
+    monkeypatch.setattr(himself, "run_shape", lambda program, browser: {"solids": [1], "dots": []})
+    assert "umbauen" not in start.about_shape("Mach dein Gehirn zu einem Drachen")
+    order, more = me.pop()
+    assert "Mach dein Gehirn zu einem Drachen" in order and '"of": ["brain"]' in order and "{" + "order}" not in order and more["title"].startswith("Form ")
+    start.offer_skill(a_shape(tmp_path / "works" / "one", "Drache"), "Er hat Flügel.")
+    assert own.shapes()["brain"]["id"] == "drache" and not start.waiting and "Drache" in me.pop() and own.shown() == [s for s in own.shown() if s["kind"] != "shape"]
+    start.about_shape("Mach dein Gehirn zu einem Drachen mit größeren Flügeln")
+    assert "// Drache" in me.pop()[0]  # he goes on from what he is
+    for text in ("Mach die Flügel größer", "Gib ihm längere Hörner", "Der Kopf ist zu klein"):
+        assert start.about_shape(text) and text in me.pop()[0]
+    assert not any(map(start.about_shape, ("Mach die Musik lauter", "Mach das Fenster größer", "Das ist gut", "Das ist nicht schlecht", "Mach das Licht weg", "Es ist zu laut")))
+    start.offer_skill(a_shape(tmp_path / "works" / "two", "Wolf"), "")
+    assert own.shapes()["brain"]["id"] == "wolf"
+    assert start.about_shape("Mach das rückgängig") and own.shapes()["brain"]["id"] == "drache"
+    start.about_shape("Mach dein Gehirn größer")
+    assert own.shapes()["brain"] | {"built": 0} == {"id": "drache", "size": 1.25, "built": 0}
+    assert start.about_shape("Mach dein Gehirn wieder normal") and own.shapes() == {}
+
+
+def test_he_asks_for_the_shape_and_takes_whatever_comes(me):
+    assert "welche Form" in start.about_shape("Ändere die Form von deinem Gehirn")
+    assert start.about_shape("ein Axolotl mit Krone") and "Axolotl" in me.pop()[0]
+    assert start.about_shape("ein Axolotl mit Krone") is None
+    assert start.about_change("Bau dich um").endswith("?") and start.about_change("mehr Funken beim Reden") and "mehr Funken" in me.pop()[0]
+
+
+def changed(folder: Path, old: str = "", new: str = "", name: str = "orb.js") -> Path:
+    start.faces.prepare(folder)
+    file = folder / "ui" / name
+    text = file.read_text(encoding="utf-8")
+    assert old in text
+    file.write_text(text.replace(old, new, 1) if old else text + "\n// different\n", encoding="utf-8")
+    return folder
+
+
+def test_his_window_changes_only_with_a_yes_and_goes_back(me, tmp_path):
+    folder = changed(tmp_path / "works" / "one")
+    start.offer_skill(folder, "")
+    assert [a["tool"] for a in start.waiting.values()] == ["install_skill"] and start.faces.path("orb.js") is None
+    start.install_skill("one")
+    assert start.faces.path("orb.js").read_text(encoding="utf-8").endswith("// different\n") and start.faces.path("core.js") is None
+    start.faces.prepare(tmp_path / "next")
+    assert (tmp_path / "next" / "ui" / "orb.js").read_text(encoding="utf-8").endswith("// different\n")
+    assert start.about_shape("Mach das rückgängig") and start.faces.path("orb.js") is None
+    start.faces.install(folder)
+    start.give_up_face(start.faces.now()["number"])  # it has not come to life
+    assert start.faces.now()["number"] == 0 and "wie vorher" in me[-1]
+
+
+@pytest.mark.parametrize("name, old, new, why", [
+    ("orb.js", "", "", ""), ("orb.js", "export function", "/* x */ fetch('https://example.com'); export function", "load or send"), ("index.html", 'fetch("/decide"', 'fetch("/events"', "permission"),
+    ("index.html", "<body", "<script src=https://example.com/x.js></script><body", "load or send"),
+])
+def test_a_change_of_his_window_leaves_the_question_for_permission_alone(me, tmp_path, name, old, new, why):
+    folder = changed(tmp_path / "job", old, new, name)
+    if not why:
+        return himself.check_change(folder)
+    with pytest.raises(ValueError, match=why):
+        himself.check_change(folder)
+
+
+def test_an_update_wins_over_his_own_change(me, tmp_path, monkeypatch):
+    start.faces.install(changed(tmp_path / "job"))
+    monkeypatch.setattr(himself, "mark", lambda file: "new")
+    assert start.faces.path("orb.js") is None
+
+
+@pytest.mark.parametrize("given", [{}, {"solids": [], "dots": []}, {"solids": [{"kind": "ball", "at": [0, 0, None], "size": [1, 1, 1], "turn": [0, 0, 0]}], "dots": []},
+                                   {"solids": [{"kind": "script", "at": [0, 0, 0], "size": [1, 1, 1], "turn": [0, 0, 0]}], "dots": []}, {"solids": [], "dots": [[0, 0, float("inf"), 0, 0, 0]] * 200}])
+def test_only_sensible_numbers_become_a_shape(given):
+    with pytest.raises(ValueError):
+        himself.numbers(given)
+
+
+@pytest.mark.skipif(not skills.browser(), reason="needs a browser")
+def test_a_shape_is_a_program_and_only_its_numbers_get_out():
+    made = himself.run_shape(himself.EXAMPLE, skills.run_browser)
+    assert {s["kind"] for s in made["solids"]} == {"ball", "cone"} and len(made["dots"]) > 500
+    assert len(himself.run_shape(himself.USUAL, skills.run_browser)["solids"]) == 7
+    for program in ("ball(0, 0, 0, 1 / 0)", "bal(0, 0, 0, 1)", "ball(0,", "", "// " + "x" * himself.MOST_LETTERS):
+        with pytest.raises(ValueError):
+            himself.run_shape(program, skills.run_browser)
+
+
+@pytest.mark.skipif(not skills.browser(), reason="needs a browser")
+def test_a_changed_window_is_tried_before_it_is_shown(me, tmp_path):
+    fine, broken = changed(tmp_path / "fine"), changed(tmp_path / "broken", "export function", "export functio")
+    assert himself.try_change(fine, skills.run_browser, tmp_path / "fine.png", "speak") == [] and (tmp_path / "fine.png").stat().st_size > 20_000
+    assert "SyntaxError" in " ".join(himself.try_change(broken, skills.run_browser, tmp_path / "broken.png"))
+
+
+def test_the_ball_gets_its_picture_and_lies_whole_on_the_screen(tmp_path):
+    one = ball.Ball(tmp_path / "ball.json")
+    one.frame(bytes(190 * 190 * 4))
+    assert one.shot[0] == 190
+    for wrong in (b"", bytes(190 * 189 * 4), bytes(10 * 10 * 4)):
+        with pytest.raises(ValueError):
+            one.frame(wrong)
+    area = (0, 0, 1920, 1040)
+    assert ball.corner(area, 190, [1, 1]) == (1730, 850) and ball.corner(area, 190, [0, 0]) == (0, 0)
+    assert ball.share(area, 190, 1730, 0) == [1, 0] and ball.share(area, 190, 5000, -50) == [1, 0]

@@ -331,7 +331,7 @@ def jarvis_map(what: str = "", view: str = "") -> str:
 def jarvis_self(what: str, how: str) -> str:
     """Yourself. what: "window" (how: "geh nach oben links", "mach dich größer", "werde zur Kugel", "öffne dich", "versteck dich"), "color" (how: "blau", "normale Farbe"), "learn" (a new ability,
     decoration or panel for your own window, how: what it shall do, all details), "know" (read up on a topic and remember it, how: the topic), "manner" (how you behave or talk from now on, how: "antworte kürzer"),
-    "look" (colours, sizes, what is visible in your window, how: what shall change), "skill" (how: "Lichterkette aus", "Gewohnheitstracker an", "Video zu GIF"), "routine" (how: "Wenn ich sage ..., dann öffne ... und ...")."""
+    "shape" (the shape of your brain, your core or all of you, anything at all, how: "Mach dein Gehirn zu einem Drachen", "Mach dein Gehirn wieder normal"), "change" (anything else about yourself: movement, effects, buttons, how your window works; you rewrite your own program, how: the whole wish), "look" (colours, sizes, what is visible in your window, how: what shall change), "skill" (how: "Lichterkette aus", "Gewohnheitstracker an", "Video zu GIF"), "routine" (how: "Wenn ich sage ..., dann öffne ... und ...")."""
     return himself(what, how)
 
 

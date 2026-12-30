@@ -88,6 +88,7 @@ def face(tmp_path, monkeypatch):
         except urllib.error.HTTPError as exc:
             return exc.code, None
 
+    call.raw = lambda path: opener.open(f"http://127.0.0.1:{server.server_port}{path}", timeout=10).read().decode()
     yield call
     server.shutdown()
     server.server_close()
@@ -330,18 +331,23 @@ def test_wake_word_goodbye_and_spoken_approval():
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_every_memory_has_its_own_place_in_the_brain(tmp_path):
     ui = Path(start.__file__).parent / "ui"
-    for name in ("orb.js", "core.js"):
+    for name in ("orb.js", "core.js", "shape.js"):
         shutil.copy(ui / name, tmp_path / name)
     (tmp_path / "package.json").write_text('{"type": "module"}', encoding="utf-8")
     (tmp_path / "check.js").write_text("""
-    import { layoutMemory, inBrain } from "./orb.js";
+    import { layoutMemory } from "./orb.js";
+    import { makeShape } from "./shape.js";
     const must = (ok, what) => { if (!ok) throw new Error(what); };
     for (const count of [0, 1, 3, 1500]) {
       const nodes = Array.from({ length: count }, (_, i) => ({ path: `n${i}`, title: `${i}`, folder: `f${i % 3}` }));
-      const brain = layoutMemory({ nodes, edges: count > 1 ? [{ from: "n0", to: "n1" }, { from: "n0", to: "gone" }] : [] });
-      must(brain.nodes.length === count && brain.nodes.every((n) => inBrain(n.home.map((v) => v / 270))), "outside the brain");
-      must(new Set(brain.nodes.map((n) => n.home.join())).size === count, "two in one place");
-      must(brain.edges.length === (count > 1 ? 1 : 0), "threads");
+      const wave = Array.from({ length: 400 }, (_, i) => [i / 40, Math.sin(i / 20), 0, 0, 1, 0]);
+      for (const given of [undefined, { solids: [{ kind: "box", at: [5, 5, 5], size: [9, 3, 1], turn: [0, 30, 0] }] }, { dots: wave }]) {
+        const shape = makeShape(given), brain = layoutMemory({ nodes, edges: count > 1 ? [{ from: "n0", to: "n1" }, { from: "n0", to: "gone" }] : [] }, shape);
+        must(brain.nodes.length === count && (given?.dots || brain.nodes.every((n) => shape.inside(n.home.map((v) => v / 270)))), "outside the brain");
+        must(shape.dots.length > 100 && shape.dots.every(({ p }) => p.every((v, k) => Math.abs(v) <= shape.room[k] * 1.1)), "too large for its room");
+        must(new Set(brain.nodes.map((n) => n.home.join())).size === count, "two in one place");
+        must(brain.edges.length === (count > 1 ? 1 : 0), "threads");
+      }
     }
     """, encoding="utf-8")
     done = subprocess.run(["node", "check.js"], cwd=tmp_path, capture_output=True, text=True)
@@ -1650,6 +1656,30 @@ def test_a_picture_is_looked_at_and_kept(face, accounts, tmp_path, monkeypatch):
     assert face("/see", {"text": "Was ist das?", "picture": picture}, Origin=OWN)[1] == {"answer": "Ein Turm, Sir."}
     assert len(list((tmp_path / "raw" / "Jarvis" / "pictures").glob("*.jpg"))) == 1
     assert face("/see", {"text": "x", "picture": start.base64.b64encode(b"<svg>").decode()}, Origin=OWN)[0] == 400 and face("/see", {"text": "x", "picture": picture})[0] == 403
+
+
+def test_the_window_he_changed_is_served_and_a_dead_one_goes_away(face, tmp_path, monkeypatch):
+    faces = start.himself.Faces(tmp_path / "faces")
+    monkeypatch.setattr(start, "faces", faces)
+    timers = []
+    monkeypatch.setattr(start.threading, "Timer", lambda wait, do, args: timers.append((do, args)) or start.threading.Thread(target=lambda: None))
+    monkeypatch.setattr(start, "tell", lambda text: None)
+    faces.prepare(tmp_path / "job")
+    for name in ("orb.js", "index.html"):
+        with (tmp_path / "job" / "ui" / name).open("a", encoding="utf-8") as file:
+            file.write("\n<!-- zebra -->" if name.endswith("html") else "\n// zebra")
+    faces.install(tmp_path / "job")
+    assert face.raw("/orb.js").endswith("// zebra") and "zebra" not in face.raw("/core.js")
+    assert "zebra" in face.raw("/") and "location.reload()" in face.raw("/")
+    timers[0][0](*timers[0][1])  # it never asked for news
+    assert faces.now()["number"] == 0 and "zebra" not in face.raw("/")
+    faces.install(tmp_path / "job")
+    face.raw("/")
+    assert face("/events")[1]["face"] == faces.now()["number"] and faces.now()["is_sure"]
+
+
+def test_only_his_own_window_paints_the_ball(face):
+    assert face("/ball/frame", {"x": 1}, Origin="https://example.com")[0] == 403
 
 
 def test_the_window_shows_a_skill_without_giving_it_anything(face, tmp_path, monkeypatch):

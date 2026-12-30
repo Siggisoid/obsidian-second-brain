@@ -3,6 +3,7 @@
 // canvas behind; here the notes are drawn over it, on a 1600-unit square.
 
 import { createCore } from "./core.js";
+import { makeShape } from "./shape.js";
 
 const SIZE = 1600, CX = 800, CY = 800, BEZEL = 590, TAU = Math.PI * 2;
 
@@ -15,23 +16,7 @@ const MOODS = { //  spin, light, thinking
 
 const smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
-// The memory is a brain. Its parts are ellipsoids: middle, radii (up and down differ), how the surface is folded.
-// x runs from the forehead (left) to the back, y down, z from one ear to the other. One unit is SCALE.
-const SCALE = 270;
-const BRAIN = [
-  ...[-1, 1].flatMap((side) => [
-    { at: [0, -0.18, side * 0.39], r: [1, 0.72, 0.44, 0.37], fold: "worms" },
-    { at: [-0.2, 0.17, side * 0.5], r: [0.58, 0.27, 0.27, 0.25], fold: "worms" },
-    { at: [0.63, 0.34, side * 0.2], r: [0.35, 0.27, 0.27, 0.32], fold: "stripes" },
-  ]),
-  { at: [0.33, 0.6, 0], r: [0.13, 0.42, 0.42, 0.13], fold: "" },
-];
-const within = ({ at, r }, p, grown = 1) => {
-  const y = p[1] - at[1];
-  return ((p[0] - at[0]) / r[0]) ** 2 + (y / (y < 0 ? r[1] : r[2])) ** 2 + ((p[2] - at[2]) / r[3]) ** 2 < grown;
-};
-export const inBrain = (p) => BRAIN.some((part) => within(part, p));
-
+const SCALE = 270; // one unit of a shape
 const halton = (i, b) => { let f = 1, x = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; x += f * (i % b); } return x; };
 /** Neighbours in space become neighbours in the list. */
 function inOrder(points) {
@@ -41,8 +26,10 @@ function inOrder(points) {
   return [...inOrder(sorted.slice(0, half)), ...inOrder(sorted.slice(half))];
 }
 
-/** Every note gets a place in the brain, every folder a region of its own. */
-export function layoutMemory(graph) {
+const scaled = (shape) => shape.dots.map((dot) => ({ ...dot, p: dot.p.map((v) => v * SCALE) }));
+
+/** Every note gets a place in the brain, or whatever shape that has now, every folder a region of its own. */
+export function layoutMemory(graph, shape = makeShape()) {
   const nodes = graph.nodes.map((n) => ({ ...n, degree: 0, links: [] }));
   const byPath = new Map(nodes.map((n) => [n.path, n]));
   const edges = [];
@@ -56,10 +43,12 @@ export function layoutMemory(graph) {
   const groups = new Map();
   for (const n of nodes) groups.has(n.folder) ? groups.get(n.folder).push(n) : groups.set(n.folder, [n]);
   let points = [];
-  for (let i = 1; points.length < nodes.length; i++) {
-    const p = [halton(i, 2) * 2 - 1, halton(i, 3) * 2 - 0.95, halton(i, 5) * 1.6 - 0.8];
-    if (inBrain(p)) points.push(p);
+  const within = Math.round(nodes.length * (1 - shape.free)); // the others lie on its free surfaces
+  for (let i = 1; points.length < within && i < 4e5; i++) {
+    const p = [2, 3, 5].map((b, k) => (halton(i, b) * 2 - 1) * shape.room[k]);
+    if (shape.inside(p)) points.push(p);
   }
+  for (let i = 0; points.length < nodes.length; i++) points.push(shape.dots[shape.dots.length - 1 - i * 7919 % shape.dots.length].p.map((v) => v * (1 - i * 1e-6)));
   points = inOrder(points);
   const spacing = SCALE * Math.sqrt(2.4 / Math.max(12, nodes.length)); // as seen from outside
   let next = 0;
@@ -73,28 +62,7 @@ export function layoutMemory(graph) {
     }
     return { name, p: middle };
   });
-  return { nodes, edges, folders, spacing };
-}
-
-/** The folded surface: only the ridges, as fine dots that know where they face. */
-function cortex() {
-  const dots = [];
-  for (const part of BRAIN) {
-    const { at, r, fold } = part, count = Math.round(9500 * (r[0] * r[1] + r[1] * r[3] + r[0] * r[3]));
-    for (let i = 0; i < count; i++) {
-      const y = 1 - (2 * i + 1) / count, ring = Math.sqrt(1 - y * y), a = i * 2.399963;
-      const dir = [Math.cos(a) * ring, y, Math.sin(a) * ring], radii = [r[0], y < 0 ? r[1] : r[2], r[3]];
-      const p = dir.map((v, k) => at[k] + v * radii[k]);
-      if (BRAIN.some((other) => other !== part && within(other, p, 0.98))) continue;
-      const [u, v, w] = p.map((x) => x * 1.25);
-      const hills = Math.sin(6 * u + 2 * Math.sin(4 * v + 1)) + Math.sin(7 * v + 2 * Math.sin(5 * w + 2)) + Math.sin(6 * w + 2 * Math.sin(5 * u));
-      const ridge = fold === "worms" ? Math.abs(Math.sin(hills * 2.3)) : fold ? Math.abs(Math.sin(46 * p[1] + 3 * p[0])) : 0.7;
-      if (ridge < 0.55) continue;
-      const lift = 1 + (ridge - 0.55) * 0.07, facing = dir.map((x, k) => x / radii[k]), long = Math.hypot(...facing);
-      dots.push({ p: p.map((x, k) => (at[k] + (x - at[k]) * lift) * SCALE), facing: facing.map((x) => x / long), ridge });
-    }
-  }
-  return dots;
+  return { nodes, edges, folders, spacing, surface: scaled(shape) };
 }
 
 const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
@@ -113,12 +81,12 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   const tilt = [0, 0], lean = [0, 0];
   let mood = [...MOODS.idle], state = "idle";
   let level = 0, levelTarget = null, beat = 0, angle = 0, flow = 0, last = 0;
-  let w = 0, h = 0, dpr = 1, base = 1, full = 1, room = Infinity, isBall = false; // room: how large the core may get, so that the menu around it fits
+  let w = 0, h = 0, dpr = 1, base = 1, full = 1, room = Infinity, ball = 0; // room: how large the core may get, so that the menu around it fits; ball: how wide the ball is, 0 for the whole window
   // View: which world point sits in the screen's focus, and how far we are in.
   const view = { x: CX, y: CY, z: 1 }, goal = { x: CX, y: CY, z: 1 };
   let memory = null, hover = null, open = null, busy = {};
   // The brain turns around `pivot`, a point in it, which is drawn at `spot`.
-  let yaw = 0.35, pitch = 0.16, pivot = [0, 0, 0], pivotGoal = [0, 0, 0], spot = [CX, CY], turned = false, surface = null;
+  let yaw = 0.35, pitch = 0.16, pivot = [0, 0, 0], pivotGoal = [0, 0, 0], spot = [CX, CY], turned = false, surface = null, heart = null; // surface: of the memory, heart: a shape of its own for the core
   let cy = 1, sy = 0, cp = 1, sp = 0;
   const aim = () => { cy = Math.cos(yaw); sy = Math.sin(yaw); cp = Math.cos(pitch); sp = Math.sin(pitch); };
   const towards = (x, y, z) => (z * cy - x * sy) * cp - y * sp; // the eye
@@ -151,7 +119,8 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   };
 
   // As a ball in the background, or in a corner, there is nothing but the core.
-  const isSmall = () => isBall || w < 420 && h < 420;
+  const isSmall = () => ball || w < 420 && h < 420;
+  const fits = () => (ball ? full : Math.min(full, room / BEZEL));
   const focus = () => [w / 2, h * (isSmall() ? 0.5 : 0.41)];
   const toWorld = (sx, sy, v = view) => {
     const [fx, fy] = focus();
@@ -160,12 +129,12 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   const maxZoom = () => (memory ? Math.max(8, 90 / (memory.spacing * base)) : 8);
 
   function resize() {
-    const nextDpr = Math.min(devicePixelRatio || 1, 2);
-    if (canvas.clientWidth === w && canvas.clientHeight === h && nextDpr === dpr) return;
-    w = canvas.clientWidth; h = canvas.clientHeight; dpr = nextDpr;
+    const [nextW, nextH, nextDpr] = ball ? [ball, ball, ball < 400 ? 3 : 2] : [canvas.clientWidth, canvas.clientHeight, Math.min(devicePixelRatio || 1, 2)]; // the ball is drawn larger and made small: fine lines stay fine
+    if (nextW === w && nextH === h && nextDpr === dpr) return;
+    w = nextW; h = nextH; dpr = nextDpr;
     canvas.width = w * dpr; canvas.height = h * dpr;
     full = (isSmall() ? Math.min(w, h) * 1.18 : Math.min(w * 1.26, h * 0.98)) / SIZE;
-    base = Math.min(full, room / BEZEL);
+    base = fits();
     behind.width = canvas.width; behind.height = canvas.height;
   }
 
@@ -237,19 +206,45 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   }
 
   function drawCortex(alpha, px, reach) {
-    if (alpha < 0.01) return;
-    surface ||= cortex();
-    const rows = Array.from({ length: 8 }, () => []); // from the far side to the near one
-    for (const dot of surface) {
+    if (alpha < 0.01 || !surface) return;
+    drawDots(surface, 1.7 * px, alpha, (dot) => {
       project(dot, reach);
-      const front = towards(dot.facing[0], dot.facing[1], dot.facing[2]); // the rim shines, as glass does
+      return towards(dot.facing[0], dot.facing[1], dot.facing[2]);
+    });
+  }
+  /** put(dot) says where a dot is (x, y, near) and returns how much it faces the eye: the rim shines, as glass does. */
+  function drawDots(dots, size, alpha, put) {
+    const rows = Array.from({ length: 8 }, () => []); // from the far side to the near one
+    for (const dot of dots) {
+      const front = put(dot);
       rows[Math.min(7, Math.floor((front > 0 ? 3 + 2.5 * (1 - front) + 5 * (dot.ridge - 0.55) : 0.8)))].push(dot);
     }
-    rows.forEach((dots, i) => {
+    rows.forEach((row, i) => {
       ctx.fillStyle = rgba(255,176,96,alpha * (0.04 + 0.115 * i) * (1 + level * 0.6));
       ctx.beginPath();
-      for (const { x, y, near } of dots) { const size = 1.7 * px * near; ctx.rect(x - size / 2, y - size / 2, size, size); }
+      for (const { x, y, near } of row) { const wide = size * near; ctx.rect(x - wide / 2, y - wide / 2, wide, wide); }
       ctx.fill();
+    });
+  }
+
+  // A core in a shape of his own: it floats in the dark middle, sways so that one sees how deep it is, and swells with the voice.
+  function drawHeart(t, alpha) {
+    const R = BEZEL * 0.62 / SCALE * (1 + level * 0.1 + beat * 0.03 + 0.012 * Math.sin(t * 1.4)), px = 1 / (base * view.z);
+    const dark = ctx.createRadialGradient(CX, CY, BEZEL * 0.55, CX, CY, BEZEL * 0.8);
+    dark.addColorStop(0, `rgba(11,10,11,${0.93 * alpha})`); dark.addColorStop(1, "rgba(11,10,11,0)");
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(CX, CY, BEZEL * 0.8, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = "lighter";
+    const power = 0.3 + 0.7 * mood[1], shine = ctx.createRadialGradient(CX, CY, 0, CX, CY, BEZEL * 0.7);
+    shine.addColorStop(0, rgba(255, 150, 60, alpha * (0.1 + 0.16 * power + 0.3 * level))); shine.addColorStop(1, rgba(255, 150, 60, 0));
+    ctx.fillStyle = shine; ctx.fillRect(CX - BEZEL, CY - BEZEL, 2 * BEZEL, 2 * BEZEL);
+    const side = 0.62 * Math.sin(angle * 1.3 + 0.5) + tilt[0] * 0.25, up = 0.14 + tilt[1] * 0.2, c = Math.cos(side), s = Math.sin(side), cu = Math.cos(up), su = Math.sin(up);
+    const size = 1.7 * px * (ball ? 0.55 : 1), room = 3 * (BEZEL * 0.5) ** 2;
+    drawDots(heart, size, alpha * (0.8 + 0.4 * power) * Math.min(1.3, room * 1.9 / (heart.length * size * size)), (dot) => { // many dots in little room: each one quieter
+      const [x, y, z] = dot.p, [a, b, d] = dot.facing, deep = z * c - x * s, front = d * c - a * s;
+      dot.near = 1 / (1 - (deep * cu - y * su) / SCALE * 0.22);
+      dot.x = CX + (x * c + z * s) * R * dot.near; dot.y = CY + (y * cu + deep * su) * R * dot.near;
+      return front * cu - b * su;
     });
   }
 
@@ -403,15 +398,21 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   }
 
   function frame() {
+    if (ball) return run(); // picture() draws then
     const now = performance.now(); // each window counts its own frame time
     // Leave the graphics card to games: full speed only while something happens.
     const resting = Math.abs(look.tint - wanted.tint) + Math.abs(look.hud - wanted.hud) + Math.abs(look.accent[0] - wanted.accent[0]) < 0.5 && wake === 1 && state === "idle" && mood[1] < 0.12 && level < 0.02 && Math.abs(view.z - goal.z) < 0.01;
     if (now - last < (!resting ? 12 : canvas.ownerDocument.hasFocus() ? 30 : 95)) return run();
+    paint(now);
+    run();
+  }
+
+  function paint(now) {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     resize();
     const speed = calm.matches ? 0.15 : 1;
-    base += (Math.min(full, room / BEZEL) - base) * (1 - Math.exp(-dt * 7));
+    base += (fits() - base) * (1 - Math.exp(-dt * 7));
     const ease = 1 - Math.exp(-dt * 2.6);
     mood = mood.map((v, i) => v + (MOODS[state][i] - v) * ease);
     // Browsers do not expose the loudness of their built-in voice, so without a
@@ -451,12 +452,43 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     });
     ctx.globalCompositeOperation = "lighter";
     if (inside > 0) drawMemory(t, inside);
+    if (inside < 1 && heart && out > 0) drawHeart(t, (1 - inside) * out);
     if (wake < 1) drawWake();
     if (inside < 1 && !isSmall() && w > 700) drawInstruments(t, (1 - inside) * out);
     if (inside < 1 && look.hud > 0.01) drawHud(t, (1 - inside) * look.hud * out);
     if (inside < 1 && panels.length) drawPanels(t, (1 - inside) * out);
     ctx.globalCompositeOperation = "source-over";
-    run();
+  }
+
+  /** The core alone for ball.py, round and with a rim that says what he does: for every point blue, green, red and how much of it there is. */
+  let round = null;
+  function picture() {
+    const side = ball, middle = side / 2, gold = (a) => rgba(255, 217, 147, a);
+    if (round?.canvas.width !== side) round = new OffscreenCanvas(side, side).getContext("2d", { willReadFrequently: true });
+    paint(performance.now());
+    round.globalCompositeOperation = "source-over"; round.imageSmoothingQuality = "high";
+    for (const layer of [behind, canvas]) round.drawImage(layer, 0, 0, side, side);
+    const busy = state === "listen" ? 0.75 + 0.25 * Math.sin(last / 180) : state === "speak" ? 0.45 + 0.55 * level : 0, thin = side / 95;
+    if (busy) {
+      const glow = round.createRadialGradient(middle, middle, middle * 0.84, middle, middle, middle);
+      glow.addColorStop(0, gold(0)); glow.addColorStop(1, gold(0.6 * busy));
+      round.fillStyle = glow; round.fillRect(0, 0, side, side);
+    }
+    const rim = (width, color) => { round.lineWidth = width; round.strokeStyle = color; round.beginPath(); round.arc(middle, middle, middle - width / 2, 0, TAU); round.stroke(); };
+    rim(busy ? thin * 1.6 : thin, gold(busy ? 0.95 : 0.35));
+    if (state === "think") {
+      const run = round.createConicGradient(last / 160 % TAU, middle, middle);
+      run.addColorStop(0, gold(0)); run.addColorStop(0.45, gold(0)); run.addColorStop(1, gold(1));
+      rim(thin * 2.4, run);
+    }
+    round.globalCompositeOperation = "destination-in"; // everything outside the circle is nothing at all
+    round.fillStyle = "#000"; round.beginPath(); round.arc(middle, middle, middle - 0.5, 0, TAU); round.fill();
+    const { data } = round.getImageData(0, 0, side, side);
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3] / 255, red = data[i];
+      data[i] = data[i + 2] * a; data[i + 1] *= a; data[i + 2] = red * a;
+    }
+    return data;
   }
 
   // Zoom around a screen point: what is under the pointer stays there.
@@ -555,14 +587,18 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     place() { resize(); return [...focus(), BEZEL * full]; },
     /** The core stays smaller than this radius in pixels. */
     setRoom(radius) { room = radius; },
-    setBall(on) { isBall = on; w = 0; resize(); },
+    /** A shape of its own for the core, null: the usual one. */
+    setCore(shape) { heart = shape && scaled(shape); },
+    /** How wide the ball is in real pixels, 0: the whole window again. */
+    setBall(side) { if (side && !ball) { Object.assign(view, { x: CX, y: CY, z: 1 }); wake = 1; } ball = side; resize(); },
+    picture,
     /** [{ x, y, w, h, side: 1 or -1, lit() }]; tight: there is no room beside them for how busy the computer is. */
     setPanels(list, tight) { panels = list; isTight = tight; },
     setLook(color, hud, isGold, name) { title = name; const accent = parse(color); wanted = { accent, deep: shade(accent), tint: isGold ? 0 : 1, hud: hud ? 1 : 0 }; },
     setMemory(next) { // what was there glides to its new place
       const old = new Map(memory?.nodes.map((n) => [n.path, n.p]));
       for (const n of next?.nodes || []) n.p = old.get(n.path) || n.home;
-      memory = next; hover = null;
+      memory = next; hover = null; surface = next?.surface || null;
       open = open && next?.nodes.find((n) => n.path === open.path) || null;
     },
     enter() {

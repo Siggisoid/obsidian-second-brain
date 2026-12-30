@@ -25,10 +25,11 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 - **Knows where you are and shows the way** on a large map that he alone moves (see below).
 - **Speaks up by himself** when a program hangs, the disk is nearly full, or you stop on the way for three minutes ("Alles in Ordnung, Sir?"), and suggests what to do.
 - **Has a phone number and Telegram.** You call him, he calls you, or you write to him (see below).
-- **Is a ball while you work (Windows).** Go to another program and only the core stays on the screen, a round window above all others. Its rim shows what he does: quiet, listening, thinking, speaking. Point at it and the buttons appear around it; drag it, click it to open the window, right click it to talk. By voice: "Geh nach oben links", "Ein Stück nach rechts", "Mach dich größer", "Mach dich blau", "Versteck dich", "Öffne dich", "Starte dich neu", "Beende dich".
+- **Is a ball while you work (Windows).** Go to another program and only the core stays on the screen, a small round picture with a soft rim above all other windows. The big window is minimised meanwhile, so nothing else lies over your work and every click beside the ball goes where it should. Its light shows what he does: quiet, listening, thinking, speaking. Drag it, click it to open the window, right click it for the menu with everything else. By voice: "Geh nach oben links", "Ein Stück nach rechts", "Mach dich größer", "Mach dich blau", "Versteck dich", "Öffne dich", "Starte dich neu", "Beende dich".
 - **Paints pictures and films (NVIDIA card, 12 GB or more).** "Male einen Drachen über Berlin", "Noch einmal", "Mach daraus einen Werbespot". Everything is made on this computer and lands in `Desktop/Jarvis Werke/Bilder und Videos`. Films are five seconds long. Real people, sexual and cruel pictures he refuses.
 - **Uses the camera.** "Öffne die Kamera", "Was siehst du?", "Mach ein Foto", "Mach daraus ein Video".
 - **Changes when you say so.** "Antworte ab jetzt kürzer", "Sei nicht so ernst", "Nenn mich Boss", "Sprich langsamer", "Nimm eine Frauenstimme", "Mach deine Schrift größer", "Blende deine Uhr aus". "Welche Regeln habe ich dir gegeben?", "Mach das rückgängig" and "Sei wieder normal" are there, too.
+- **Changes himself, into anything.** "Mach dein Gehirn zu einem Drachen", "Verwandle dich in einen Wolf", "Lass deine Ringe schneller drehen", "Bau dich um: ...". There is no list to choose from: he writes the program for it himself, looks at the result and goes on until it fits (see below).
 - **Teaches himself new things.** "Bring dir bei, wie man ..." or "Ich will Schneeflocken im Fenster": he builds and tests it, shows it, and puts it in only after your yes (see below). A string of lights, a red glow, a habit tracker and "Mach aus dem Video ein GIF" are there from the start.
 - **Does several things on one sentence.** "Wenn ich sage, ich gehe arbeiten, dann öffne Gmail, Discord und Spotify."
 - **Notices when you are stuck.** After four minutes in the same window he takes one look with the own local model and offers help if something clearly does not go on, at most every half hour. The picture is not stored. "Hör auf, mir über die Schulter zu schauen" turns it off.
@@ -101,12 +102,22 @@ The Python code he writes for this runs through `guard.py`: it can write only in
 
 ## What he teaches himself
 
-A skill is a folder with `skill.json` and one program. A decoration or a panel is a page (`page.html`) that lies over the window; a tool is `skill.py` and works on a copy of your file.
+A skill is a folder with `skill.json` and one program. A decoration or a panel is a page (`page.html`) that lies over the window, a core is a page that takes the place of his core; a tool is `skill.py` and works on a copy of your file.
 
 - **Built and tested first.** The maker writes it together with at least five tests, looks at a screenshot of it, and may call it finished only when `skills.check` has passed. Then Jarvis shows it and asks. Nothing gets in without your yes.
 - **Shut in.** A page runs in a sandboxed frame without network and without access to the window. A tool runs through `guard.py`.
 - **On, off, gone:** "Lichterkette an", "Nimm die Lichterkette ab", "Vergiss die Schneeflocken". "Mach die Lichterkette blau" builds the skill anew and shows it before it counts. "Was kannst du alles?" shows the list. Yours are in `~/.openjarvis/skills`.
 - **Knowledge:** "Lerne alles über den Mars": he reads several pages, writes a note with sources into the vault and answers from it from then on.
+
+## What he changes about himself
+
+`himself.py`. Ask for whatever you like; the workbench builds it, however long it takes. With the own model on an RTX 5070 Ti one step takes up to ten minutes, and a shape needs several. "Wie weit bist du?" tells how far he is.
+
+- **His shape.** For the brain, the core or both he writes a small program (`shape.js`) of solids, tubes and surfaces from formulas, sees it from three sides and repairs it. Only the numbers it leaves get into the window, so he wears it as soon as it is good. "Mach die Flügel größer" goes on from there (for ten minutes, later say "Mach deinem Gehirn größere Flügel" or name the shape: "Mach den Drachen größere Flügel"). "Mach dein Gehirn größer" and "wieder normal" work at once. Every shape stays as a skill: "Drache an", "Drache aus", "Vergiss den Drachen".
+- **Everything else about his window**: movement, effects, buttons, what is shown when. He changes a copy of the window's own files (`index.html`, `orb.js`, `core.js`, `shape.js`), starts it in a browser against a pretended Jarvis, reads the errors, looks at the picture, and shows it to you. It counts after your yes. The originals are never touched; his version lies in `~/.openjarvis/faces`.
+- **The way back:** "Mach das rückgängig" for the last change (15 minutes), "Mach alle deine Änderungen rückgängig" for all of them. If a changed window does not come to life within 25 seconds, the one before returns by itself.
+- **What stays as it is:** the question for your permission, and nothing new may load or send anything. That is checked by looking for the words in the code; it stops mistakes and is no wall against malice, so look at the picture before you say yes. His Python programs (`start.py`, `pc_actions.py` and so on) he cannot change; new abilities come in as skills.
+- **After an update** of Jarvis that changes the same files his own version rests, and the new window shows. Tell him the wish again then. Shapes and skills are not affected.
 
 ## Other AIs
 
@@ -243,7 +254,8 @@ language = "de"
 | `minds.py` | The other AIs: providers, names, colours, and the spoken order to switch |
 | `places.py` | Pictures, places, ways, opening hours, and where the devices are |
 | `ui/sw.js`, `ui/away.js` | Keep the app on the phone and answer there while the PC is off |
-| `ball.py` | The ball in the background: its place and size, and what the user can say to it |
+| `ball.py` | The ball in the background: its own small window, its place and size, and what the user can say to it |
+| `himself.py` | How he changes himself: any shape for brain and core, and his own window |
 | `pictures.py` | Paints pictures and films on the graphics card |
 | `manners.py` | What the user changes about him: rules, address, voice, the look of the window |
 | `skills.py`, `skills/` | What he taught himself, and the skills that are there from the start |
@@ -257,6 +269,6 @@ language = "de"
 | `pc_actions.py` | Decides what is harmless and runs actions |
 | `pc_windows.py` | Windows, keys, clicks and media keys on Windows |
 | `pc_hand.py` | Moves the Windows mouse for the hand control |
-| `ui/` | The window: `orb.js` draws the core and the memory, `map.js` the map, `way.js` follows a way and notices a stop, `gestures.js` and `hands.worker.js` read the hand, `index.html` is the rest |
+| `ui/` | The window: `orb.js` draws the core and the memory, `shape.js` turns solids and points into their shape, `map.js` the map, `way.js` follows a way and notices a stop, `gestures.js` and `hands.worker.js` read the hand, `index.html` is the rest |
 | `practice.py`, `practice_orders.json` | The training ground: 360 talks written by 42 agents, on a pretended computer |
 | `SOUL.md` | The persona that setup installs |

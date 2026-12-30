@@ -2,7 +2,7 @@
 // while the PC cannot be reached, away.js answers in its place.
 import { adopt, answer, seen, unsent } from "./away.js";
 
-const FILES = ["/", "/core.js", "/orb.js", "/ear.js", "/map.js", "/way.js", "/wake.js", "/icon.png", "/manifest.json"];
+const FILES = ["/", "/core.js", "/orb.js", "/shape.js", "/ear.js", "/map.js", "/way.js", "/wake.js", "/icon.png", "/manifest.json"];
 const MAP = ["/hands/maplibre-gl.js", "/hands/maplibre-gl.css"]; // only there after setup_jarvis.py
 const SHELL = "jarvis-window", KEPT = ["/memory", "/names"];
 const store = async () => { const cache = await caches.open(SHELL); await cache.addAll(FILES); await cache.addAll(MAP).catch(() => {}); };

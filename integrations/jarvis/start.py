@@ -47,6 +47,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlsplit
 import ball
 import extras
 import eyes
+import himself
 import honest
 import mail
 import manners
@@ -137,6 +138,7 @@ leaving = {"how": ""}  # "quit" or "restart", once the user wants that
 letters: list[dict] = []  # the mails that were read out last
 the_ball = ball.Ball(openjarvis_home() / "ball.json")
 own_skills = skills.Skills(openjarvis_home() / "skills")
+faces = himself.Faces(openjarvis_home() / "faces")
 
 
 def change_reminders(change):
@@ -428,10 +430,10 @@ def see(text: str, picture: str, is_screen: bool = False) -> str:
     return ollama("chat", {**given, "model": local_api("info")["model"], "stream": False, "think": False, "options": {"num_ctx": int(CONTEXT), "temperature": 0.3}})["message"]["content"]
 
 
-def think_seeing(messages: list[dict], shape: dict) -> dict:
+def think_seeing(messages: list[dict], shape: dict, most: int = 700) -> dict:
     """A look at a screenshot, always by the own model: a screen can show anything, so no other AI gets it."""
     answer = ollama("chat", {"model": local_api("info")["model"], "messages": messages, "stream": False, "think": False, "format": shape,
-                             "options": {"num_ctx": int(CONTEXT), "temperature": 0, "num_predict": 700}})
+                             "options": {"num_ctx": int(CONTEXT), "temperature": 0, "num_predict": most}})
     return json.loads(answer["message"]["content"])
 
 
@@ -602,7 +604,17 @@ def offer_skill(folder: Path, summary: str) -> None:
             raise RuntimeError(saved["error"])
         show_card("list", title=topic, lines=[text])
         return tell(f"Sir, ich weiß jetzt Bescheid über {topic}. {summary} Fragen Sie mich ruhig.")
+    if (folder / "ui").is_dir():
+        himself.check_change(folder)
+        show_card("preview", title="So sehe ich dann aus", folder=folder.name, skill="face")
+        wait_for_yes({"tool": "install_skill", "args": {"folder": folder.name}})
+        return tell(f"Sir, mein Umbau ist fertig und ausprobiert. {summary} Soll ich ihn übernehmen?")
     about = skills.read(folder)
+    if about["kind"] == "shape":  # nothing but numbers for the drawing, and the user has just asked for it
+        skills.check(folder)
+        name = own_skills.install(folder)
+        built_shape.update(at=time.time(), parts=tuple(about["of"]))
+        return tell(f"Fertig, Sir. {name}. {summary} Gefällt es Ihnen nicht, sagen Sie: Mach das rückgängig. Oder sagen Sie, was anders sein soll.")
     show_card("preview", title=about["name"], folder=folder.name, skill=about["kind"])
     wait_for_yes({"tool": "install_skill", "args": {"folder": folder.name}})
     tell(f"Sir, {about['name']} ist gebaut und geprüft. {summary} Soll ich es einbauen?")
@@ -610,6 +622,9 @@ def offer_skill(folder: Path, summary: str) -> None:
 
 def install_skill(name: str) -> str:
     folder = works_home() / Path(name).name
+    if (folder / "ui").is_dir():
+        faces.install(folder)
+        return "Your window is changed and loads anew in a moment. The user can say: Mach das rückgängig."
     skills.check(folder)
     called = own_skills.install(folder)
     return f"{called} is part of you now. The user can say: {called} aus, {called} an, vergiss {called}."
@@ -645,11 +660,20 @@ def use_skill(key: str, text: str) -> str:
     return f"Ich nehme {file.stem}, Sir. Einen Moment." if file else "Einen Moment, Sir."
 
 
+wants_skill = {"at": 0.0}  # he asked "Was soll ich danach können?"
+
+
 def about_skills(text: str) -> str | None:
     """What he taught himself: on, off, use, forget, and learning something new."""
-    if not (wish := own_skills.wish(text)):
+    is_asked, wants_skill["at"] = time.time() - wants_skill["at"] < 90, 0.0
+    if re.match(r"(?i)\W*(?:nein|nee|nichts|egal|vergiss|lass|stopp?|abbrechen)\b", text):
+        is_asked = False
+    if not (wish := own_skills.wish(text) or (("learn", "") if is_asked else None)):
         return None
     kind, key = wish
+    if kind == "learn" and skills.is_bare(text):
+        wants_skill["at"] = time.time()
+        return "Gern, Sir. Was soll ich danach können?"
     known = own_skills.all()
     if kind == "list":
         show_card("list", title="Was ich kann", lines=[f"{s['name']}: {s['does']}" for s in known.values()] + ABILITIES)
@@ -724,6 +748,75 @@ def restyle(text: str) -> str:
     return "Das bekomme ich so nicht hin, Sir. Beschreiben Sie es mir noch einmal anders."
 
 
+wants_shape = {"at": 0.0, "parts": ()}  # he asked "In welche Form?"
+built_shape = {"at": 0.0, "parts": ()}  # the last one he built, for "Mach die Flügel größer"
+
+
+def about_shape(text: str) -> str | None:
+    """"Mach dein Gehirn zu einem Drachen": whatever it is, the workbench builds it, and he wears it as soon as it is good."""
+    state, now = own_skills.state(), own_skills.shapes()
+    if himself.RESET.fullmatch(text.strip()):
+        had = faces.reset() or bool(now or state.get("css"))
+        own_skills.wear({})
+        own_skills.keep(css="")
+        return "Wie am ersten Tag, Sir." if had else "Ich habe nichts an mir geändert, Sir."
+    if himself.UNDO.fullmatch(text.strip()):
+        shaped, faced, styled = state.get("shapes_at", 0), faces.now()["at"], state.get("css_at", 0)
+        newest = max(shaped, faced, styled)
+        if time.time() - newest > 900 or newest == styled:
+            return None  # about_manners knows it, or something else is meant
+        if newest == faced:
+            faces.back()
+        else:
+            *older, last = state["shapes_before"]
+            own_skills.keep(shapes=last, shapes_before=older, shapes_at=time.time() if older else 0)
+        return "Wieder wie vorher, Sir."
+    colour = re.sub(himself.YOURS, "dich", text.casefold())  # "Mach dein Gehirn blau"
+    if colour != text.casefold() and (wish := minds.wish(colour, accounts.load())) and wish[0] == "color":
+        return about_minds(colour)
+    is_asked, wants_shape["at"] = time.time() - wants_shape["at"] < 120, 0.0
+    is_new = now and time.time() - built_shape["at"] < 600
+    if not (wish := himself.shape_wish(text) or (("new", wants_shape["parts"] if is_asked else built_shape["parts"]) if is_asked and himself.goal(text) or is_new and himself.touch_up(text) and understand(text) is None else None)):
+        return None
+    how, parts = wish
+    if how == "ask":
+        wants_shape.update(at=time.time(), parts=parts)
+        return "Gern, Sir. In welche Form? Sagen Sie einfach, was es sein soll, ganz gleich was."
+    if how == "back":
+        own_skills.wear({part: one for part, one in now.items() if part not in parts})
+        return "Wieder wie am ersten Tag, Sir."
+    if how in {"bigger", "smaller"}:
+        own_skills.wear({**now, **{part: {**now.get(part, {}), "size": round(min(1.5, max(0.5, now.get(part, {}).get("size", 1) * (1.25 if how == "bigger" else 0.8))), 2)} for part in parts}})
+        return "Besser so, Sir?"
+    worn = own_skills.all().get(now.get(parts[0], {}).get("id", ""))
+    program = (worn["folder"] / "shape.js").read_text(encoding="utf-8") if worn else ""
+    is_next = bench.order(himself.shape_order(text, parts, program), title=f"Form {title_of(text)}") == "queued"
+    return "Notiert, Sir. Das mache ich gleich danach." if is_next else "Ich baue mich um, Sir. Ich sehe es mir so lange an, bis es stimmt, das kann dauern. Sobald es gut ist, trage ich es."
+
+
+wants_change = {"at": 0.0}  # he asked "Was soll an mir anders sein?"
+
+
+def about_change(text: str) -> str | None:
+    """Anything else about himself: he changes the program of his own window, tries it and shows it."""
+    is_asked, wants_change["at"] = time.time() - wants_change["at"] < 90, 0.0
+    if not himself.change_wish(text) and not (is_asked and not re.match(r"(?i)\W*(?:nein|nee|nichts|egal|vergiss|lass gut|stopp?|abbrechen)\b", text)):
+        return None
+    if himself.is_bare(text):
+        wants_change["at"] = time.time()
+        return "Gern, Sir. Was soll an mir anders sein?"
+    is_next = bench.order(himself.change_order(text), title=f"Umbau {title_of(text)}", prepare=faces.prepare) == "queued"
+    return "Notiert, Sir. Das mache ich gleich danach." if is_next else "Ich baue mich um, Sir. Ich probiere es an einer Kopie von mir aus und zeige es Ihnen, bevor es gilt."
+
+
+def give_up_face(number: int) -> None:
+    """His changed window has not come to life: back to the one before."""
+    now = faces.now()
+    if now["number"] == number and not now["is_sure"]:
+        faces.back()
+        tell("Mein Umbau ist nicht richtig angelaufen, Sir. Ich bin wieder wie vorher.")
+
+
 def about_manners(text: str) -> str | None:
     """What the user changes about himself: how he behaves, talks and looks."""
     kept = accounts.load().get("manners") or {}
@@ -760,7 +853,7 @@ WHAT_DO_YOU_SEE = re.compile(r"(?i)(?:jarvis,? )?(?:was|kannst du|beschreib\w*|s
 
 def about_himself(text: str) -> str | None:
     """What he can do beyond opening and closing things: his window, painting, his own skills, routines, mail and everyday questions."""
-    if answer := about_routines(text) or about_manners(text):
+    if answer := about_routines(text) or about_shape(text) or about_manners(text) or about_change(text):
         return answer
     if os.name == "nt":
         wish = ball.wish(text)
@@ -1228,6 +1321,10 @@ def do_himself(what: str, how: str) -> str:
         return about_manners(how) or about_manners(f"Ab jetzt {how}") or "Failed."
     if what == "look":
         return restyle(how)
+    if what == "shape":
+        return about_shape(how) or about_shape(f"Verwandle dein Gehirn in {how}") or "Failed: how has to be like \"Mach dein Gehirn zu einem Drachen\"."
+    if what == "change":
+        return about_change(how) or about_change(f"Bau dich um: {how}") or "Failed."
     if what == "know":
         return about_skills(f"Lerne alles über {how}") or "Failed."
     if what == "color":
@@ -1330,10 +1427,13 @@ class Face(http.server.SimpleHTTPRequestHandler):
         if url.path in CHAT_PATHS:
             return self.pass_on(None)
         if url.path == "/events":
+            if self.is_from_here() and faces.shown_at and time.time() > faces.shown_at:  # the changed window has come to life
+                faces.shown_at = 0.0
+                faces.keep(is_sure=True)
             due = due_reminders()
             with lock:
                 actions = [{"id": key, **describe(**action)} for key, action in waiting.items()]
-            return self.send_json({"actions": actions, "reminders": due, "work": bench.status() or artist.status() or pc_actions.sight.status(), "mind": look(), "skills": own_skills.shown(), "css": own_skills.state().get("css", ""), "call": (accounts.load().get("manners") or {}).get("call"),
+            return self.send_json({"actions": actions, "reminders": due, "work": bench.status() or artist.status() or pc_actions.sight.status(), "mind": look(), "skills": own_skills.shown(), "css": own_skills.state().get("css", ""), "shapes": own_skills.shapes(), "face": faces.now()["number"], "call": (accounts.load().get("manners") or {}).get("call"),
                                     "ready": ready["model"], "cards": [c for c in cards if time.time() - c["at"] < REMINDER_SECONDS],
                                     "spots": {name: spot for name, spot in places.spots.items() if time.time() - spot["at"] < places.FRESH and spot["accuracy"] <= 2000}})
         if url.path == "/ball":  # answers as soon as something changes
@@ -1387,6 +1487,27 @@ class Face(http.server.SimpleHTTPRequestHandler):
             ))
         if url.path.startswith("/hands/") and url.path[7:] in HAND_FILES:
             self.directory, self.path = str(openjarvis_home() / "hands"), url.path[6:]
+        if (name := url.path.lstrip("/") or "index.html") in himself.FILES:
+            return self.send_face(name)
+        return super().do_GET()
+
+    def send_face(self, name: str):
+        """His window as he made it himself (himself.py), or as it was shipped."""
+        del self.headers["If-Modified-Since"]  # the one before can be older than the one the browser knows
+        own, now = faces.path(name), faces.now()
+        if now["number"] and not now["is_sure"] and name == "index.html" and self.is_from_here():
+            text = (own or UI_DIR / name).read_text(encoding="utf-8")
+            again = f'<script>setTimeout(async () => {{ if ((await (await fetch("/events")).json()).face !== {now["number"]}) location.reload(); }}, 30000);</script>'
+            faces.shown_at = time.time()
+            threading.Timer(25, give_up_face, (now["number"],)).start()
+            page = text.replace("<head>", "<head>" + again, 1).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page)))
+            self.end_headers()
+            return self.wfile.write(page)
+        if own:
+            self.directory = str(own.parent)
         return super().do_GET()
 
     def is_from_here(self) -> bool:
@@ -1401,6 +1522,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 folder = works_home() / Path(parts[1]).name
                 skills.read(folder)
                 page = skills.page_of(folder).encode()
+            elif parts[1:] == ["shape.json"]:
+                return self.send_json(json.loads((own_skills.all()[parts[0]]["folder"] / "shape.json").read_text(encoding="utf-8")))
             elif parts[1:] == ["notes"]:
                 notes = own_skills.notes(parts[0])
                 return self.send_json({"notes": json.loads(notes.read_text(encoding="utf-8")) if notes.is_file() else None})
@@ -1436,6 +1559,8 @@ class Face(http.server.SimpleHTTPRequestHandler):
             allowed = ORIGINS if from_window else {None}
         if self.path == "/ball":  # None: a second click on the icon
             allowed = LOCAL_ORIGINS | {None}
+        if self.path == "/ball/frame":
+            allowed = LOCAL_ORIGINS
         if self.path == "/here":
             allowed = ORIGINS | {None}  # a Shortcut on the iPhone sends it too. Browsers always name their site, so no foreign one gets in.
         if not self.is_private() or origin not in allowed:
@@ -1448,6 +1573,10 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 return self.send_json({"text": "", "stranger": True})
             if self.path in CHAT_PATHS:
                 return self.pass_on(body)
+            if self.path == "/ball/frame":  # the core as it looks now. The answer comes when the next picture is due.
+                the_ball.frame(body)
+                time.sleep(min(500, max(10, int(self.headers.get("X-Pause", 80)))) / 1000)
+                return self.send_json({"ok": True})
             data = json.loads(body)
             if self.path == "/connect" and origin not in LOCAL_ORIGINS and set(data) != {"mind"}:
                 return self.send_error(403)  # from the phone only another AI
@@ -1472,7 +1601,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
                     remember.talk(vault_ops.resolve_vault(), f"{talks['device'] or 'Handy'} ohne PC", str(one["you"]), str(one["answer"]), at=float(one["at"]))
                 return self.send_json({"ok": True})
             if self.path == "/ball":
-                {"placed": lambda: the_ball.cut(data), "drag": the_ball.drag}.get(data["do"], lambda: about_ball(str(data["do"]), ""))()
+                about_ball(str(data["do"]), "")
                 return self.send_json({"ok": the_ball.state == "big" or data["do"] != "open"})
             if self.path == "/skill":  # what a panel wants to remember
                 notes = own_skills.notes(str(data["id"]))

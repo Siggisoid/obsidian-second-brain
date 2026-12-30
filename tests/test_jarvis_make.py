@@ -150,3 +150,47 @@ def test_a_long_talk_keeps_the_order_and_the_plan(make, tmp_path):
     short = make.shorten(talk)
     assert short[:2] == talk[:2] and "the plan" in short[2]["content"] and short[-1] == talk[-1]
     assert sum(len(m["content"]) for m in short) < make.KEEP + 9000 and sum("images" in m for m in short) == 2
+
+
+def test_an_answer_that_was_cut_off_is_named(make, tmp_path, monkeypatch):
+    seen = []
+
+    def ollama(path, data=None):
+        if path == "tags":
+            return {"models": [{"name": "qwen3.5:4b"}]}
+        seen.append(data["messages"][-1]["content"])
+        if len(seen) == 2:
+            (tmp_path / ".result.json").write_text("{}", encoding="utf-8")
+        return {"done_reason": "length", "message": {"role": "assistant", "content": "ball("}}
+
+    monkeypatch.setattr(make, "ollama", ollama)
+    asyncio.run(make.work("Form"))
+    assert "cut off" in seen[1]
+
+
+def test_he_changes_himself_with_few_tools_and_only_what_starts(make, tmp_path, monkeypatch):
+    (tmp_path / "ui").mkdir()
+    (tmp_path / "ui" / "orb.js").write_text("const a = 1;\nconst b = 1;\n", encoding="utf-8")
+    assert make.find("CONST B") == "ui/orb.js:2: const b = 1;" and make.read_file("ui/orb.js", 2) == ["const b = 1;\n"]
+    with pytest.raises(ValueError, match="2 times"):
+        make.change_file("ui/orb.js", "= 1", "= 2")
+    with pytest.raises(ValueError):
+        make.change_file("../x.js", "a", "b")
+    make.change_file("ui/orb.js", "b = 1", "b = 2")
+    assert "b = 2" in (tmp_path / "ui" / "orb.js").read_text(encoding="utf-8")
+    monkeypatch.setattr(make, "IS_SELF", True)
+    monkeypatch.setattr(make.himself, "check_change", lambda folder: None)
+    monkeypatch.setattr(make, "small", lambda path: "picture")
+    problems = [["It is broken"], [], ["Still broken"], []]
+
+    def tried(folder, browser, shot, state="idle"):
+        shot.write_bytes(b"x")
+        return problems.pop(0)
+
+    monkeypatch.setattr(make.himself, "try_change", tried)
+    assert "does not work yet" in make.finish("Fertig.", "x")[0] and "Not finished yet" in make.finish("Fertig.", "x")[0]
+    with pytest.raises(ValueError, match="Still broken"):
+        make.finish("Fertig.", "x")
+    assert not (tmp_path / ".result.json").exists()
+    make.finish("Fertig.", "x")
+    assert json.loads((tmp_path / ".result.json").read_text(encoding="utf-8"))["ok"]

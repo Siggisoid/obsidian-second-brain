@@ -53,7 +53,8 @@ class Workbench:
         folders = [p for p in home.iterdir() if p.is_dir() and p.name != pictures.FOLDER] if home.is_dir() else []
         return sorted(folders, key=lambda p: p.stat().st_mtime, reverse=True)
 
-    def order(self, text: str, improve: bool = False, title: str = "") -> str:
+    def order(self, text: str, improve: bool = False, title: str = "", prepare=None) -> str:
+        """prepare(folder) lays something into the new folder before the work begins."""
         with self.wake:
             folder = next(iter(self.works()), None) if improve else None
             if folder:
@@ -61,9 +62,9 @@ class Workbench:
                         f"empty name, plan.md, picture.png), then make it really better, or start over in a better way.")
             else:
                 name = f"{date.today():%Y-%m-%d} {title or title_of(text)}"
-                taken = {p.name for p in self.works()} | {f.name for _, f in self.waiting}
+                taken = {p.name for p in self.works()} | {f.name for _, f, _ in self.waiting}
                 folder = works_home() / next(n for n in [name, *(f"{name} {i}" for i in range(2, 1000))] if n not in taken)
-            self.waiting.append((text, folder))
+            self.waiting.append((text, folder, prepare))
             self.wake.notify()
             return "queued" if self.now or len(self.waiting) > 1 else "started"
 
@@ -91,10 +92,13 @@ class Workbench:
             with self.wake:
                 while not self.waiting:
                     self.wake.wait()
-                text, folder = self.waiting.popleft()
+                text, folder, prepare = self.waiting.popleft()
                 title = re.sub(r"^\d{4}-\d\d-\d\d ", "", folder.name)
                 self.now = {"title": title, "folder": folder, "since": time.time()}
             try:
+                folder.mkdir(parents=True, exist_ok=True)
+                if prepare:
+                    prepare(folder)
                 self.do(text, folder, title)
             except Exception as exc:  # one broken order must not end the workbench
                 print(f"Workbench: {type(exc).__name__}: {exc}")
@@ -103,7 +107,6 @@ class Workbench:
                 self.now = self.process = None
 
     def do(self, text: str, folder: Path, title: str) -> None:
-        folder.mkdir(parents=True, exist_ok=True)
         for name in (".result.json", ".status.json"):
             (folder / name).unlink(missing_ok=True)
         helper = self.helper()
@@ -120,7 +123,7 @@ class Workbench:
             done = json.loads((folder / ".result.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             done = {"ok": False, "summary": "", "file": ""}
-        if done["ok"] and self.offer and ((folder / "skill.json").is_file() or (folder / "wissen.md").is_file()):
+        if done["ok"] and self.offer and ((folder / "skill.json").is_file() or (folder / "wissen.md").is_file() or (folder / "ui").is_dir()):
             return self.offer(folder, done["summary"])
         made = (folder / "model.glb").is_file()
         if done["ok"]:

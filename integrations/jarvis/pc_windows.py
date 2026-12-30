@@ -346,14 +346,10 @@ def owner(handle: int) -> int:
 
 def own_window() -> int:
     """Jarvis' own window, 0 if it is closed. The black window with his name is another kind."""
-    return search_windows(None, lambda handle, title: title == "Jarvis" and class_of(handle).startswith("Chrome_WidgetWin"))
+    return search_windows(lambda handle, title: title == "Jarvis" and class_of(handle).startswith("Chrome_WidgetWin"))
 
 
-def child(handle: int, kind: str) -> int:
-    return search_windows(handle, lambda inner, _: class_of(inner) == kind)
-
-
-def search_windows(inside: int | None, fits) -> int:
+def search_windows(fits) -> int:
     import ctypes
     from ctypes import wintypes
 
@@ -367,10 +363,7 @@ def search_windows(inside: int | None, fits) -> int:
             found.append(handle)
         return not found
 
-    if inside:
-        api.EnumChildWindows(wintypes.HWND(inside), visit, 0)
-    else:
-        api.EnumWindows(visit, 0)
+    api.EnumWindows(visit, 0)
     return found[0] if found else 0
 
 

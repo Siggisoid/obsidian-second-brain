@@ -17,16 +17,20 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
+import himself
+
 SHIPPED = Path(__file__).resolve().parent / "skills"
-KINDS = {"decoration": "page.html", "panel": "page.html", "tool": "skill.py"}
+KINDS = {"decoration": "page.html", "core": "page.html", "panel": "page.html", "tool": "skill.py", "shape": "shape.js"}  # shape: himself.py
 PLACES = ("top left", "top right", "bottom left", "bottom right")
 ORDER = "[A skill for Jarvis himself]"
 RULES = (ORDER + """
 Build this for Jarvis: {order}
 A skill is a few files directly in the current folder, no subfolders. Decide the kind first:
 - "decoration": page.html lies over the whole window, cannot be clicked. Snow, lights, a frame, colours.
+- "core": page.html draws your glowing core itself, instead of the usual one: a robot face, a flame, a wave, anything that lives.
 - "panel": page.html stands in a corner and can be used: a timer, a list, a counter, a clock.
 - "tool": skill.py does something once when the user asks for it: converts a file, works something out, writes a document.
 
@@ -41,7 +45,8 @@ Pages: one file without internet, no addresses, no imports, no fetch, no localSt
 - save(value) keeps something for next time. He calls your function remember(value) with it when the page opens.
 - He calls your function heard(sentence, first, second) with what the user said and what stands in the brackets of the pattern. Return one short German sentence, he says it aloud.
 - say(sentence) for something he says by himself, like when a timer ends. toNumber("fünfundzwanzig") is 25.
-A decoration is transparent, uses the whole width and height, and has nothing opaque in the middle, Jarvis' core glows there. At most 200 moving things. A panel has German labels and buttons that work.
+A decoration is transparent, uses the whole width and height, and has nothing opaque in the middle, Jarvis' core glows there. At most 200 moving things. A core works like a decoration, only that it draws in the middle: around x = innerWidth / 2, y = innerHeight * 0.41, no farther out than 0.3 * innerHeight, the rest stays transparent. \
+It moves all the time and shows what document.documentElement.dataset.state says: "idle" calm, "listen" bright, "think" restless, "speak" strong. A panel has German labels and buttons that work.
 
 Example of a decoration.
 skill.json: {{"name": "Funken", "kind": "decoration", "does": "Lässt goldene Funken fallen.", "called": ["funken", "funkenregen", "glitzer"]}}
@@ -297,8 +302,11 @@ Half an hour at most, no other files, then call finish with one German sentence:
 KNOW = re.compile(r"(?:lerne?|(?:mach|les\w*|lies|informier\w*|schlau) dich|eigne dir|bring dir|erfahre?|finde? alles)\b(?: \w+){0,4}? (?:über|zum thema|zu dem thema)\s+(?P<topic>.+?)(?: (?:bei|an|ein|schlau|heraus|raus))?", re.I)
 CHANGE = re.compile(r"\b(?:änder\w*|verbesser\w*|bau\w* .*\bum\b|überarbeit\w*|erweiter\w*|ergänz\w*|pass\w* .*\ban\b|(?:mach|gib|färb|lass|setz|stell|füg|häng|schreib)\w* .*\b(?:grö(?:ß|ss)er|kleiner|heller|dunkler|schneller|langsamer|breiter|höher|schöner|bunter|weniger|mehr|blau|rot|grün|gold\w*|gelb|lila|orange|"
                     r"rosa|türkis|wei(?:ß|ss)|silber\w*|links|rechts|oben|unten|farbe\w*|hinzu|dazu|noch|statt|auch))\b", re.I)
-LEARN = re.compile(r"(?:bring dir (?:selbst )?(?:bei|das)|dir (?:selbst )?(?:beibringen|beizubringen)|lern(?:e|st)?\b(?! ich)|erweitere dich|upgrade dich|verbessere dich selbst|neue fähigkeit|(?:baue?|füge?|programmiere?|mach|erstelle?|setze?|häng\w*|pack\w*)\b.*"
-                   r"\b(?:in |zu |auf |an )?(?:deine[rnm]? (?:oberfläche|fenster|interface|design|bildschirm)|(?:die |der )?(?:obere|untere|rechte|linke)\w* .*ecke|(?:oben|unten) (?:rechts|links)|dir (?:ein|selbst)\b))", re.I)
+LEARN = re.compile(r"(?:bring dir (?:selbst )?(?:bei|das)|bring dir\b.* bei\b|dir\b.* (?:beibringen|einbauen|dazubauen|programmieren)\b|programmier\w* dich\b|"
+                   r"(?:(?:bau|erstell|mach|programmier|schreib|entwickel|entwickl|füg|gib|installier)\w*\b(?! (?:den|die|diesen?|deinen?)\b)|ich (?:will|möchte|brauche?|hätte gern)|(?=.*\b(?:bauen|machen|erstellen|schreiben|programmieren)\b)einen)(?: [\w-]+){0,4}? (?:skills?|fähigkeit(?:en)?|erweiterung|plugin)\b|"
+                   r"(?:einen? )?neue[nr]? (?:skill|fähigkeit)\b|(?:baue?|füge?|setze?|installier\w*) dir\b.* (?:ein|hinzu|dazu|an)$|"
+                   r"dir (?:selbst )?(?:beibringen|beizubringen)|lern(?:e|st)?\b(?! ich)|erweitere dich|upgrade dich|verbessere dich selbst|neue fähigkeit|(?:baue?|füge?|programmiere?|mach|erstelle?|setze?|häng\w*|pack\w*)\b.*"
+                   r"\b(?:in |zu |auf |an )?(?:dein(?:e[rnm]?)? (?:oberfläche|fenster|interface|design|bildschirm)|(?:die |der )?(?:obere|untere|rechte|linke)\w* .*ecke|(?:oben|unten) (?:rechts|links)|dir (?:ein|selbst)\b))", re.I)
 ON = re.compile(r"\b(?:an|ein|auf|hinzu|dazu|wieder|zeige?|öffne|häng\w*|install\w*|füge?|will|möchte)\b", re.I)
 OFF = re.compile(r"\b(?:aus|weg|ab|runter|entfern\w*|schließ\w*|versteck\w*|nicht mehr|raus)\b", re.I)
 FORGET = re.compile(r"^(?:bitte )?(?:vergiss|lösche?|verlerne?)\b", re.I)
@@ -339,10 +347,24 @@ class Skills:
     def shown(self) -> list[dict]:
         """The pages the window lays over itself right now. built: a rebuilt one is loaded anew."""
         skills, on = self.all(), self.state()["on"]
-        return [{"id": key, **{k: skills[key][k] for k in ("built", "kind", "name", "place", "width", "height", "hears")}} for key in on if key in skills and skills[key]["kind"] != "tool"]
+        return [{"id": key, **{k: skills[key][k] for k in ("built", "kind", "name", "place", "width", "height", "hears")}} for key in on if key in skills and skills[key]["kind"] not in {"tool", "shape"}]
+
+    def shapes(self) -> dict:
+        """What his brain and his core look like, for the window: which shape, how large, and since when."""
+        return self.state().get("shapes", {})
+
+    def wear(self, new: dict) -> None:
+        """new: {"brain": {"id": "drache", "size": 1}}, what is not in there looks as usual."""
+        state = self.state()
+        self.keep(shapes=new, shapes_before=[*state.get("shapes_before", []), state.get("shapes", {})][-20:], shapes_at=time.time())
 
     def switch(self, key: str, on: bool) -> None:
-        now = [k for k in self.state()["on"] if k != key]
+        skills = self.all()
+        if skills[key]["kind"] == "shape":
+            others = {part: one for part, one in self.shapes().items() if one.get("id") != key}
+            return self.wear({**others, **({part: {"id": key, "size": self.shapes().get(part, {}).get("size", 1), "built": skills[key]["built"]} for part in skills[key]["of"]} if on else {})})
+        is_core = on and skills[key]["kind"] == "core"  # there is only one at a time
+        now = [k for k in self.state()["on"] if k != key and not (is_core and k in skills and skills[k]["kind"] == "core")]
         self.keep(on=[*now, key] if on else now)
 
     def page(self, key: str) -> bytes:
@@ -361,7 +383,7 @@ class Skills:
         if target.exists():
             shutil.rmtree(target)
         target.mkdir(parents=True)
-        for name in (KINDS[about["kind"]], "skill.json"):  # skill.json last: with it the window finds the skill
+        for name in (KINDS[about["kind"]], *(["shape.json"] if about["kind"] == "shape" else []), "skill.json"):  # skill.json last: with it the window finds the skill
             shutil.copyfile(folder / name, target / name)
         self.switch(key, about["kind"] != "tool")
         return about["name"]
@@ -404,6 +426,8 @@ class Skills:
         """The order to change one that is there already."""
         skill = self.all()[key]
         main = KINDS[skill["kind"]]
+        if skill["kind"] == "shape":
+            return himself.shape_order(f'{wish}\nIt is about the shape "{skill["name"]}", keep that name.', tuple(skill["of"]), (skill["folder"] / main).read_text(encoding="utf-8"))
         return rules(f"{wish}\nThis one exists already, keep its name \"{skill['name']}\" and everything the user does not mention, change only what is asked for.\n"
                             f"Its skill.json:\n{(skill['folder'] / 'skill.json').read_text(encoding='utf-8')}\nIts {main}:\n{(skill['folder'] / main).read_text(encoding='utf-8')[:20000]}")
 
@@ -428,6 +452,12 @@ class Skills:
             if words and f" {words} " in f" {said} " and len(said.split()) <= len(words.split()) + 6:
                 return steps
         return None
+
+
+def is_bare(text: str) -> bool:
+    """"Bau dir einen neuen Skill" and nothing about what it shall do."""
+    return not re.sub(r"\b(?:jarvis|bitte|mal|jetzt|kannst|könntest|du|ich|will|möchte|brauche?|hätte|gern|dir|mir|uns|selbst|was|etwas|noch|eine?n?|neue[nrs]?|weitere[nrs]?|skills?|fähigkeit(?:en)?|erweiterung|plugin|bei|ein|hinzu|bring|lerne?|"
+                      r"(?:bau|erstell|mach|programmier|schreib|entwickel|entwickl|füg|gib|installier)\w*)\b|\W", "", text.casefold())
 
 
 def slug(name: str) -> str:
@@ -476,12 +506,14 @@ def read(folder: Path) -> dict:
         raise ValueError(f"kind has to be one of {', '.join(KINDS)}")
     if not isinstance(about.get("name"), str) or not re.search(r"\w", about["name"]) or not isinstance(about.get("does"), str):
         raise ValueError("name and does are missing")
+    if about["kind"] == "shape" and not (isinstance(about.get("of"), list) and about["of"] and set(about["of"]) <= {"brain", "core"}):
+        raise ValueError('of has to be ["brain"], ["core"] or both')
     lists = {}
     for key, most in (("called", 8), ("hears", 6), ("try", 12), ("takes", 12)):
         lists[key] = about.get(key) or []
         if not isinstance(lists[key], list) or len(lists[key]) > most or not all(isinstance(v, str) and 0 < len(v) <= 120 for v in lists[key]):
             raise ValueError(f"{key} has to be a list of up to {most} short texts")
-    if about["kind"] == "decoration":  # hears nothing
+    if about["kind"] in {"decoration", "core", "shape"}:  # hears nothing
         lists["hears"] = lists["try"] = []
     for pattern in lists["hears"]:
         if re.search(r"[+*}]\)*[+*{]", pattern):
@@ -494,7 +526,7 @@ def read(folder: Path) -> dict:
             raise ValueError(f'"{pattern}" in hears also catches "{caught}", which has nothing to do with it. Put the name of the thing into the pattern and into its sentence in try')
     size = {key: min(most, max(80, int(about.get(key) or usual))) for key, most, usual in (("width", 420, 280), ("height", 520, 200))}
     return {"name": about["name"][:40], "does": about["does"][:200], "kind": about["kind"], "place": about.get("place") if about.get("place") in PLACES else PLACES[1],
-            **lists, "called": [w.casefold() for w in lists["called"]], **size}
+            **({"of": about["of"]} if about["kind"] == "shape" else {}), **lists, "called": [w.casefold() for w in lists["called"]], **size}
 
 
 def browser() -> str | None:
@@ -503,13 +535,13 @@ def browser() -> str | None:
     return next((str(p) for p in places if p.is_file()), None) or next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser", "/opt/pw-browsers/chromium"))), None)
 
 
-def run_browser(page: Path, *args: str) -> str:
+def run_browser(page: Path | str, *args: str) -> str:
     """A browser without a window and without internet."""
     if not (program := browser()):
         raise RuntimeError("There is no browser here to try the page in.")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         try:
-            return subprocess.run([program, "--headless", "--no-sandbox", f"--user-data-dir={profile}", "--no-first-run", "--hide-scrollbars", "--host-resolver-rules=MAP * 0.0.0.0", *args, page.as_uri()], stdin=subprocess.DEVNULL,
+            return subprocess.run([program, "--headless", "--no-sandbox", f"--user-data-dir={profile}", "--no-first-run", "--hide-scrollbars", "--host-resolver-rules=MAP * 0.0.0.0", *args, page if isinstance(page, str) else page.as_uri()], stdin=subprocess.DEVNULL,
                                   capture_output=True, encoding="utf-8", errors="replace", timeout=90, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         except subprocess.TimeoutExpired:
             raise ValueError("The browser got stuck on the page, perhaps an endless loop.") from None
@@ -551,7 +583,7 @@ def try_page(folder: Path, about: dict) -> list[str]:
         if not text:
             raise ValueError(f'"try" in skill.json has no sentence that fits "{pattern}"')
         sentences.append([pattern, text])
-    wide, high = (1280, 800) if about["kind"] == "decoration" else (about["width"], about["height"])
+    wide, high = (1280, 800) if about["kind"] in {"decoration", "core"} else (about["width"], about["height"])
     with tempfile.TemporaryDirectory() as home:
         trial = Path(home) / "trial.html"
         packed = {"PAGE": page_of(folder), "SENTENCES": sentences}
@@ -583,6 +615,10 @@ def check(folder: Path) -> str:
     main = folder / KINDS[about["kind"]]
     if not main.is_file():
         raise ValueError(f"{main.name} is missing. It has to lie directly in the folder, next to skill.json")
+    if about["kind"] == "shape":
+        made = himself.run_shape(main.read_text(encoding="utf-8"), run_browser)
+        (folder / "shape.json").write_text(json.dumps(made), encoding="utf-8")
+        return f"{len(made['solids'])} Körper und {len(made['dots'])} Punkte"
     if about["kind"] != "tool":
         count = len(try_page(folder, about))
         return f"{count} von {count} Prüfungen bestanden"
