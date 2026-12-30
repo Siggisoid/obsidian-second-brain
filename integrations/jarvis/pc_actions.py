@@ -18,7 +18,7 @@ import subprocess
 import time
 import urllib.request
 from collections import deque
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, quote_plus, unquote
 
@@ -58,7 +58,19 @@ def console_encoding() -> str | None:
     return f"cp{page}" if page else "oem"
 
 
+def off_timer(command: str) -> str:
+    """What a shutdown command that worked means. Windows itself says nothing."""
+    if re.search(r"(?i)[/-]a\b", command):
+        return "The shutdown is cancelled, the computer stays on."
+    wait = re.search(r"(?i)[/-]t (\d+)", command)
+    what = "starts again" if re.search(r"(?i)[/-]r\b", command) else "shuts down"
+    return f"The computer {what} at {datetime.now() + timedelta(seconds=int(wait[1]) if wait else 30):%H:%M}. pc_run with shutdown /a stops that."
+
+
 def pc_run(command: str) -> str:
+    is_off = os.name == "nt" and re.match(r"(?i)\s*shutdown\b[^&|]*$", command)
+    if is_off and not re.search(r"(?i)[/-]a\b", command):  # a second time is refused while the first one waits
+        subprocess.run(["shutdown", "/a"], capture_output=True)
     # Small models forget to call PowerShell for its commands.
     command = re.sub(r"(?i)^powershell(?:\.exe)? (?=(?:Get|Set|Start|Stop|New|Remove|Restart|Enable|Disable)-)", "", command)
     is_powershell = os.name == "nt" and re.match(r"(?:[A-Z][a-z]+-[A-Z]\w+|\$|\()", command)
@@ -72,7 +84,7 @@ def pc_run(command: str) -> str:
     except subprocess.TimeoutExpired:
         stop_tree(process)
         return f"Stopped after {RUN_TIMEOUT} seconds without finishing."
-    return f"exit code {process.returncode}\n{output}"
+    return f"exit code {process.returncode}\n{off_timer(command) if is_off and not process.returncode else output}"
 
 
 @functools.cache  # asking Windows takes a second
@@ -250,9 +262,13 @@ def pc_list_files(folder: str) -> str:
     return "\n".join(p.name + ("/" if p.is_dir() else f" ({p.stat().st_size // 1024 + 1} KB)") for p in entries) or "(empty)"
 
 
+seen: dict[Path, str] = {}  # what Jarvis knows of a file, so that he never writes over the rest
+
+
 def pc_read_file(path: str) -> str:
     with own_path(path).open(encoding="utf-8", errors="replace") as file:
-        return file.read(MAX_OUTPUT + 1)
+        seen[own_path(path)] = text = file.read(MAX_OUTPUT + 1)
+    return text
 
 
 def pc_write_file(path: str, content: str) -> str:
@@ -260,10 +276,16 @@ def pc_write_file(path: str, content: str) -> str:
     target.parent.mkdir(parents=True, exist_ok=True)
     kept = ""
     if target.exists():
+        old = target.read_text(encoding="utf-8", errors="replace")
+        if seen.get(target) != old and any(line.strip() not in content for line in old.splitlines()):
+            seen[target] = old
+            raise FileExistsError(f"Not written yet, this is in the file already:\n{clip(old)}\nWrite it again now: all of that text with the change in it. "
+                                  "Leave something out only if the user wants it gone.")
         copy = target.with_name(f"{target.name}.{datetime.now():%Y%m%d-%H%M%S}.bak")
         shutil.copy2(target, copy)
         kept = f" The old version is {copy}."
     target.write_text(content, encoding="utf-8")
+    seen[target] = content
     return f"Wrote {target}.{kept}"
 
 
@@ -291,6 +313,10 @@ def pc_delete_file(path: str) -> str:
         raise FileNotFoundError(f"There is no {target}. pc_find_files finds it.")
     pc_windows.to_recycle_bin(target)
     return f"{target.name} is in the recycle bin."
+
+
+def pc_restore_file(name: str) -> str:
+    return f"Back in its old place: {pc_windows.from_recycle_bin(Path(name).stem)}"
 
 
 def pc_info() -> str:
@@ -460,7 +486,7 @@ PLACINGS = ["left", "right", "middle", "side by side", "other screen"]
 # These act on the window in front. It is fixed when Jarvis asks, so that what the
 # user approves is also where it happens.
 IN_WINDOW = {"pc_look", "pc_click", "pc_type", "pc_keys"}
-WINDOWS_ONLY = IN_WINDOW | {"pc_media", "pc_window", "pc_info", "pc_delete_file", "pc_message", "pc_play"}
+WINDOWS_ONLY = IN_WINDOW | {"pc_media", "pc_window", "pc_info", "pc_delete_file", "pc_restore_file", "pc_message", "pc_play"}
 ACTIONS = {
     "pc_media": (pc_media, "Ton und Medien steuern", ["action"]),
     "pc_play": (pc_play, "Abspielen", ["what"]),
@@ -477,6 +503,7 @@ ACTIONS = {
     "pc_new_folder": (pc_new_folder, "Ordner anlegen", ["path"]),
     "pc_move_file": (pc_move_file, "Datei verschieben", ["path", "to"]),
     "pc_delete_file": (pc_delete_file, "In den Papierkorb legen", ["path"]),
+    "pc_restore_file": (pc_restore_file, "Aus dem Papierkorb zurückholen", ["name"]),
     "pc_list_files": (pc_list_files, "Ordner ansehen", ["folder"]),
     "pc_read_file": (pc_read_file, "Datei lesen", ["path"]),
     "pc_write_file": (pc_write_file, "Datei schreiben", ["path", "content"]),
@@ -495,7 +522,7 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
     because web pages and notes can talk the language model into things."""
     if tool == "pc_play":
         return len(args["what"]) <= 100  # a long search could carry a note out
-    if tool in {"pc_media", "pc_window", "pc_look", "pc_info", "pc_find_files"}:
+    if tool in {"pc_media", "pc_window", "pc_look", "pc_info", "pc_find_files", "pc_restore_file"}:
         return True
     if tool == "pc_run":
         if args["command"].strip().lower() in {"shutdown /a", "rundll32.exe user32.dll,lockworkstation"}:
@@ -539,7 +566,7 @@ BETTER_TOOL = [(re.compile(rf"^\s*(?:cd [^&]+&&? *)?(?:powershell(?:\.exe)?(?: -
     (r"(?:explorer(?:\.exe)?|start|Start-Process|xdg-open)\b(?!.*-Verb Print)", "pc_open"), (r"echo\b", "words, not a command: say it"), (r"(?:type|cat|Get-Content)\b", "pc_read_file"),
     (r"(?:dir|ls|tree|find|where)\b", "pc_list_files or pc_find_files"),
     (r".*(?<!acrobat )\bpdf\b", "jarvis_make with the whole text of the document in task"),
-    (r"(?:wmic|systeminfo|hostname|uptime|ifconfig|ip)\b|ipconfig(?! */(?:rel|ren|flush))", "pc_info")]]
+    (r"(?:wmic|systeminfo|hostname|uptime|ifconfig|ip)\b|ipconfig(?! */(?:ren|flush))", "pc_info")]]
 
 
 def is_unknown(target: str) -> bool:

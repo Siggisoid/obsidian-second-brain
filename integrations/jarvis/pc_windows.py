@@ -166,6 +166,27 @@ def to_recycle_bin(path) -> None:
         raise OSError(f"Windows did not delete {path}, perhaps a program has it open.")
 
 
+# Looks for the newest thing with this name and puts it back where it was, never over something else.
+RESTORE = """[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ErrorActionPreference='Stop'
+$hit = @((New-Object -ComObject Shell.Application).NameSpace(10).Items() | Where-Object { $_.Name.IndexOf($env:JARVIS_NAME, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
+  Sort-Object { $_.ExtendedProperty('System.Recycle.DateDeleted') } -Descending)[0]
+if (-not $hit) { exit 3 }
+$name = $hit.Name; $kind = [IO.Path]::GetExtension($hit.Path); if ($kind -and -not $name.EndsWith($kind)) { $name += $kind }
+$to = Join-Path $hit.ExtendedProperty('System.Recycle.DeletedFrom') $name
+if (Test-Path -LiteralPath $to) { exit 4 }
+Move-Item -LiteralPath $hit.Path -Destination $to; $to"""
+
+
+def from_recycle_bin(name: str) -> str:
+    done = subprocess.run(["powershell", "-NoProfile", "-Command", RESTORE], capture_output=True, encoding="utf-8", errors="replace", timeout=25,
+                          env={**os.environ, "JARVIS_NAME": name}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if done.returncode == 3:
+        raise FileNotFoundError(f"Nothing in the recycle bin is called {name}.")
+    if done.returncode:
+        raise OSError(f"Not restored: {'there is a new file with this name already' if done.returncode == 4 else done.stderr.strip()[:200]}.")
+    return done.stdout.strip()
+
+
 def with_package(package: str, code: str, *args: str) -> str:
     """Run a few lines that need a package from PyPI. Jarvis himself gets by without any."""
     uv = shutil.which("uv")

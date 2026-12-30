@@ -27,7 +27,7 @@ from urllib.parse import unquote_plus
 REPO = Path(__file__).resolve().parents[2]
 ROOT, ORDERS, ANSWERS = (Path(a).resolve() for a in sys.argv[1:4])
 MODEL = sys.argv[4] if len(sys.argv) > 4 else "qwen3.5:4b"
-VAULT, USER, FRESH = ROOT / "vault", ROOT / "user", ROOT / "fresh"
+VAULT, USER, FRESH, BIN = ROOT / "vault", ROOT / "user", ROOT / "fresh", ROOT / "home" / "bin"
 os.environ["OPENJARVIS_HOME"] = str(ROOT / "home")
 os.environ["OBSIDIAN_VAULT_PATH"] = str(VAULT)
 
@@ -148,8 +148,17 @@ def browse(args, **_) -> None:
     windows.insert(0, window(f"{args[-1]} - {Path(args[0]).stem.title()}", Path(args[0]).name))
 
 
+def restored(name: str) -> str:
+    if not (hit := next(BIN.glob(f"*{name}*"), None)):
+        raise FileNotFoundError(f"Nothing in the recycle bin is called {name}.")
+    old = next((USER / p.relative_to(FRESH / "user") for p in (FRESH / "user").rglob(hit.name)), USER / "Desktop" / hit.name)
+    return str(shutil.move(hit, old))
+
+
 def shell(command: str) -> str:
     note(ran=command)
+    if command.casefold().startswith("shutdown"):
+        return f"exit code 0\n{pc_actions.off_timer(command)}"
     return "exit code 0\n" + next((said for word, said in SHELL.items() if word in command.casefold()), "")
 
 
@@ -168,7 +177,8 @@ def pretend() -> None:
     pc_windows.app_volume = lambda action, app: note(volume=action, app=app) or f"Done: {action} {app}."
     pc_windows.brightness = lambda action: note(light=action) or f"Done: {action}, the screen was at 80 percent."
     pc_windows.place = lambda chosen, where: note(placed=[w["title"] for w in chosen], where=where)
-    pc_windows.to_recycle_bin = lambda path: note(deleted=str(path)) or (shutil.rmtree(path) if path.is_dir() else path.unlink())
+    pc_windows.to_recycle_bin = lambda path: note(deleted=str(path)) or shutil.move(path, BIN / path.name)
+    pc_windows.from_recycle_bin = restored
     pc_actions.ACTIONS["pc_message"] = (lambda **message: note(sent=message) or "Sent.", *pc_actions.ACTIONS["pc_message"][1:])
     pc_actions.ACTIONS["pc_play"] = (lambda what, app="", which="1": note(playing=what, app=app) or f"Playing on {app or 'Spotify'}: {what}", *pc_actions.ACTIONS["pc_play"][1:])
     pc_actions.ACTIONS["pc_run"] = (shell, *pc_actions.ACTIONS["pc_run"][1:])
@@ -228,6 +238,9 @@ def talk(order: dict) -> dict:
     for folder in (VAULT, USER):  # every talk starts in the same world
         shutil.rmtree(folder, ignore_errors=True)
         shutil.copytree(FRESH / folder.name, folder, dirs_exist_ok=True)
+    shutil.rmtree(BIN, ignore_errors=True)
+    BIN.mkdir(parents=True)
+    pc_actions.seen.clear()
     (ROOT / "home" / "reminders.json").unlink(missing_ok=True)
     turns, left = [], list(order["turns"])
     while left and len(turns) < 15:

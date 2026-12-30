@@ -260,7 +260,7 @@ SETTINGS = [(re.compile(words, re.I), page) for words, page in [
     (r"mauszeiger|cursor", "easeofaccess-mousepointer"), (r"gelblich|nachtlicht|blaulicht|nachtmodus", "nightlight"),
     (r"hintergrundbild|bild im hintergrund|desktopbild", "personalization-background"), (r"mikro\w*|hör(?:t|en) mich nicht", "privacy-microphone"),
     (r"(?:internet|wlan|wehlan|w-lan)\b.*(?:nicht|weg|kaputt|langsam|tot)|(?:kein|ohne) (?:internet|wlan)", "network-status"),
-    (r"energie ?spar|stromspar", "powersleep"), (r"drucker", "printers"), (r"windows.?updates?|update installieren", "windowsupdate"), (r"kein(?:en)? (?:ton|sound)", "sound")]]
+    (r"\bdruck(?:e|en|t)?\b.*\baus\b|ausdrucken|ausgedruckt", "pc_run with powershell Start-Process -Verb Print -FilePath 'C:\\full path of the file'"), (r"energie ?spar|stromspar", "powersleep"), (r"drucker", "printers"), (r"windows.?updates?|update installieren", "windowsupdate"), (r"kein(?:en)? (?:ton|sound)", "sound")]]
 
 
 def with_facts(text: str, asked: str, before: list[dict]) -> str:
@@ -270,7 +270,7 @@ def with_facts(text: str, asked: str, before: list[dict]) -> str:
         told_before = " ".join(m["content"] or "" for m in before)
         text += f"\n\n[A joke, if I want one: {random.choice([j for j in JOKES if j[:25] not in told_before] or JOKES)}]"
     if page := next((page for words, page in SETTINGS if words.search(asked)), None):
-        text += f"\n\n[The page of the Windows settings for this, if it is needed: pc_open ms-settings:{page}]"
+        text += f"\n\n[For this, if it is needed: {page if ' ' in page else 'pc_open ms-settings:' + page}]"
     if hit := LISTS.search(asked):
         text += f"\n\n[Files with this name: {find_files(hit[1])}]"
     if when := clock_time(asked, before=earlier):
@@ -576,7 +576,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
                     if data["tool"] == "pc_message" and re.search(r"\b(?:e-?)?mails?\b", spoken["words"], re.I):
                         raise FileNotFoundError("The user wants a mail. Use pc_open with mailto:?subject=...&body=..., now.")
                     if not is_wanted(data["tool"], data["args"], spoken["words"]):
-                        raise FileNotFoundError("Not done: the user did not ask for that. Read the order again and do only what it says.")
+                        raise FileNotFoundError(f"Not done. {honest.UNWANTED}. Read the order again and do only what it says.")
                     action = prepare(data["tool"], data["args"])
                 except FileNotFoundError as exc:
                     return self.send_json({"result": f"Failed: {exc}"})

@@ -65,6 +65,11 @@ except ModuleNotFoundError:  # mcp v1
 mcp = _MCPServerClass("obsidian-second-brain")
 
 
+def to_json(data: dict) -> str:
+    """Umlauts stay readable: small models copy an escaped path letter by letter and never find the note."""
+    return json.dumps(data, ensure_ascii=False).encode("utf-8", "replace").decode("utf-8")
+
+
 @mcp.tool()
 def obsidian_search(query: str, limit: int = 6) -> str:
     """Search the Obsidian vault for relevant notes.
@@ -72,7 +77,7 @@ def obsidian_search(query: str, limit: int = 6) -> str:
     Returns ranked matches with a snippet and the vault-relative path of each
     note (pass that path to obsidian_read_note to read the whole note).
     """
-    return json.dumps({"results": vault_ops.search(query, limit=limit)})
+    return to_json({"results": vault_ops.search(query, limit=limit)})
 
 
 @mcp.tool()
@@ -82,7 +87,7 @@ def obsidian_read_note(path: str, offset: int = 0, limit: int = 20_000) -> str:
     If `truncated` is true, call again with the returned `next_offset` until it
     is null. This avoids silently losing the newest part of large dossiers.
     """
-    return json.dumps(vault_ops.read_note(path, offset=offset, limit=limit))
+    return to_json(vault_ops.read_note(path, offset=offset, limit=limit))
 
 
 @mcp.tool()
@@ -107,7 +112,7 @@ def obsidian_save_note(
     operation-log file written), and `post_write` when OBSIDIAN_POST_WRITE_CMD
     is set. "saved" alone never implies the rest happened.
     """
-    return json.dumps(
+    return to_json(
         vault_ops.save_note(
             title, content, note_type=type, tags=tags, path=path, summary=summary
         )
@@ -122,7 +127,7 @@ def obsidian_capture(text: str, tags: list[str] | None = None) -> str:
     an index.md entry when the catalog has an `## Inbox/` section, the operation-log
     line, and the outcome of OBSIDIAN_POST_WRITE_CMD when it is configured.
     """
-    return json.dumps(vault_ops.capture_idea(text, tags=tags))
+    return to_json(vault_ops.capture_idea(text, tags=tags))
 
 
 @mcp.tool()
@@ -146,7 +151,7 @@ def obsidian_update_note(
     archiving than to labelling, so only set it when the note genuinely no
     longer holds. The response echoes a `faded` field when it happens.
     """
-    return json.dumps(
+    return to_json(
         vault_ops.update_note(path, append=append, heading=heading, set_fields=set_fields)
     )
 
@@ -158,7 +163,7 @@ def obsidian_replace_text(path: str, old_text: str, new_text: str) -> str:
     The old block must occur exactly once. The operation is atomic and refuses
     protected directories, path escapes, missing anchors, and ambiguous matches.
     """
-    return json.dumps(vault_ops.replace_text(path, old_text, new_text))
+    return to_json(vault_ops.replace_text(path, old_text, new_text))
 
 
 @mcp.tool()
@@ -168,7 +173,7 @@ def obsidian_move_note(source: str, destination: str) -> str:
     Use to graduate Inbox captures into canonical entity/project folders. The
     result reminds callers to repair any path-qualified links to the old path.
     """
-    return json.dumps(vault_ops.move_note(source, destination))
+    return to_json(vault_ops.move_note(source, destination))
 
 
 @mcp.tool()
@@ -180,7 +185,7 @@ def obsidian_validate_note(path: str) -> str:
     any `[[wikilink]]` whose target note does not exist. Use before/after a
     write to keep the vault self-consistent.
     """
-    return json.dumps(vault_ops.validate_note(path))
+    return to_json(vault_ops.validate_note(path))
 
 
 @mcp.tool()
@@ -190,7 +195,7 @@ def obsidian_backlinks(target: str) -> str:
     `target` is a note title/stem or vault-relative path. Use to understand how
     a note is referenced before editing or to navigate the knowledge graph.
     """
-    return json.dumps(vault_ops.backlinks(target))
+    return to_json(vault_ops.backlinks(target))
 
 
 @mcp.tool()
@@ -201,7 +206,7 @@ def obsidian_vault_health() -> str:
     wanted notes (a link exists but its target note does not yet - a wishlist,
     not an error), and notes with no frontmatter. Use to decide what to curate.
     """
-    return json.dumps(vault_ops.vault_health())
+    return to_json(vault_ops.vault_health())
 
 
 @mcp.tool()
@@ -212,7 +217,7 @@ def obsidian_list_skills() -> str:
     e.g. ingest a source, capture and graduate ideas, reconcile contradictions.
     Then call obsidian_get_skill(name) to get the steps.
     """
-    return json.dumps({"skills": vault_ops.list_skills()})
+    return to_json({"skills": vault_ops.list_skills()})
 
 
 @mcp.tool()
@@ -223,7 +228,7 @@ def obsidian_get_skill(name: str) -> str:
     obsidian_* tools for the actual vault reads and writes. Example names:
     'obsidian-ingest', 'idea-discovery', 'obsidian-find', 'obsidian-save'.
     """
-    return json.dumps(vault_ops.get_skill(name))
+    return to_json(vault_ops.get_skill(name))
 
 
 if __name__ == "__main__":

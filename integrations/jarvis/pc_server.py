@@ -179,6 +179,12 @@ def pc_delete_file(path: str) -> str:
 
 
 @mcp.tool()
+def pc_restore_file(name: str) -> str:
+    """Bring a deleted file back from the recycle bin to where it was ("doch nicht löschen", "hol die Datei zurück")."""
+    return propose("pc_restore_file", name=name)
+
+
+@mcp.tool()
 def pc_list_files(folder: str) -> str:
     """List a folder on the user's computer, for example "~/Downloads"."""
     return propose("pc_list_files", folder=folder)
@@ -203,7 +209,7 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
     call=true also rings the user's phone ("ruf mich in 10 Minuten an").
     To shut the computer down later use pc_run. Give either in_minutes,
     or `at` as local time like 2026-01-31T14:30."""
-    if re.search(r"(?i)herunterfahr|runterfahr|ausschalt|shut ?down|neu ?start", text):
+    if re.search(r"(?i)herunterfahr|runterfahr|fährt\b.*runter|ausschalt|shut ?down|neu ?start", text):
         return "Not saved: a reminder only speaks, it switches nothing off. Use pc_run with shutdown /s /t SECONDS, or shutdown /r /t SECONDS to restart, now."
     if not at and in_minutes <= 0:
         return "Not saved: when? Give at or in_minutes. To remember a fact, write it into the notes: obsidian_search, then obsidian_update_note."
@@ -220,7 +226,7 @@ def jarvis_remind(text: str, in_minutes: float = 0, at: str = "", call: bool = F
         due = datetime.fromtimestamp(call_face("/remind", {"text": text, "due": due.timestamp(), "call": call})["due"])
     except (OSError, KeyError):
         return NO_WINDOW
-    return f"Reminder saved for {told(due)}, {due:%H:%M}."
+    return f"Reminder saved for {told(due)}, {due:%H:%M}. Tell the user this time."
 
 
 @mcp.tool()

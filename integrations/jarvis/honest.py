@@ -16,7 +16,7 @@ from contextlib import closing
 from pathlib import Path
 
 DONE = (r"(?:geöffnet|gestartet|geschlossen|gestellt|gesetzt|gemacht|erstellt|gebaut|gemalt|gezeichnet|gespeichert|"
-        r"notiert|abgebrochen|gestoppt|wiederhergestellt|geschoben|gelegt|gebracht|geholt|erinnert|geworfen|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|kopiert|gedrückt|geklickt|"
+        r"notiert|gedruckt|ausgedruckt|abgebrochen|gestoppt|wiederhergestellt|geschoben|gelegt|gebracht|geholt|erinnert|geworfen|gelöscht|geschickt|gesendet|eingestellt|angerufen|geändert|verschoben|kopiert|gedrückt|geklickt|"
         r"eingegeben|abgespielt|eingeschaltet|ausgeschaltet|ausgeführt|heruntergefahren|fertiggestellt|erledigt|"
         r"aufgerufen|gedimmt|gesenkt|erhöht|gestrichen|ergänzt|minimiert|maximiert|hinzugefügt|eingetragen|entfernt|aktualisiert|umbenannt|stummgeschaltet|heruntergeregelt)")
 MY_CLAIM = re.compile(rf"\bich habe\b(?!.{{0,80}}\bnicht\b)[^.!?]{{0,120}}\b{DONE}\b", re.I)
@@ -47,6 +47,8 @@ BUY = re.compile(r"\b(?:buche?|bestelle?|kaufe?|reserviere|bezahle?)n?\b", re.I)
 BOUGHT = re.compile(r"\b(?:gebucht|bestellt|gekauft|reserviert|bezahlt|bestätigt)\b", re.I)
 NOT_BOUGHT = ("You did not order, book or pay anything, and you never do: the user presses that last button. Open the right page with pc_open and say "
               "in one sentence, in my language, that the last click is mine.")
+UNWANTED = "The user did not ask for that"
+STAYS = "Nothing was closed or deleted, and nothing should be. Say in one sentence, in my language, that everything stays as it is."
 IN_HAND = {"jarvis_make", "jarvis_remind", "jarvis_call"}  # after these a promise is true
 AGAIN = ("You called no tool, so nothing has happened yet. Do not announce it, do it: your answer has to be a tool call. Is it about something you "
          "make or made? jarvis_make with improve=true. Something to look up? web_search. Pause, go on, back or forward in music or a video? pc_media, pc_play or pc_keys. A list, file or note? pc_find_files and obsidian_search. "
@@ -122,9 +124,13 @@ def problem(said: str, order: str, used: list[dict] | None, before: list[dict]) 
         waits = done and (done[-1]["name"] in IN_HAND or done[-1]["content"].startswith("Waiting for"))
         if not waits and (PROMISE if is_order else LOOKS).search(said):
             return GO_ON if used else AGAIN
+        if done and UNWANTED in done[-1]["content"]:
+            return STAYS if re.search(rf"\b{DONE}\b|\b(?:weg|zu|leer)\b", said, re.I) else None
         if is_order and done and done[-1]["content"].startswith(("Failed", "Could not", "Not ")) and not GIVES_UP.search(said) and not said.endswith("?"):
             return OTHER_WAY
         if is_order and done and all(m["role"] != "tool" or m["name"] in ONLY_LOOKED for m in done) and CHANGED.search(said) and TO_DO.search(order):
+            return GO_ON
+        if is_order and done and re.search(r"\b(?:aus)?gedruckt\b", said, re.I) and "pc_run" not in {m.get("name") for m in done}:
             return GO_ON
         if is_order and done and re.search(r"\b(?:gestartet|geöffnet)\b", said, re.I) and not OPENS & {m.get("name") for m in done}:
             return GO_ON
@@ -161,6 +167,10 @@ def checked(complete: Callable[[dict], dict], request: dict, database: Path, ord
         except OSError:
             break
     if wrong == AGAIN and (CLAIM.search(said) or LOOKS.search(said) or PROMISE.search(said) and TO_DO.search(order)):
+        answer["choices"][0]["message"]["content"] = NOTHING_DONE
+    elif wrong == STAYS:
+        answer["choices"][0]["message"]["content"] = "Gut, Sir, es bleibt alles, wie es ist."
+    elif wrong == OTHER_WAY and done and done[-1]["content"].startswith(("Failed", "Could not", "Not ")) and CLAIM.search(said):
         answer["choices"][0]["message"]["content"] = NOTHING_DONE
     elif wrong == NOT_BOUGHT:
         answer["choices"][0]["message"]["content"] = "Bestellt ist noch nichts, Sir. Den letzten Klick machen Sie bitte selbst."

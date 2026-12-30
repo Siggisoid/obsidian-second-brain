@@ -211,6 +211,7 @@ def test_approval_shows_hidden_characters():
 def test_replacing_a_file_keeps_the_old_version(tmp_path):
     target = tmp_path / "x.txt"
     target.write_text("old", encoding="utf-8")
+    pc_actions.run_action("pc_read_file", {"path": str(target)})
     pc_actions.run_action("pc_write_file", {"path": str(target), "content": "new"})
     assert target.read_text(encoding="utf-8") == "new"
     assert [p.read_text(encoding="utf-8") for p in tmp_path.glob("*.bak")] == ["old"]
@@ -896,3 +897,40 @@ def test_a_reminder_for_a_day_does_not_ring_at_midnight(face, monkeypatch):
 
 def test_the_next_march_is_meant():
     assert any("März 20" in found for found in start.dates_in("Ein Hotel in Prag für zwei Nächte im März"))
+
+
+def test_a_file_he_does_not_know_is_not_written_over(tmp_path, monkeypatch):
+    file = tmp_path / "liste.txt"
+    file.write_text("Milch\nEier\n", encoding="utf-8")
+    monkeypatch.setattr(pc_actions, "own_path", lambda text: Path(text))
+    with pytest.raises(FileExistsError, match="Milch"):
+        pc_actions.pc_write_file(str(file), "Butter")
+    assert file.read_text(encoding="utf-8") == "Milch\nEier\n"
+    pc_actions.pc_write_file(str(file), "Milch\nEier\nButter")
+    pc_actions.pc_write_file(str(file), "Milch")  # he knows it now, so this is meant
+    assert file.read_text(encoding="utf-8") == "Milch"
+
+
+def test_what_a_shutdown_command_means():
+    assert "cancelled" in pc_actions.off_timer("shutdown /a")
+    assert "shuts down at" in pc_actions.off_timer("shutdown /s /t 5400") and "starts again" in pc_actions.off_timer("shutdown /r /t 60")
+
+
+def test_notes_with_umlauts_stay_readable():
+    pytest.importorskip("mcp")
+    folder = Path(start.__file__).parents[1] / "obsidian-mcp-server"
+    said = subprocess.run([sys.executable, "-c", "import server; print(ascii(server.to_json({'path': 'B\u00fcro.md'})))"], cwd=folder, capture_output=True, text=True)
+    assert "\\xfc" in said.stdout and "u00fc" not in said.stdout, said.stderr
+
+
+def test_a_print_is_only_claimed_after_the_command():
+    wrote = honest.tool_messages("pc_write_file", {}, "Wrote it.")
+    assert honest.problem("Der Plan ist ausgedruckt, Sir.", "Druck mir den aus", wrote, []) == honest.GO_ON
+    assert "-Verb Print" in start.with_facts("Und druck mir den aus", "Und druck mir den aus", [])
+
+
+def test_he_never_says_deleted_when_it_was_refused():
+    refused = honest.tool_messages("pc_delete_file", {}, f"Failed: Not done. {honest.UNWANTED}.")
+    order = "Halt, die Einkaufsliste nicht!"
+    assert honest.problem("Ich habe die Einkaufsliste gelöscht, Sir.", order, refused, []) == honest.STAYS
+    assert honest.problem("Sie bleibt, Sir.", order, refused, []) is None

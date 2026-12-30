@@ -59,7 +59,7 @@ VAULT_TOOLS = [
 ]
 PC_TOOLS = [
     "pc_run", "pc_open", "pc_list_files", "pc_read_file", "pc_write_file", "pc_media", "pc_play",
-    "pc_window", "pc_look", "pc_click", "pc_type", "pc_keys", "pc_info", "pc_find_files", "pc_move_file", "pc_new_folder", "pc_delete_file", "pc_message",
+    "pc_window", "pc_look", "pc_click", "pc_type", "pc_keys", "pc_info", "pc_find_files", "pc_move_file", "pc_new_folder", "pc_delete_file", "pc_restore_file", "pc_message",
     "jarvis_remind", "jarvis_reminders", "jarvis_date", "jarvis_send", "jarvis_call", "jarvis_make",
 ]
 HAND_DOWNLOADS = [
