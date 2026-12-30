@@ -23,7 +23,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -250,14 +249,7 @@ def look_at_page(name: str, width: int = 1280, height: int = 800) -> list:
     if not page.is_file():
         raise ValueError(f"{name} does not exist.")
     shot.unlink(missing_ok=True)
-    places = [Path(os.environ.get(root, ".")) / "Microsoft/Edge/Application/msedge.exe" for root in ("PROGRAMFILES(X86)", "PROGRAMFILES")]
-    browser = next((str(p) for p in places if p.is_file()), None) or next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser"))), None)
-    if not browser:
-        raise RuntimeError("No browser here. Check the page by reading it.")
-    with tempfile.TemporaryDirectory() as profile:
-        subprocess.run([browser, "--headless", f"--user-data-dir={profile}", "--no-first-run", "--hide-scrollbars", "--default-background-color=141518ff", f"--window-size={min(1920, width)},{min(1200, height)}",
-                        "--virtual-time-budget=2500", "--host-resolver-rules=MAP * 0.0.0.0", f"--screenshot={shot}", page.as_uri()],
-                       stdin=subprocess.DEVNULL, capture_output=True, timeout=60, creationflags=NO_WINDOW)
+    skills.run_browser(page, "--default-background-color=141518ff", f"--window-size={min(1920, width)},{min(1200, height)}", "--virtual-time-budget=2500", f"--screenshot={shot}")
     if not shot.is_file():
         raise RuntimeError("The browser gave no picture. Try once more.")
     return [small(shot)]
@@ -297,7 +289,13 @@ def finish(summary: str, file: str) -> list:
     if any(skills.ORDER in arg for arg in sys.argv[2:]) or (FOLDER / "skill.json").is_file():  # nothing broken gets into Jarvis himself
         checked = f" {skills.check(FOLDER)}."
     CLOSED["shown"] += 1
-    if CLOSED["shown"] < REVIEWS:
+    if checked and CLOSED["shown"] < 2:  # a skill is small: one look at it is enough
+        step("Ich sehe es mir noch einmal an")
+        about = skills.read(FOLDER)
+        size = (1280, 800) if about["kind"] == "decoration" else (about["width"], about["height"])
+        return [f"It works:{checked} Now look at it like a strict customer. Is everything there that was ordered, does it look good, are the German words right? Improve what is not, then call finish again.",
+                *(look_at_page("page.html", *size) if about["kind"] != "tool" else [])]
+    if not checked and CLOSED["shown"] < REVIEWS:
         step("Ich prüfe mein Ergebnis")
         picture = FOLDER / "picture.png"
         return ["Not finished yet. Compare the result with the order like a strict customer who knows this thing well. Name the "

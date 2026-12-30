@@ -108,7 +108,7 @@ def own(tmp_path):
 def build(folder: Path, page: str = "<p>hallo</p>", tests: str = "print('6 von 6 Prüfungen bestanden')", **about) -> Path:
     folder.mkdir(parents=True)
     (folder / "skill.json").write_text(json.dumps({"name": "Schnee", "kind": "decoration", "does": "Es schneit.", **about}), encoding="utf-8")
-    (folder / "page.html").write_text(page, encoding="utf-8")
+    (folder / skills.KINDS.get(about.get("kind", "decoration"), "page.html")).write_text(page, encoding="utf-8")
     (folder / "test.py").write_text(tests, encoding="utf-8")
     return folder
 
@@ -130,12 +130,20 @@ def test_skills_come_and_go_by_voice(own):
     assert own.shown() == []
 
 
+ANSWERS = "<main>x</main><script>addEventListener('message', ({ data }) => { if (data.said) { parent.postMessage({ say: 'Ja, ' + data.said[1] }, '*'); parent.postMessage({ save: [1] }, '*'); } });</script>"
+
+
+@pytest.mark.skipif(not skills.browser(), reason="needs a browser")
 def test_a_new_skill_is_checked_before_it_gets_in(own, tmp_path):
-    assert skills.check(build(tmp_path / "a")) == "6 von 6 Prüfungen bestanden"
+    assert skills.check(build(tmp_path / "a")) == "5 von 5 Prüfungen bestanden" and skills.check(build(tmp_path / "t", kind="tool")) == "6 von 6 Prüfungen bestanden"
+    assert skills.check(build(tmp_path / "p", ANSWERS, kind="panel", hears=["hake (.+) ab"], **{"try": ["hake sport ab"]})) == "7 von 7 Prüfungen bestanden"
+    for i, (page, wrong) in enumerate((("<script>nope()</script><p>x</p>", "nope"), ("<script></script>", "Nothing"), ("<main>x</main>", "no answer"), ("<main><p style='width:900px'>x</p></main>", "stick out"))):
+        with pytest.raises(ValueError, match=wrong):
+            skills.check(build(tmp_path / f"page{i}", page, kind="panel", hears=["hake (.+) ab"], **{"try": ["hake sport ab"]}))
     assert own.install(tmp_path / "a") == "Schnee" and [s["id"] for s in own.shown()] == ["schnee"]
     assert own.forget("schnee") and "schnee" not in own.all() and not own.forget("lichterkette") and "lichterkette" in own.all()
-    for i, bad in enumerate(({"page": "<script>fetch('/x')</script>"}, {"page": "<img src='https://evil.example/x.png'>"}, {"tests": "print('5 von 6 Prüfungen bestanden')"}, {"tests": "print('2 von 2 Prüfungen bestanden')"},
-                             {"tests": "raise SystemExit(1)"}, {"kind": "virus"}, {"hears": ["(a+)+"]})):
+    for i, bad in enumerate(({"page": "<script>fetch('/x')</script>"}, {"page": "<img src='https://evil.example/x.png'>"}, {"kind": "tool", "tests": "print('5 von 6 Prüfungen bestanden')"},
+                             {"kind": "tool", "tests": "print('2 von 2 Prüfungen bestanden')"}, {"kind": "tool", "tests": "raise SystemExit(1)"}, {"kind": "virus"}, {"hears": ["(a+)+"]}, {"hears": ["hake (.+) ab"]})):
         with pytest.raises(ValueError):
             skills.check(build(tmp_path / f"bad{i}", **bad))
     for key in ("../x", "a/b", ""):

@@ -9,11 +9,14 @@ workbench builds and tests it, the user sees it and says yes, only then it comes
 frame without network, a tool under guard.py: neither can reach the rest of the computer.
 """
 
+import html
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 SHIPPED = Path(__file__).resolve().parent / "skills"
@@ -22,20 +25,40 @@ PLACES = ("top left", "top right", "bottom left", "bottom right")
 ORDER = "[A skill for Jarvis himself]"
 RULES = ORDER + """
 Build this for Jarvis: {order}
-A skill is a folder of files, all in the current folder:
-- skill.json: {{"name": short German name, "kind": "decoration" | "panel" | "tool", "does": one German sentence, "called": [2 to 5 lower case German words or phrases people use for it], \
-"place": "top left" | "top right" | "bottom left" | "bottom right", "width": 200 to 420, "height": 120 to 520, "hears": [], "takes": []}}
-- decoration: page.html, transparent, lies over the whole window and cannot be clicked. Keep the middle free, Jarvis' core is there. Little work for the computer: requestAnimationFrame, \
-at most 200 moving things, still if prefers-reduced-motion.
-- panel: page.html in a corner, exactly width x height. Transparent body, dark glass look (rgb(16 17 20 / .8), thin border in var(--accent)), system-ui, texts in German, buttons with labels.
-- tool: skill.py. It runs in a folder with order.json {{"wish": the user's words, "file": name of the file it works on, or ""}}, writes its results there and prints one German sentence about them. \
-Only Python with numpy, pillow, av (reads and writes videos), openpyxl, python-docx, python-pptx, fpdf2. No other programs, no internet. "takes": the file endings it works on, like [".mp4"].
-Pages have no internet and no storage of their own. All in one file: no addresses, no imports. They talk to Jarvis with messages:
-  addEventListener("message", (e) => ...) gets {{notes, color, state}} once at the start and on every change (state: idle, listen, think, speak; notes: what was saved last, or null), and {{said: [text, group 1, ...]}}.
-  parent.postMessage({{save: anything}}, "*") keeps notes for good, parent.postMessage({{say: "one sentence"}}, "*") lets Jarvis speak, only as an answer to said.
-"hears": up to 6 regular expressions (German, lower case, without punctuation, whole sentence) for what the user can say to a panel, like "hake (.+) ab", or to start a tool, like "würfle (.+) mal".
-- test.py: at least 8 checks with assert, also of odd input, printing "N von N Prüfungen bestanden" at the end. For a page read the file and check its parts; for a tool make a small file, run skill.py with runpy and look at the result.
-Look at a page with look_at_page before you call finish. Put the finished skill.json last."""
+A skill is a few files directly in the current folder, no subfolders. Decide the kind first:
+- "decoration": page.html lies over the whole window, cannot be clicked. Snow, lights, a frame, colours.
+- "panel": page.html stands in a corner and can be used: a timer, a list, a counter, a clock.
+- "tool": skill.py does something once when the user asks for it: converts a file, works something out, writes a document.
+
+skill.json: {{"name": "short German name", "kind": "panel", "does": "one German sentence", "called": ["2 to 5 lower case German words people use for it"],
+ "place": "top right", "width": 280, "height": 200, "hears": ["pomodoro (.+) minuten"], "try": ["pomodoro zehn minuten"], "takes": []}}
+ place: top left, top right, bottom left or bottom right. width 200 to 420, height 120 to 520. hears: up to 6 regular expressions (German, lower case, no punctuation, the whole sentence) for what the user can say \
+to a panel, or to start a tool. try: one example sentence for each of them, just as it is spoken, numbers as digits or words. takes: the file endings a tool works on, like [".mp4"].
+
+A page is one file without internet: no addresses, no imports, no fetch, no localStorage. Everything works from this start:
+<!DOCTYPE html><html lang="de"><meta charset="utf-8">
+<style>:root {{ --accent: #ffd993; }} html, body {{ margin: 0; height: 100%; overflow: hidden; background: transparent; color: #f4efe6; font: 15px/1.4 system-ui, sans-serif; }}
+main {{ height: 100%; box-sizing: border-box; padding: 14px 16px; background: rgb(16 17 20 / .8); border: 1px solid var(--accent); border-radius: 12px; }}</style>
+<main>...</main>
+<script>
+let notes = null; // what was saved last
+const save = (value) => parent.postMessage({{ save: value }}, "*"), say = (sentence) => parent.postMessage({{ say: sentence }}, "*");
+addEventListener("message", ({{ data }}) => {{
+  if (data.color) document.documentElement.style.setProperty("--accent", data.color);
+  if (data.notes) {{ notes = data.notes; /* show it */ }}
+  if (data.state) {{ /* idle, listen, think or speak: what Jarvis does right now */ }}
+  if (data.said) {{ const [sentence, first] = data.said; /* first is what stands in the first brackets of the pattern */ say("Erledigt, Sir."); }}
+}});
+</script></html>
+A decoration has no <main>: draw on a <canvas> as large as the window (innerWidth, innerHeight, also after resize), over the whole width and height, with clearRect in every requestAnimationFrame. At most 200 moving \
+things, nothing opaque over the middle, Jarvis' core glows there. If matchMedia("(prefers-reduced-motion: reduce)").matches it stands still. A panel exactly fills width x height, has German labels and buttons that work, \
+and answers every sentence of hears with say. A number the user says can come as a word: "zehn".
+
+A tool: skill.py runs in a folder with order.json {{"wish": "the user's words", "file": "name of the file it works on, or empty"}}. It writes its results there and prints one German sentence with Sir about them at the end. \
+Python with numpy, pillow, av (videos), openpyxl, python-docx, python-pptx, fpdf2. No other programs, no internet. It also needs test.py: at least 5 checks with assert, also of odd input, that make a small file or order.json, run \
+skill.py with runpy.run_path("skill.py") and look at the result, then print("N von N Prüfungen bestanden").
+
+Pages are tried in a real browser when you call finish, so they need no test.py. Look at a page with look_at_page before, and repair what looks wrong: cut off, empty, unreadable, ugly."""
 RESEARCH = "[Knowledge for Jarvis himself]"
 STUDY = RESEARCH + """
 Jarvis wants to know about this from now on: {topic}
@@ -193,7 +216,7 @@ def read(folder: Path) -> dict:
     if not isinstance(about.get("name"), str) or not re.search(r"\w", about["name"]) or not isinstance(about.get("does"), str):
         raise ValueError("name and does are missing")
     lists = {}
-    for key, most in (("called", 8), ("hears", 6), ("takes", 12)):
+    for key, most in (("called", 8), ("hears", 6), ("try", 12), ("takes", 12)):
         lists[key] = about.get(key) or []
         if not isinstance(lists[key], list) or len(lists[key]) > most or not all(isinstance(v, str) and 0 < len(v) <= 120 for v in lists[key]):
             raise ValueError(f"{key} has to be a list of up to {most} short texts")
@@ -209,22 +232,100 @@ def read(folder: Path) -> dict:
             **lists, "called": [w.casefold() for w in lists["called"]], **size}
 
 
+def browser() -> str | None:
+    """Edge is on every Windows."""
+    places = [Path(os.environ.get(root, ".")) / "Microsoft/Edge/Application/msedge.exe" for root in ("PROGRAMFILES(X86)", "PROGRAMFILES")]
+    return next((str(p) for p in places if p.is_file()), None) or next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser", "/opt/pw-browsers/chromium"))), None)
+
+
+def run_browser(page: Path, *args: str) -> str:
+    """A browser without a window and without internet."""
+    if not (program := browser()):
+        raise RuntimeError("There is no browser here to try the page in.")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+        try:
+            return subprocess.run([program, "--headless", "--no-sandbox", f"--user-data-dir={profile}", "--no-first-run", "--hide-scrollbars", "--host-resolver-rules=MAP * 0.0.0.0", *args, page.as_uri()], stdin=subprocess.DEVNULL,
+                                  capture_output=True, encoding="utf-8", errors="replace", timeout=90, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        except subprocess.TimeoutExpired:
+            raise ValueError("The browser got stuck on the page, perhaps an endless loop.") from None
+
+
+# The page in a closed frame, as Jarvis' window shows it: every state, every sentence, saved notes. What happens is written down.
+TRIAL = """<!DOCTYPE html><meta charset="utf-8"><style>body { margin: 0 } iframe { border: 0; width: WIDEpx; height: HIGHpx }</style><pre id="found" hidden></pre><script>
+const page = PAGE, sentences = SENTENCES, found = { errors: [], said: [], saved: null, drawn: 0 };
+const spy = `<script>onerror = (m, _, line) => parent.postMessage({ failed: m + " in line " + line }, "*"); onunhandledrejection = (e) => parent.postMessage({ failed: String(e.reason) }, "*");
+setTimeout(() => { let n = 0; for (const e of document.body.querySelectorAll("*")) { const b = e.getBoundingClientRect(); if (b.width > 1 && b.height > 1 && !/SCRIPT|STYLE/.test(e.tagName)) n++; }
+const out = [...document.querySelectorAll("main, main *")].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.right > innerWidth + 2 || b.left < -2); }).length;
+parent.postMessage({ drawn: n, out }, "*"); }, 700);<\\/script>`;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let answer = "";
+addEventListener("message", ({ data }) => { if (data.failed) found.errors.push(data.failed); if ("drawn" in data) Object.assign(found, data); if (data.say) answer = String(data.say); if ("save" in data) found.saved = data.save; });
+const open = async (notes) => { document.querySelector("iframe")?.remove(); const f = document.createElement("iframe"); f.sandbox = "allow-scripts"; f.srcdoc = page.replace(/^(<!doctype[^>]*>)?/i, (d) => d + spy);
+  document.body.append(f); await new Promise((r) => { f.onload = r; }); f.contentWindow.postMessage({ notes, color: "#ffd993", state: "idle" }, "*"); await wait(200); return f; };
+(async () => {
+  let frame = await open(null);
+  for (const state of ["listen", "think", "speak", "idle"]) { frame.contentWindow.postMessage({ color: "#63d2ff", state }, "*"); await wait(60); }
+  await wait(800);
+  for (const said of sentences) { answer = ""; frame.contentWindow.postMessage({ said }, "*"); await wait(250); found.said.push([said[0], answer]); }
+  if (found.saved !== null) { frame = await open(found.saved); await wait(900); }
+  document.querySelector("#found").textContent = JSON.stringify(found); document.title = "done";
+})();
+</script>"""
+
+
+def try_page(folder: Path, about: dict) -> list[str]:
+    """What is right about a page, one sentence each. ValueError says what is wrong, for the model that builds it."""
+    page, wrong, right = (folder / "page.html").read_text(encoding="utf-8"), [], ["skill.json stimmt", "kein Internet"]
+    if hit := re.search(r"(?:https?:)?//[\w.-]+\.\w+/|\bimport\s*\(|\bfetch\s*\(|XMLHttpRequest|localStorage|<(?:iframe|link|object|embed)\b", re.sub(r"http://www\.w3\.org/\S*", "", page)):
+        raise ValueError(f"A page has no internet and no storage, take this out: {hit[0]}")
+    sentences = []
+    for pattern in about["hears"]:
+        hit = next((h for t in about["try"] if (h := re.fullmatch(pattern, t))), None)
+        if not hit:
+            raise ValueError(f'"try" in skill.json has no sentence that fits "{pattern}"')
+        sentences.append([hit[0], *(part or "" for part in hit.groups())])
+    wide, high = (1280, 800) if about["kind"] == "decoration" else (about["width"], about["height"])
+    with tempfile.TemporaryDirectory() as home:
+        trial = Path(home) / "trial.html"
+        packed = {"PAGE": page, "SENTENCES": sentences}
+        text = TRIAL.replace("WIDE", str(wide)).replace("HIGH", str(high))
+        for word, value in packed.items():
+            text = text.replace(word, json.dumps(value).replace("</", "<\\/"), 1)
+        trial.write_text(text, encoding="utf-8")
+        shown = run_browser(trial, "--disable-features=IsolateSandboxedIframes", "--virtual-time-budget=12000", "--dump-dom")
+    hit = re.search(r'<pre id="found"[^>]*>(\{.*?\})</pre>', shown, re.S)
+    if not hit:
+        raise ValueError("The page did not finish loading, perhaps an endless loop.")
+    found = json.loads(html.unescape(hit[1]))
+    if found["errors"]:
+        wrong.append(f"JavaScript errors: {'; '.join(found['errors'][:4])}")
+    if not found["drawn"]:
+        wrong.append("Nothing can be seen on the page")
+    if found.get("out") and about["kind"] == "panel":
+        wrong.append(f"{found['out']} parts stick out of the panel to the side ({wide} pixels wide)")
+    wrong += [f'The page gives no answer (say) to "{sentence}"' for sentence, answer in found["said"] if not answer]
+    if wrong:
+        raise ValueError("Tried in a browser: " + ". ".join(wrong))
+    right += ["keine Fehler im Browser", "alles sichtbar", "alle Zustände von Jarvis", *(f'Antwort auf "{s}"' for s, _ in found["said"]), *(["Gemerktes kommt wieder"] if found["saved"] is not None else [])]
+    return right
+
+
 def check(folder: Path) -> str:
-    """Run by the workbench before it may call a skill finished. Returns "12 von 12 Prüfungen bestanden", ValueError if something is wrong."""
+    """Run by the workbench before it may call a skill finished. Returns "7 von 7 Prüfungen bestanden", ValueError if something is wrong."""
     about = read(folder)
     main = folder / KINDS[about["kind"]]
     if not main.is_file():
-        raise ValueError(f"{main.name} is missing")
-    code = main.read_text(encoding="utf-8")
-    if about["kind"] != "tool" and (hit := re.search(r"(?:https?:)?//[\w.-]+\.\w+/|\bimport\s*\(|\bfetch\s*\(|XMLHttpRequest|<(?:iframe|link|object|embed)\b", re.sub(r"http://www\.w3\.org/\S*", "", code))):
-        raise ValueError(f"A page has no internet, take this out: {hit[0]}")
+        raise ValueError(f"{main.name} is missing. It has to lie directly in the folder, next to skill.json")
+    if about["kind"] != "tool":
+        count = len(try_page(folder, about))
+        return f"{count} von {count} Prüfungen bestanden"
     if not (folder / "test.py").is_file():
         raise ValueError("test.py is missing")
     done = subprocess.run([sys.executable, str(Path(__file__).with_name("guard.py")), str(folder), "test.py"], cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
                           timeout=300, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     passed = re.findall(r"(\d+) von (\d+) Prüfungen bestanden", done.stdout)
     if done.returncode or not passed or passed[-1][0] != passed[-1][1] or int(passed[-1][0]) < 5:
-        raise ValueError(f"The tests did not pass:\n{(done.stdout + done.stderr)[-2500:]}")
+        raise ValueError(f"The tests did not pass, or there are fewer than 5:\n{(done.stdout + done.stderr)[-2500:]}")
     return f"{passed[-1][0]} von {passed[-1][1]} Prüfungen bestanden"
 
 
