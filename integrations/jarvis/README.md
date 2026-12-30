@@ -20,7 +20,7 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 - **Lets you interrupt him.** He falls silent the moment you speak. If it was only noise or his own echo he goes on.
 - **Has a phone number and Telegram.** You call him, he calls you, or you write to him (see below).
 - **Stays in sight.** The button "Overlay" puts the core in a small window above all others.
-- **Reminds you.** "Erinnere mich in 20 Minuten an den Tee." Reminders survive a restart and are spoken while the window is open.
+- **Reminds you.** "Erinnere mich in 20 Minuten an den Tee." "Erinnere mich jeden Montag um sechs ans Training" repeats. Reminders survive a restart and are spoken while the window is open.
 - **Looks things up** on the web, and calculates.
 - **Controls your home**, if you run Home Assistant (see below).
 - **Searches mail and calendar**, once you connect them (see below).
