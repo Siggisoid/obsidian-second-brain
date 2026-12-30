@@ -15,9 +15,10 @@ from collections import deque
 from datetime import date
 from pathlib import Path
 
+import pictures
 from pc_actions import stop_tree
 
-PACKAGES = ["mcp<2", "requests", "python-dotenv", "pillow", "numpy", "openpyxl", "python-docx", "python-pptx", "fpdf2"]
+PACKAGES = ["mcp<2", "requests", "python-dotenv", "pillow", "numpy", "openpyxl", "python-docx", "python-pptx", "fpdf2", "av"]
 SHOWN = {".blend", ".html", ".pdf", ".png", ".jpg", ".docx", ".xlsx", ".pptx", ".txt", ".md", ".csv"}  # opening these runs nothing
 FILLER = re.compile(r"^(?:bitte|mir|mal|uns|jarvis|kannst|könntest|du|ein|eine|einen|einem|das|die|den|der|baue?|erstelle?|mache?|"
                     r"modelliere?|konstruiere?|programmiere?|schreibe?|entwirf|designe?|generiere?)\b[\s,]*", re.I)
@@ -43,22 +44,23 @@ class Workbench:
         self.waiting: deque[tuple[str, Path]] = deque()
         self.now: dict | None = None
         self.process: subprocess.Popen | None = None
+        self.offer = None  # offer(folder, summary): what happens with a finished skill for Jarvis himself (skills.py)
         self.wake = threading.Condition()
 
     def works(self) -> list[Path]:
         """Finished and unfinished pieces, the newest first."""
         home = works_home()
-        folders = [p for p in home.iterdir() if p.is_dir()] if home.is_dir() else []
+        folders = [p for p in home.iterdir() if p.is_dir() and p.name != pictures.FOLDER] if home.is_dir() else []
         return sorted(folders, key=lambda p: p.stat().st_mtime, reverse=True)
 
-    def order(self, text: str, improve: bool = False) -> str:
+    def order(self, text: str, improve: bool = False, title: str = "") -> str:
         with self.wake:
             folder = next(iter(self.works()), None) if improve else None
             if folder:
                 text = (f"{text}\n\nThis is about the work that is already in this folder. Look at it first (read_file with an "
                         f"empty name, plan.md, picture.png), then make it really better, or start over in a better way.")
             else:
-                name = f"{date.today():%Y-%m-%d} {title_of(text)}"
+                name = f"{date.today():%Y-%m-%d} {title or title_of(text)}"
                 taken = {p.name for p in self.works()} | {f.name for _, f in self.waiting}
                 folder = works_home() / next(n for n in [name, *(f"{name} {i}" for i in range(2, 1000))] if n not in taken)
             self.waiting.append((text, folder))
@@ -118,6 +120,8 @@ class Workbench:
             done = json.loads((folder / ".result.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             done = {"ok": False, "summary": "", "file": ""}
+        if done["ok"] and self.offer and ((folder / "skill.json").is_file() or (folder / "wissen.md").is_file()):
+            return self.offer(folder, done["summary"])
         made = (folder / "model.glb").is_file()
         if done["ok"]:
             said = f"Sir, ich bin fertig. {done['summary']}"

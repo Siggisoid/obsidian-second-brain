@@ -1,0 +1,1 @@
+{"name": "Video zu GIF", "kind": "tool", "does": "Macht aus einem Video ein GIF, auch nur aus einem Stück davon.", "called": ["gif", "gifs"], "takes": [".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"]}

@@ -27,9 +27,11 @@ import subprocess
 import sys
 import tarfile
 import urllib.request
+import zipfile
 from getpass import getpass
 from pathlib import Path
 
+import pictures
 import tomllib
 
 HERE = Path(__file__).resolve().parent
@@ -60,7 +62,7 @@ VAULT_TOOLS = [
 PC_TOOLS = [
     "pc_run", "pc_open", "pc_list_files", "pc_read_file", "pc_write_file", "pc_media", "pc_play",
     "pc_window", "pc_look", "pc_see", "pc_click", "pc_type", "pc_keys", "pc_info", "pc_find_files", "pc_move_file", "pc_new_folder", "pc_delete_file", "pc_restore_file", "pc_message",
-    "jarvis_remind", "jarvis_reminders", "jarvis_date", "jarvis_send", "jarvis_call", "jarvis_make", "jarvis_show", "jarvis_way", "jarvis_map", "jarvis_device",
+    "jarvis_remind", "jarvis_reminders", "jarvis_date", "jarvis_send", "jarvis_call", "jarvis_make", "jarvis_show", "jarvis_way", "jarvis_departures", "jarvis_self", "jarvis_picture", "jarvis_know", "jarvis_map", "jarvis_device",
 ]
 HAND_DOWNLOADS = [
     ("https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-1.4.0.tgz",
@@ -167,9 +169,37 @@ def fetch_hand_files(folder: Path) -> None:
             (folder / name).write_bytes(data_of)
 
 
+def fetch_pictures(folder: Path) -> None:
+    """The program and the models that paint, about 19 GB. Goes on where it stopped last time."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, (url, digest) in pictures.FILES.items():
+        target, part = folder / name, folder / f"{name}.part"
+        if target.exists() or name.endswith(".zip") and (folder / "program" / "sd-cli.exe").exists() and (folder / "program" / "cudart64_12.dll").exists():
+            continue
+        print(f"Downloading {name}")
+        have = part.stat().st_size if part.exists() else 0
+        request = urllib.request.Request(url + name, headers={"Range": f"bytes={have}-"} if have else {})
+        with urllib.request.urlopen(request, timeout=60) as res, part.open("ab" if res.status == 206 else "wb") as out:
+            shutil.copyfileobj(res, out, 1 << 20)
+        with part.open("rb") as file:
+            check = hashlib.sha256()
+            while block := file.read(1 << 22):
+                check.update(block)
+        if check.hexdigest() != digest:
+            part.unlink()
+            sys.exit(f"Unexpected content from {url}{name}. Start the setup once more.")
+        if name.endswith(".zip"):
+            with zipfile.ZipFile(part) as package:
+                package.extractall(folder / "program")
+            part.unlink()
+        else:
+            part.replace(target)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--vault", help="vault path (default: the configured OBSIDIAN_VAULT_PATH)")
+    parser.add_argument("--without-pictures", action="store_true", help="do not download what paints pictures and films (19 GB, NVIDIA card)")
     parser.add_argument(
         "--home-assistant", metavar="URL", help="also connect Home Assistant, e.g. http://homeassistant.local:8123"
     )
@@ -210,6 +240,8 @@ def main() -> int:
     servers_path.write_text(json.dumps(servers, indent=2), encoding="utf-8")
 
     fetch_hand_files(home / "hands")
+    if os.name == "nt" and shutil.which("nvidia-smi") and not args.without_pictures:
+        fetch_pictures(home / "pictures")
     settings = {
         "agent.default_agent": "orchestrator",
         "agent.max_turns": "25",

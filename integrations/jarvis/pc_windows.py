@@ -6,6 +6,7 @@
 
 Clicks and keys go to the window the user worked in last, never to Jarvis' own."""
 
+import contextlib
 import json
 import os
 import re
@@ -292,6 +293,102 @@ def hung() -> list[str]:
     return [w["title"].rsplit(" - ", 1)[-1][:40] for w in windows() if user32().IsHungAppWindow(w["handle"])]
 
 
+def idle_seconds() -> float:
+    """How long nobody has touched mouse or keyboard."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Last(ctypes.Structure):
+        _fields_ = [("size", wintypes.UINT), ("time", wintypes.DWORD)]
+
+    last = Last(ctypes.sizeof(Last))
+    user32().GetLastInputInfo(ctypes.byref(last))
+    return (ctypes.windll.kernel32.GetTickCount() - last.time) % 2 ** 32 / 1000
+
+
+def is_full_screen(handle: int) -> bool:
+    """A game or a film: the window covers even the taskbar."""
+    import ctypes
+    from ctypes import wintypes
+
+    box = wintypes.RECT()
+    user32().SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    user32().GetWindowRect(ctypes.c_void_p(handle), ctypes.byref(box))
+    left, top, wide, high = free_area(handle, whole=True)
+    return box.left <= left and box.top <= top and box.right >= left + wide and box.bottom >= top + high
+
+
+def class_of(handle: int) -> str:
+    import ctypes
+
+    name = ctypes.create_unicode_buffer(256)
+    user32().GetClassNameW(ctypes.c_void_p(handle), name, 256)
+    return name.value
+
+
+def front_window() -> int:
+    import ctypes
+
+    api = user32()
+    api.GetForegroundWindow.restype = ctypes.c_void_p
+    return api.GetForegroundWindow() or 0
+
+
+def owner(handle: int) -> int:
+    """The number of the process a window belongs to."""
+    import ctypes
+    from ctypes import wintypes
+
+    process = wintypes.DWORD()
+    user32().GetWindowThreadProcessId(ctypes.c_void_p(handle), ctypes.byref(process))
+    return process.value
+
+
+def own_window() -> int:
+    """Jarvis' own window, 0 if it is closed. The black window with his name is another kind."""
+    return search_windows(None, lambda handle, title: title == "Jarvis" and class_of(handle).startswith("Chrome_WidgetWin"))
+
+
+def child(handle: int, kind: str) -> int:
+    return search_windows(handle, lambda inner, _: class_of(inner) == kind)
+
+
+def search_windows(inside: int | None, fits) -> int:
+    import ctypes
+    from ctypes import wintypes
+
+    api, found = user32(), []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    def visit(handle, _):
+        title = ctypes.create_unicode_buffer(256)
+        api.GetWindowTextW(wintypes.HWND(handle), title, 256)
+        if api.IsWindowVisible(wintypes.HWND(handle)) and fits(handle, title.value):
+            found.append(handle)
+        return not found
+
+    if inside:
+        api.EnumChildWindows(wintypes.HWND(inside), visit, 0)
+    else:
+        api.EnumWindows(visit, 0)
+    return found[0] if found else 0
+
+
+def free_area(handle: int, whole: bool = False) -> tuple[int, int, int, int]:
+    """The screen a window is on without the taskbar, or the whole of it: left, top, width, height."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Monitor(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("all", wintypes.RECT), ("free", wintypes.RECT), ("flags", wintypes.DWORD)]
+
+    api, about = user32(), Monitor(ctypes.sizeof(Monitor))
+    api.MonitorFromWindow.restype = ctypes.c_void_p
+    api.GetMonitorInfoW(ctypes.c_void_p(api.MonitorFromWindow(ctypes.c_void_p(handle), 2)), ctypes.byref(about))
+    box = about.all if whole else about.free
+    return box.left, box.top, box.right - box.left, box.bottom - box.top
+
+
 def toast(title: str, text: str) -> None:
     """A message in the corner of the screen."""
     script = """[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime] > $null
@@ -369,11 +466,19 @@ def send(events: list[tuple[int, int, int]]) -> None:
         raise RuntimeError("Windows refused the keys.")
 
 
-def press(keys: list[int]) -> None:
+def press(keys: list[int], seconds: float = 0) -> None:
+    """seconds: how long they stay down, for games."""
     def event(key, up):
         return key, 0, (1 if key in EXTENDED else 0) | up
 
-    send([event(k, 0) for k in keys] + [event(k, KEY_UP) for k in reversed(keys)])
+    down, up = [event(k, 0) for k in keys], [event(k, KEY_UP) for k in reversed(keys)]
+    if not seconds:
+        return send(down + up)
+    send(down)
+    try:
+        time.sleep(seconds)
+    finally:
+        send(up)
 
 
 def key_codes(combination: str) -> list[int]:
@@ -437,7 +542,15 @@ def pick(name: str, items: list[dict]) -> dict:
     return hits[0]
 
 
+aside = contextlib.nullcontext  # start.py: with aside() the ball is out of the way, on no screenshot and under no click
+
+
 def click(x: int, y: int, kind: str = "click") -> None:
+    with aside():
+        click_there(x, y, kind)
+
+
+def click_there(x: int, y: int, kind: str) -> None:
     import ctypes
 
     api = user32()
@@ -489,7 +602,8 @@ def screen(handle: int, wide: int = 1280) -> tuple[bytes, int, int, tuple[int, i
     old = pointer(gdi.SelectObject(canvas, picture))
     try:
         gdi.SetStretchBltMode(canvas, 4)  # smooth, or small letters fall apart
-        is_copied = gdi.StretchBlt(canvas, 0, 0, w, h, source, left, top, width, height, 0x40CC0020)
+        with aside():
+            is_copied = gdi.StretchBlt(canvas, 0, 0, w, h, source, left, top, width, height, 0x40CC0020)
         gdi.SelectObject(canvas, old)
         data = ctypes.create_string_buffer(w * h * 4)
         if not is_copied or not gdi.GetDIBits(canvas, picture, 0, h, data, ctypes.byref(Bitmap(40, w, -h, 1, 32)), 0):

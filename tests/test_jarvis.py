@@ -1107,7 +1107,7 @@ def test_on_the_phone_a_date_does_not_end_a_sentence(monkeypatch):
 
 
 def test_a_second_start_only_opens_the_window(monkeypatch):
-    opened, answer = [], [b'{"window": null}']
+    opened, answer = [], [b'{"window": null, "ok": false}']
     monkeypatch.setattr(start.urllib.request, "build_opener", lambda *a: types.SimpleNamespace(open=lambda *a, **k: io.BytesIO(answer[0])))
     monkeypatch.setattr(start, "open_window", opened.append)
     assert start.main() == 0 and opened == [f"http://127.0.0.1:{start.UI_PORT}/"]
@@ -1652,10 +1652,36 @@ def test_a_picture_is_looked_at_and_kept(face, accounts, tmp_path, monkeypatch):
     assert face("/see", {"text": "x", "picture": start.base64.b64encode(b"<svg>").decode()}, Origin=OWN)[0] == 400 and face("/see", {"text": "x", "picture": picture})[0] == 403
 
 
+def test_the_window_shows_a_skill_without_giving_it_anything(face, tmp_path, monkeypatch):
+    monkeypatch.setattr(start, "own_skills", start.skills.Skills(tmp_path / "skills"))
+    monkeypatch.setattr(start, "works_home", lambda: tmp_path / "works")
+    assert start.about_himself("Mach die Lichterkette an") == "Lichterkette ist da, Sir." and [s["id"] for s in face("/events")[1]["skills"]] == ["lichterkette"]
+    assert face("/skills/lichterkette/notes")[1] == {"notes": None}
+    assert face("/skill", {"id": "lichterkette", "save": {"a": 1}}, Origin=OWN)[0] == 200 and face("/skills/lichterkette/notes")[1] == {"notes": {"a": 1}}
+    assert face("/skill", {"id": "../../x", "save": 1}, Origin=OWN)[0] == 400 and face("/skill", {"id": "lichterkette", "save": 1}, Origin="null")[0] == 403  # a page cannot save for another one
+    assert face("/skills/..%2F..%2Fconnect/page.html")[0] == 404 and face("/skills/new/../page.html")[0] == 404
+    assert face("/ball", {"do": "small"}, Origin="null")[0] == 403
+    said = start.about_himself("Wenn ich sage, ich gehe jetzt arbeiten, dann öffne Gmail und Spotify")
+    done = []
+    monkeypatch.setattr(start, "obey", lambda text: done.append(text) or "ok")
+    monkeypatch.setattr(start.threading, "Thread", lambda target, args=(), **more: types.SimpleNamespace(start=lambda: target(*args)))
+    assert "Notiert" in said and start.about_himself("Ich gehe jetzt arbeiten") and done == ["öffne Gmail", "öffne Spotify"]
+    assert "Vergessen" in start.about_himself("Vergiss den Ablauf arbeiten") and start.about_himself("Ich gehe jetzt arbeiten") is None
+
+
+def test_the_model_reaches_himself(face, monkeypatch):
+    painted = []
+    monkeypatch.setattr(start, "paint", lambda *a, **more: painted.append((a, more)) or "Ich male es, Sir.")
+    assert face("/do", {"what": "picture", "how": "ein Hund"})[1]["result"] == "Ich male es, Sir." and painted[0][0][:2] == ("ein Hund", "picture")
+    assert "8,05" in face("/do", {"what": "fact", "how": "5 Meilen in Kilometer"})[1]["result"] and face("/do", {"what": "fact", "how": "x"})[1]["result"].startswith("Failed")
+    assert face("/do", {"what": "window", "how": "tanz"})[1]["result"].startswith("Failed") and face("/do", {"what": "fact", "how": "x"}, Origin="https://evil.example")[0] == 403
+
+
 def test_he_says_once_when_something_hangs(monkeypatch):
     said, rounds = [], iter([{}, {"Spiel": "Es hängt."}, {"Spiel": "Es hängt."}, {"Spiel": "Es hängt."}])
     monkeypatch.setattr(start, "tell", lambda text, **more: said.append((text, more)))
     monkeypatch.setattr(start, "troubles", lambda: next(rounds))
+    monkeypatch.setattr(start.Shoulder, "look", lambda self, now: "")
     monkeypatch.setattr(start.time, "sleep", lambda seconds: None)
     with pytest.raises(StopIteration):  # the rounds are over
         start.watch()
@@ -1704,6 +1730,10 @@ globalThis.fetch = async (url, options = {}) => {
   if (url.includes(":generateContent")) return ok({ candidates: [{ content: { parts: [{ text: "secret", thought: true }, { text: "Es regnet, Sir." }] } }] });
   if (url.includes("/chat/completions")) return ok({ choices: [{ message: { content: says } }] });
   if (url.includes("photon")) return ok({ features: url.includes("osm_tag") ? [house("Fern", 13.42, 2), house("Nah", 13.401, 1)] : [house("Haus", 13.4, 3)] });
+  const at = (min) => new Date(Date.now() + min * 60000).toISOString();
+  if (url.includes("v5/plan")) return ok({ itineraries: [{ duration: 600, endTime: at(20), legs: [{ mode: "SUBURBAN", displayName: "S5", headsign: "Ost", from: { name: "Zoo", lat: 52.5, lon: 13.3 }, to: { name: "Alex", lat: 52.52, lon: 13.41 },
+    startTime: at(5), scheduledStartTime: at(5), endTime: at(20), legGeometry: { points: "_p~iF~ps|U", precision: 5 } }] }] });
+  if (url.includes("stoptimes")) return ok({ stopTimes: [{ mode: "BUS", displayName: "100", headsign: "Alex", place: { name: "Zoo", departure: at(4) } }] });
   if (url.includes("overpass")) return ok({ elements: [{ type: "node", id: 1, tags: { opening_hours: "Mo-Su 08:00-20:00; PH off" } }] });
   if (url.includes("routing")) return ok({ routes: [{ distance: 1520, duration: 600, geometry: { coordinates: [[13.4, 52.52], [13.42, 52.52]] }, legs: [{ steps: [
     { maneuver: { type: "depart", bearing_after: 90, location: [13.4, 52.52] }, name: "Hauptstraße", distance: 200 },
@@ -1729,6 +1759,9 @@ assert(!JSON.stringify(minds).includes(key));
 
 assert.match(await ask("Apotheken hier", "[orte: Apotheken | amenity:pharmacy]"), /weiß gerade nicht, wo Sie sind/);
 await post("/here", { device: "iPhone", lat: 52.52, lon: 13.4, accuracy: 9 });
+assert.match(await ask("Fahr mich", "[weg: Haus | transit]"), /^Haus: ab Zoo um \\d\\d:\\d\\d S5 Richtung Ost bis Alex\\. Sie sind um/);
+assert.equal((await cards()).at(-1).how, "transit");
+assert.match(await ask("Was fährt hier?", "[abfahrten]"), /^Ab Zoo: \\d\\d:\\d\\d Bus 100 nach Alex\\.$/);
 assert.match(await ask("Apotheken hier", "Sofort.\\n[orte: Apotheken | amenity:pharmacy]"), /^Ich habe 2 gefunden. Nummer eins: Nah, 70 Meter/);
 assert.equal((await cards()).at(-1).places[0].hours, "Mo-So 08:00-20:00; Feiertag zu");
 assert.equal(await ask("Führ mich zu Nummer 2", "[weg: Nummer 2 | foot]"), "Fern: 1,5 Kilometer, zu Fuß etwa 10 Minuten. Zuerst Richtung Osten losgehen auf Hauptstraße, dann nach 200 Meter links abbiegen auf Lindenweg.");
@@ -1745,7 +1778,7 @@ assert(sent.every(([url, { body }]) => !url.includes(key) && !String(body).inclu
 
 let given = [];
 await unsent(async (talks) => { given = talks; return { ok: false }; });
-assert.equal(given.length, 6);
+assert.equal(given.length, 8);
 await unsent(async () => ({ ok: true }));
 await unsent(async () => { throw new Error("sent twice"); });
 """.replace("AWAY", json.dumps((Path(start.__file__).parent / "ui" / "away.js").as_uri())).replace("\\\\n", "\\n")

@@ -51,6 +51,8 @@ MEDIA = [
     (r"(?:vorheriges|voriges|letztes) (?:lied|song|titel)", "previous", "Das vorige."),
     (r"(?:mach |stopp |stoppe |pausier |pausiere |halt )?(?:die |das )?(?:musik|lied|video|wiedergabe)(?: (?:aus|an|weiter|pause|pausieren|stoppen|anhalten|abspielen))|(?:pausiere?|stoppe?|spiele?) (?:die |das )?(?:musik|lied|video|wiedergabe)(?: weiter| ab)?", "play_pause", "Okay."),
 ]
+RIDES = r"bus|busse|bahn|zug|züge|tram|strassenbahn|u-?bahn|s-?bahn"
+TRANSIT = r"mit (?:dem bus|der bahn|dem zug|der tram|der strassenbahn|der [us]-?bahn|bus und bahn|(?:den )?(?:öffis|öffentlichen)(?: verkehrsmitteln)?)"
 KARTE = r"(?:die karte|auf der karte|es|das)"
 VIEWS = [(rf"(?:zoom\w* )?(?:{KARTE} )?(?:mal |bitte |noch |etwas |ein bisschen )*(?:näher(?: ran| heran| rein| dran)?|ran|rein|größer)(?: zoomen| gehen)?|geh (?:mal |bitte |noch )*näher (?:ran|heran|rein|dran)", "closer"),
          (rf"(?:zoom\w* )?(?:{KARTE} )?(?:mal |bitte |noch |etwas |ein bisschen )*(?:weiter )?(?:raus|weg|heraus)(?: zoomen| gehen)?|geh (?:mal |bitte |noch )*weiter (?:raus|weg)", "farther"),
@@ -266,10 +268,16 @@ def understand(text: str) -> tuple[str, dict, str] | None:
                            r"|(?:zeige?|such|finde?) (?:mir )?(?:mal |bitte )*(?:alle |die )?(.+? (?:hier )?in (?:der|meiner) (?:nähe|umgebung))|(?:welche|was für) (\w+ )(?:gibt es|sind) (?:hier|in der nähe)(?: in der nähe)?", said):
         what = next(filter(None, hit.groups())).strip()
         return "show_place", {"what": re.sub(r"^(?:den|die|das|der) ", "", what), "many": bool(hit[3] or hit[4])}, ""
+    if hit := re.fullmatch(rf"wann (?:fährt|geht|kommt) (?:der |die |das )?(?:nächste )?(?:{RIDES}) (?P<to>(?:zu[mr]? |nach ).+)", said):
+        return "show_way", {"to": hit["to"], "how": "transit"}, ""
+    if hit := re.fullmatch(rf"(?:wann|wo) (?:fährt|geht|kommt|fahren|gehen|kommen) (?:hier )?(?:der |die |das )?(?:nächste[nr]? )?(?P<kind>{RIDES})(?: hier)?(?: ab)?(?: (?:ab|von|am|an der|vom) (?P<stop>.+?))?(?: ab)?"
+                           rf"|(?:zeige? mir |welche )?(?:die )?(?:nächsten )?(?:abfahrten|(?P<kind2>{RIDES}) (?:fahren|gehen))(?: (?:ab|von|am|an der|vom) (?P<stop2>.+?)| hier)?", said):
+        kind = (hit["kind"] or hit["kind2"] or "").replace("ubahn", "u-bahn").replace("sbahn", "s-bahn").replace("busse", "bus")
+        return "show_departures", {"stop": hit["stop"] or hit["stop2"] or "", "kind": kind}, ""
     if hit := re.fullmatch(r"(?:(?:wie|wo) (?:komme|komm|gehe|geh|fahre|fahr|laufe|lauf) ich (?:am (?:besten|schnellsten) |von hier (?:aus )?|jetzt |hier )*|(?:zeige?|beschreibe?|sag|erkläre?) mir (?:bitte |mal )?den weg |führe? mich |navigiere? (?:mich )?|bring mich |route )"
-                           r"(?P<how1>zu fuss |mit dem (?:rad|fahrrad|auto) )?(?P<to>(?:zu[mr]? |nach )(?!mehr |ruhe|geld|den einstellungen).+?)(?P<how2> zu fuss| mit dem (?:rad|fahrrad|auto))?(?: hin)?", said):
+                           rf"(?P<how1>zu fuss |mit dem (?:rad|fahrrad|auto) |{TRANSIT} )?(?P<to>(?:zu[mr]? |nach )(?!mehr |ruhe|geld|den einstellungen).+?)(?P<how2> zu fuss| mit dem (?:rad|fahrrad|auto)| {TRANSIT})?(?: hin)?", said):
         by = f"{hit['how1']}{hit['how2']}"
-        return "show_way", {"to": hit["to"], "how": "car" if "auto" in by else "bike" if "rad" in by else "foot"}, ""
+        return "show_way", {"to": hit["to"], "how": "car" if "auto" in by else "bike" if "rad" in by else "transit" if "mit" in by else "foot"}, ""
     if hit := re.fullmatch(r"(?:öffne|starte?|mache?|zeige?) (?:mir )?(?:mal |bitte )?(.+?)(?: auf| an)? auf (?:dem |meinem |mein |das )?(ipad|iphone|tablet|android|handy|smartphone)(?: auf| an)?", said):
         return "device", {"action": "open", "what": hit[1], "on": {"ipad": "ipad", "iphone": "ipad", "android": "android"}.get(hit[2], "any")}, f"{hit[1].title()} kommt auf Ihr Gerät, Sir."
     if hit := re.fullmatch(r"(?:starte?|führe?|öffne) (?:den |meinen )?kurzbefehl (.+?)(?: aus)?", said):

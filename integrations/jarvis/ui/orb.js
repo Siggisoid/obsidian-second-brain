@@ -113,7 +113,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
   const tilt = [0, 0], lean = [0, 0];
   let mood = [...MOODS.idle], state = "idle";
   let level = 0, levelTarget = null, beat = 0, angle = 0, flow = 0, last = 0;
-  let w = 0, h = 0, dpr = 1, base = 1;
+  let w = 0, h = 0, dpr = 1, base = 1, full = 1, room = Infinity, isBall = false; // room: how large the core may get, so that the menu around it fits
   // View: which world point sits in the screen's focus, and how far we are in.
   const view = { x: CX, y: CY, z: 1 }, goal = { x: CX, y: CY, z: 1 };
   let memory = null, hover = null, open = null, busy = {};
@@ -150,8 +150,8 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     return `rgba(${r},${g},${b},${a})`;
   };
 
-  // The small overlay window shows nothing but the core.
-  const isSmall = () => w < 420 && h < 420;
+  // As a ball in the background, or in a corner, there is nothing but the core.
+  const isSmall = () => isBall || w < 420 && h < 420;
   const focus = () => [w / 2, h * (isSmall() ? 0.5 : 0.41)];
   const toWorld = (sx, sy, v = view) => {
     const [fx, fy] = focus();
@@ -164,7 +164,8 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     if (canvas.clientWidth === w && canvas.clientHeight === h && nextDpr === dpr) return;
     w = canvas.clientWidth; h = canvas.clientHeight; dpr = nextDpr;
     canvas.width = w * dpr; canvas.height = h * dpr;
-    base = (isSmall() ? Math.min(w, h) * 1.18 : Math.min(w * 1.26, h * 0.98)) / SIZE;
+    full = (isSmall() ? Math.min(w, h) * 1.18 : Math.min(w * 1.26, h * 0.98)) / SIZE;
+    base = Math.min(full, room / BEZEL);
     behind.width = canvas.width; behind.height = canvas.height;
   }
 
@@ -410,6 +411,7 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     last = now;
     resize();
     const speed = calm.matches ? 0.15 : 1;
+    base += (Math.min(full, room / BEZEL) - base) * (1 - Math.exp(-dt * 7));
     const ease = 1 - Math.exp(-dt * 2.6);
     mood = mood.map((v, i) => v + (MOODS[state][i] - v) * ease);
     // Browsers do not expose the loudness of their built-in voice, so without a
@@ -550,7 +552,10 @@ export function createOrb(canvas, behind, { onZoom, onNote, onTap }) {
     pulse() { beat = 1; },
     setLoad(load) { busy = load; },
     /** Where the core rests: its middle and its radius in pixels. */
-    place() { resize(); return [...focus(), BEZEL * base]; },
+    place() { resize(); return [...focus(), BEZEL * full]; },
+    /** The core stays smaller than this radius in pixels. */
+    setRoom(radius) { room = radius; },
+    setBall(on) { isBall = on; w = 0; resize(); },
     /** [{ x, y, w, h, side: 1 or -1, lit() }]; tight: there is no room beside them for how busy the computer is. */
     setPanels(list, tight) { panels = list; isTight = tight; },
     setLook(color, hud, isGold, name) { title = name; const accent = parse(color); wanted = { accent, deep: shade(accent), tint: isGold ? 0 : 1, hud: hud ? 1 : 0 }; },

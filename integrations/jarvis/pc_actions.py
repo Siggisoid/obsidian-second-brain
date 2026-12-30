@@ -417,6 +417,8 @@ class PcHands:
         return len(now) == len(self.pixels) and sum(d > 24 for d in pairs) < len(pairs) * 0.002
 
     def may(self, action: str, label: str, text: str) -> bool:
+        if action == "hold":
+            action, text = "keys", text.partition(" ")[0]
         args = {"open": {"target": text}, "type": {"text": text}, "keys": {"keys": text}}.get(action, {"name": label})
         if action == "open" and DOMAIN.fullmatch(text.lower()):
             args = {"target": f"https://{text}"}
@@ -431,6 +433,9 @@ class PcHands:
             pc_type(text, self.window())
         elif action == "keys":
             pc_keys(text, self.window())
+        elif action == "hold":
+            key, _, seconds = text.partition(" ")
+            pc_windows.press(pc_windows.key_codes(key), min(8.0, float(seconds.replace(",", ".") or 1)))
         elif action.startswith("scroll"):
             pc_windows.scroll(-6 if action == "scroll_down" else 6)
         elif action != "wait":
@@ -440,6 +445,13 @@ class PcHands:
 
 
 sight: eyes.Eyes | None = None  # start.py puts it in, it knows the model
+install = None  # start.py too: install(folder) takes a skill in that Jarvis has built for himself
+
+
+def install_skill(folder: str) -> str:
+    if install is None:
+        raise ValueError("only possible while Jarvis' window runs")
+    return install(folder)
 
 
 def pc_see(task: str, on: str = "pc", allowed: str = "") -> str:
@@ -594,6 +606,7 @@ ACTIONS = {
     "pc_message": (pc_message, "Nachricht senden", ["app", "to", "text"]),
     "pc_run": (pc_run, "Befehl ausführen", ["command"]),
     "pc_see": (pc_see, "Am Bildschirm weitermachen", ["task", "on"]),
+    "install_skill": (install_skill, "Neue Fähigkeit einbauen", ["folder"]),
     "device": (steer_device, "Handy oder Tablet steuern", ["action", "what", "on"]),
     "pc_open": (pc_open, "Öffnen", ["target"]),
     "pc_info": (pc_info, "PC-Werte ansehen", []),

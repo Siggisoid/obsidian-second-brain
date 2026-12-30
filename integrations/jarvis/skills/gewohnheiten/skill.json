@@ -1,0 +1,2 @@
+{"name": "Gewohnheiten", "kind": "panel", "does": "Zeigt, was Sie jeden Tag tun wollen, und wie viele Tage in Folge es geklappt hat.", "called": ["gewohnheitstracker", "gewohnheits-tracker", "gewohnheit tracker", "habit tracker", "habittracker"], "place": "top right", "width": 280, "height": 330,
+ "hears": ["(?:hake|hak) (.+) ab", "(.+) (?:ist |habe ich )?(?:erledigt|geschafft)", "neue gewohnheit (.+)", "(?:streiche?|lösche?) (?:die )?gewohnheit (.+)"]}

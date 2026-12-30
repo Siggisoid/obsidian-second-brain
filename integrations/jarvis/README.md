@@ -25,10 +25,19 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 - **Knows where you are and shows the way** on a large map that he alone moves (see below).
 - **Speaks up by himself** when a program hangs, the disk is nearly full, or you stop on the way for three minutes ("Alles in Ordnung, Sir?"), and suggests what to do.
 - **Has a phone number and Telegram.** You call him, he calls you, or you write to him (see below).
-- **Stays in sight.** The button "Overlay" puts the core in a small window above all others.
+- **Is a ball while you work (Windows).** Go to another program and only the core stays on the screen, a round window above all others. Its rim shows what he does: quiet, listening, thinking, speaking. Point at it and the buttons appear around it; drag it, click it to open the window, right click it to talk. By voice: "Geh nach oben links", "Ein Stück nach rechts", "Mach dich größer", "Mach dich blau", "Versteck dich", "Öffne dich", "Starte dich neu", "Beende dich".
+- **Paints pictures and films (NVIDIA card, 12 GB or more).** "Male einen Drachen über Berlin", "Noch einmal", "Mach daraus einen Werbespot". Everything is made on this computer and lands in `Desktop/Jarvis Werke/Bilder und Videos`. Films are five seconds long. Real people, sexual and cruel pictures he refuses.
+- **Uses the camera.** "Öffne die Kamera", "Was siehst du?", "Mach ein Foto", "Mach daraus ein Video".
+- **Changes when you say so.** "Antworte ab jetzt kürzer", "Sei nicht so ernst", "Nenn mich Boss", "Sprich langsamer", "Nimm eine Frauenstimme", "Mach deine Schrift größer", "Blende deine Uhr aus". "Welche Regeln habe ich dir gegeben?", "Mach das rückgängig" and "Sei wieder normal" are there, too.
+- **Teaches himself new things.** "Bring dir bei, wie man ..." or "Ich will Schneeflocken im Fenster": he builds and tests it, shows it, and puts it in only after your yes (see below). A string of lights, a red glow, a habit tracker and "Mach aus dem Video ein GIF" are there from the start.
+- **Does several things on one sentence.** "Wenn ich sage, ich gehe arbeiten, dann öffne Gmail, Discord und Spotify."
+- **Notices when you are stuck.** After four minutes in the same window he takes one look with the own local model and offers help if something clearly does not go on, at most every half hour. The picture is not stored. "Hör auf, mir über die Schulter zu schauen" turns it off.
+- **Plays for you.** "Spiel Solitär für mich." About two seconds for each move, so it is for calm games. He refuses matches against other people: that is cheating.
+- **Knows the everyday things at once** (`extras.py`): weather, news, exchange rates, units, percentages, time anywhere, Bundesliga, radio, sunrise, air, holidays, stopwatch, dice, passwords. Free services without an account; they get a place or a word, never who asks.
 - **Reminds you.** "Erinnere mich in 20 Minuten an den Tee." "Erinnere mich jeden Montag um sechs ans Training" repeats. Reminders survive a restart and are spoken while the window is open.
 - **Looks things up** on the web, and calculates.
 - **Controls your home**, if you run Home Assistant (see below).
+- **Reads your mail out**, once you connect the mailbox under "Verbinden": "Lies meine Mails vor", "Lies die zweite vor". Only reads, nothing is sent, moved or deleted. Outlook does not allow it any more.
 - **Searches mail and calendar**, once you connect them (see below).
 
 ## Set it up
@@ -59,6 +68,8 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
    uv run integrations/jarvis/setup_jarvis.py --vault /path/to/your/vault
    ```
 
+   With an NVIDIA card on Windows this also downloads what paints pictures and films, about 19 GB. `--without-pictures` leaves it out.
+
 4. Start it. The window opens in your browser, use Chrome, Edge or Safari:
 
    ```bash
@@ -87,6 +98,15 @@ Say what you want, then "Wie weit bist du?", "Brich die Arbeit ab" or "Mach die 
 - **The mind for it** is `qwen4:35b-a3b` if you have it (`ollama pull qwen4:35b-a3b`, 37 GB), else the everyday model. Under "Verbinden" you can hand this work to Claude Code instead. Then the order goes to Anthropic and counts towards your Claude plan; nothing from the vault is sent along.
 
 The Python code he writes for this runs through `guard.py`: it can write only into the folder of the piece, cannot start programs and has no internet. That stops mistakes, it is no wall against malware. A plan for a house is no structural calculation: let an engineer check it before anybody builds it.
+
+## What he teaches himself
+
+A skill is a folder with `skill.json` and one program. A decoration or a panel is a page (`page.html`) that lies over the window; a tool is `skill.py` and works on a copy of your file.
+
+- **Built and tested first.** The maker writes it together with at least five tests, looks at a screenshot of it, and may call it finished only when `skills.check` has passed. Then Jarvis shows it and asks. Nothing gets in without your yes.
+- **Shut in.** A page runs in a sandboxed frame without network and without access to the window. A tool runs through `guard.py`.
+- **On, off, gone:** "Lichterkette an", "Nimm die Lichterkette ab", "Vergiss die Schneeflocken". "Mach die Lichterkette blau" builds the skill anew and shows it before it counts. "Was kannst du alles?" shows the list. Yours are in `~/.openjarvis/skills`.
+- **Knowledge:** "Lerne alles über den Mars": he reads several pages, writes a note with sources into the vault and answers from it from then on.
 
 ## Other AIs
 
@@ -223,6 +243,11 @@ language = "de"
 | `minds.py` | The other AIs: providers, names, colours, and the spoken order to switch |
 | `places.py` | Pictures, places, ways, opening hours, and where the devices are |
 | `ui/sw.js`, `ui/away.js` | Keep the app on the phone and answer there while the PC is off |
+| `ball.py` | The ball in the background: its place and size, and what the user can say to it |
+| `pictures.py` | Paints pictures and films on the graphics card |
+| `manners.py` | What the user changes about him: rules, address, voice, the look of the window |
+| `skills.py`, `skills/` | What he taught himself, and the skills that are there from the start |
+| `extras.py`, `mail.py` | Everyday questions, and reading mail out |
 | `eyes.py` | Works at a screen by screenshots: look, one step, look again |
 | `mobile.py` | Steers Android by `adb`, and opens apps and Shortcuts on iPhone and iPad |
 | `honest.py` | Catches answers that claim an action although no tool ran or give up, and asks again |

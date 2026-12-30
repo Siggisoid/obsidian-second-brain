@@ -23,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -30,6 +31,7 @@ from pathlib import Path
 import minds
 import requests
 import sculpt
+import skills
 from mcp.server.fastmcp import FastMCP, Image
 from PIL import Image as Picture
 
@@ -241,6 +243,27 @@ def read_file(name: str) -> list:
 
 
 @mcp.tool()
+def look_at_page(name: str, width: int = 1280, height: int = 800) -> list:
+    """See a web page of the current folder as a browser shows it, on the dark background of Jarvis' window. name: "page.html"."""
+    step("Ich sehe mir an, wie es aussieht")
+    page, shot = own_file(name), FOLDER / ".page.png"
+    if not page.is_file():
+        raise ValueError(f"{name} does not exist.")
+    shot.unlink(missing_ok=True)
+    places = [Path(os.environ.get(root, ".")) / "Microsoft/Edge/Application/msedge.exe" for root in ("PROGRAMFILES(X86)", "PROGRAMFILES")]
+    browser = next((str(p) for p in places if p.is_file()), None) or next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser"))), None)
+    if not browser:
+        raise RuntimeError("No browser here. Check the page by reading it.")
+    with tempfile.TemporaryDirectory() as profile:
+        subprocess.run([browser, "--headless", f"--user-data-dir={profile}", "--no-first-run", "--hide-scrollbars", "--default-background-color=141518ff", f"--window-size={min(1920, width)},{min(1200, height)}",
+                        "--virtual-time-budget=2500", "--host-resolver-rules=MAP * 0.0.0.0", f"--screenshot={shot}", page.as_uri()],
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=60, creationflags=NO_WINDOW)
+    if not shot.is_file():
+        raise RuntimeError("The browser gave no picture. Try once more.")
+    return [small(shot)]
+
+
+@mcp.tool()
 def web_search(query: str) -> str:
     """Search the web: measurements, building methods, how to do something in Blender."""
     step("Ich suche im Netz")
@@ -270,6 +293,9 @@ def finish(summary: str, file: str) -> list:
     file: the most important file, "scene.blend" for 3D. The first calls hand the work back to you for a check."""
     if not own_file(file).is_file():
         raise ValueError(f"{file} does not exist.")
+    checked = ""
+    if any(skills.ORDER in arg for arg in sys.argv[2:]) or (FOLDER / "skill.json").is_file():  # nothing broken gets into Jarvis himself
+        checked = f" {skills.check(FOLDER)}."
     CLOSED["shown"] += 1
     if CLOSED["shown"] < REVIEWS:
         step("Ich prüfe mein Ergebnis")
@@ -278,7 +304,7 @@ def finish(summary: str, file: str) -> list:
                 "three worst faults: shape, proportions, missing or floating parts, measurements, material, things that do not "
                 "work. Repair them now, with a real improvement. Then call finish again.",
                 *([small(picture)] if picture.exists() else [])]
-    save(".result.json", {"ok": True, "summary": summary, "file": file})
+    save(".result.json", {"ok": True, "summary": summary + checked, "file": file})
     return ["Done."]
 
 

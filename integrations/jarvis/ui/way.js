@@ -26,11 +26,11 @@ export function along(at, line) {
 
 /** Follows a way. onStep(text) when a turn is near, onLost() after three places off the way, onArrive(text) at its end. */
 export function createGuide(way, { onStep, onLost, onArrive }) {
-  const near = way.how === "car" ? 150 : way.how === "bike" ? 45 : 25;
+  const near = way.how === "car" ? 150 : way.how === "transit" ? 90 : way.how === "bike" ? 45 : 25;
   let next = 1, lost = 0, isDone = way.steps.length < 2;
   return (at) => {
     if (isDone) return;
-    lost = along(at, way.line).off > Math.max(50, (at.accuracy || 0) * 1.5) ? lost + 1 : 0;
+    lost = way.how !== "transit" && along(at, way.line).off > Math.max(50, (at.accuracy || 0) * 1.5) ? lost + 1 : 0;
     if (lost > 2) { isDone = true; return onLost(); }
     // The nearest turn that is still to come: one may have been passed between two places.
     let hit = -1;

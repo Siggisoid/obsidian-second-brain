@@ -29,7 +29,7 @@ def guard(folder):
     def inside(path, roots):
         return any(path == root or path.startswith(root.rstrip(os.sep) + os.sep) for root in roots)
 
-    for name in ("ctypes", "numpy", "encodings.idna"):  # these load libraries of their own on first use
+    for name in ("ctypes", "numpy", "encodings.idna", "av"):  # these load libraries of their own on first use
         try:
             __import__(name)
         except ImportError:

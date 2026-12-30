@@ -69,6 +69,7 @@ class Accounts:
             "android": data.get("android"),
             "minds": [{"id": key, "active": key == minds.active(data), "given": key in data.get("minds", {}), **mind} for key, mind in minds.known(data).items()],
             "voice": bool(data.get("voice")),
+            "mail": data.get("mail") and {"address": data["mail"]["address"]},
         }
 
 

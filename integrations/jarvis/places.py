@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Author: Eugeniu Ghelbur (AI Automation Engineer working on agent memory), https://github.com/eugeniughelbur/obsidian-second-brain
 # Questions or consulting: e.ghelbur@gmail.com | https://www.linkedin.com/in/eugeniu-ghelbur/ | More: https://theaioperator.io | https://x.com/eugeniu_ghelbur
-"""Pictures from Wikipedia, and places and ways from OpenStreetMap. Free and without an account.
+"""Pictures from Wikipedia, places and ways from OpenStreetMap, buses and trains from Transitous. Free and without an account.
 
 What leaves this computer: the words that are searched, and for a place or a way where the
 user is. Jarvis asks only when the user wants to know. Where the devices are stays in
@@ -14,13 +14,14 @@ import math
 import re
 import time
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlencode
 
 SEARCH, WAYS = "https://photon.komoot.io/", "https://routing.openstreetmap.de/routed-"
 DETAILS = "https://overpass-api.de/api/interpreter"
 WIKI, COMMONS = "https://de.wikipedia.org/w/api.php", "https://commons.wikimedia.org/w/api.php"
-HOW = {"foot": "zu Fuß", "bike": "mit dem Rad", "car": "mit dem Auto"}
+HOW = {"foot": "zu Fuß", "bike": "mit dem Rad", "car": "mit dem Auto", "transit": "mit Bus und Bahn"}
+TIMETABLE = "https://api.transitous.org/api/"  # buses and trains of the whole world with their delays, free and without a key
 KINDS = {  # "die nächste Apotheke": what OpenStreetMap calls it
     "apotheke": "amenity:pharmacy", "tankstelle": "amenity:fuel", "supermarkt": "shop:supermarket", "krankenhaus": "amenity:hospital", "arzt": "amenity:doctors",
     "bäcker": "shop:bakery", "bäckerei": "shop:bakery", "toilette": "amenity:toilets", "geldautomat": "amenity:atm", "bank": "amenity:bank", "restaurant": "amenity:restaurant",
@@ -212,10 +213,12 @@ def in_words(step: dict, how: str, target: str) -> str:
     return SIDES[side] + on
 
 
-def way(words: str | dict, here: dict, how: str = "foot") -> dict:
+def way(words: str | dict, here: dict, how: str = "foot", when: str = "", arrive: bool = False) -> dict:
     """The way from where the user is: length, time, the line for the map, and every step in words. words: or the place itself."""
     how = how if how in HOW else "foot"
     to = words if isinstance(words, dict) else find(words, here)[0]
+    if how == "transit":
+        return ride(to, here, when, arrive) or {**way(to, here), "note": "Mit Bus und Bahn finde ich dahin gerade keine Verbindung, deshalb zu Fuß. "}
     ends = quote(f"{here['lon']},{here['lat']};{to['lon']},{to['lat']}", safe=",;")
     route = fetch(f"{WAYS}{how}/route/v1/driving/{ends}", overview="full", geometries="geojson", steps="true")["routes"][0]
     steps = []
@@ -229,9 +232,106 @@ def way(words: str | dict, here: dict, how: str = "foot") -> dict:
             "line": [[round(lat, 6), round(lon, 6)] for lon, lat in route["geometry"]["coordinates"]]}
 
 
+def unfold(points: str, precision: int) -> list[list[float]]:
+    """A line as the timetable sends it: Google's polyline, differences packed into letters."""
+    line, spot, number, shift = [], [0, 0], 0, 0
+    for letter in points:
+        number |= (ord(letter) - 63 & 31) << shift
+        shift += 5
+        if ord(letter) < 95:
+            axis = len(line) % 2
+            spot[axis] += ~(number >> 1) if number & 1 else number >> 1
+            line.append(round(spot[axis] / 10 ** precision, 6))
+            number = shift = 0
+    return [line[i:i + 2] for i in range(0, len(line) - 1, 2)]
+
+
+def moment(text: str) -> datetime:
+    """A time of the timetable as the clock here shows it."""
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone()
+
+
+def late(planned: str, real: str) -> int:
+    return round((moment(real) - moment(planned)).total_seconds() / 60)
+
+
+def line_name(leg: dict) -> str:
+    """"S5" says it all, "Bus 100" needs its kind."""
+    name = str(leg.get("displayName") or leg.get("routeShortName") or "")
+    kind = {"BUS": "Bus", "COACH": "Fernbus", "TRAM": "Tram", "FERRY": "Fähre", "SUBWAY": "U-Bahn"}.get(leg["mode"], "Zug")
+    return name if re.match(r"[A-Za-z]", name) else f"{kind} {name}".strip()
+
+
+def ride(to: dict, here: dict, when: str = "", arrive: bool = False) -> dict | None:
+    """The way by bus and train with the delays of right now, like way(). when: "2026-12-31T08:00" on the clock here. None: nothing goes there."""
+    query = {"time": datetime.fromisoformat(when).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "arriveBy": str(arrive).lower()} if when else {}
+    trips = [t for t in fetch(f"{TIMETABLE}v5/plan", fromPlace=f"{here['lat']},{here['lon']}", toPlace=f"{to['lat']},{to['lon']}", numItineraries=4, **query)["itineraries"]
+             if any(leg["mode"] != "WALK" for leg in t["legs"]) and not any(leg.get("cancelled") for leg in t["legs"])]
+    if not trips:
+        return None
+    best = max(trips, key=lambda t: t["startTime"]) if arrive else min(trips, key=lambda t: (t["endTime"], t["transfers"]))
+    steps, line, rides = [], [], []
+    for leg in best["legs"]:
+        points = unfold(leg["legGeometry"]["points"], leg["legGeometry"]["precision"])
+        length = sum(meters({"lat": a[0], "lon": a[1]}, {"lat": b[0], "lon": b[1]}) for a, b in zip(points, points[1:], strict=False))
+        line += points
+        start = {"meters": length, "lat": leg["from"]["lat"], "lon": leg["from"]["lon"]}
+        if leg["mode"] == "WALK":
+            if length > 60 or not steps:
+                steps.append({**start, "text": f"zu Fuß {'zum Ziel' if leg['to']['name'] == 'END' else 'zu ' + leg['to']['name']}"})
+            continue
+        track = leg["from"].get("track")
+        one = {"line": line_name(leg), "from": leg["from"]["name"], "to": leg["to"]["name"], "towards": leg.get("headsign") or leg["to"]["name"], "at": f"{moment(leg['startTime']):%H:%M}",
+               "late": late(leg["scheduledStartTime"], leg["startTime"]), "track": f", Gleis {track}" if track and leg["mode"] not in {"BUS", "TRAM"} else ""}
+        rides.append(one)
+        more = f", {one['late']} Minuten später" if one["late"] > 1 else ""
+        steps.append({**start, "text": f"um {one['at']} {one['line']} Richtung {one['towards']}{one['track']}{more}"})
+        steps.append({"meters": 0, "lat": leg["to"]["lat"], "lon": leg["to"]["lon"], "text": f"aussteigen: {one['to']}, {moment(leg['endTime']):%H:%M}"})
+    steps.append({"meters": 0, "lat": to["lat"], "lon": to["lon"], "text": f"Sie sind da: {to['name']}"})
+    later = sorted({f"{moment(next(leg for leg in t['legs'] if leg['mode'] != 'WALK')['startTime']):%H:%M}" for t in trips if t["startTime"] > best["startTime"]})
+    return {"to": to, "how": "transit", "meters": sum(s["meters"] for s in steps), "minutes": max(1, round(best["duration"] / 60)), "steps": steps, "line": line, "rides": rides,
+            "leaves": f"{moment(best['startTime']):%H:%M}", "arrives": moment(best["endTime"]).timestamp(), "later": later}
+
+
+def told_ride(found: dict) -> str:
+    def one(r: dict) -> str:
+        more = f", heute {r['late']} Minuten später," if r["late"] > 1 else ""
+        return f"um {r['at']} Uhr {r['line']} Richtung {r['towards']}{r['track']}{more} bis {r['to']}"
+
+    first = found["steps"][0]
+    walk = f"Um {found['leaves']} Uhr losgehen zu {found['rides'][0]['from']}, dann " if first["text"].startswith("zu Fuß") and first["meters"] > 60 else f"Ab {found['rides'][0]['from']} "
+    after = f" Danach fährt wieder etwas um {found['later'][0]} Uhr." if found["later"] else ""
+    return f"{found['to']['name']}: {walk}{', dort '.join(map(one, found['rides']))}. Sie sind um {datetime.fromtimestamp(found['arrives']):%H:%M} Uhr da, Sir.{after}"
+
+
+RIDES = {"bus": {"BUS", "COACH"}, "tram": {"TRAM"}, "strassenbahn": {"TRAM"}, "straßenbahn": {"TRAM"}, "u-bahn": {"SUBWAY"}, "s-bahn": {"SUBURBAN"}}
+
+
+def departures(words: str, here: dict | None, kind: str = "") -> dict:
+    """What leaves next, from a stop or from around the user. kind: a word of RIDES, or "zug" and "bahn" for everything on rails."""
+    at = find(words, here)[0] if words else here
+    modes = RIDES.get(kind.casefold())
+    found, now = [], datetime.now().astimezone()
+    for one in fetch(f"{TIMETABLE}v5/stoptimes", center=f"{at['lat']},{at['lon']}", radius=500, n=40, language="de")["stopTimes"]:
+        spot = one["place"]
+        if spot.get("cancelled") or not spot.get("departure") or modes and one["mode"] not in modes or kind and not modes and one["mode"] in {"BUS", "COACH", "TRAM"}:
+            continue
+        wait = round((moment(spot["departure"]) - now).total_seconds() / 60)
+        track = f", Gleis {spot['track']}" if spot.get("track") and one["mode"] not in {"BUS", "TRAM"} else ""
+        if wait >= 0:
+            found.append({"stop": spot["name"], "line": line_name(one), "towards": one["headsign"], "in": wait, "text": f"{moment(spot['departure']):%H:%M} {line_name(one)} nach {one['headsign']}{track}"
+                          + (f" (+{delay})" if (delay := late(spot["scheduledDeparture"], spot["departure"])) > 1 else "")})
+    if not found:
+        raise ValueError("nothing leaves there soon")
+    said = ", ".join(f"{d['line']} nach {d['towards']} " + (f"in {d['in']} Minuten" if d["in"] > 1 else "jetzt gleich") for d in found[:3])
+    return {"title": found[0]["stop"], "lines": [d["text"] for d in found[:12]], "text": f"Ab {found[0]['stop']}: {said}."}
+
+
 def told(found: dict) -> str:
     """A way in the words Jarvis says."""
+    if found["how"] == "transit":
+        return told_ride(found)
     first = ", dann nach ".join([found["steps"][0]["text"], *(f"{far(before['meters'])} {step['text']}" for before, step in zip(found["steps"], found["steps"][1:3], strict=False))])
     to = found["to"]
     at = f" in {to['address']}" if to["address"] and to["address"] != to["name"] else ""
-    return f"{to['name']}{at}: {far(found['meters'])}, {HOW[found['how']]} etwa {found['minutes']} Minute{'n' if found['minutes'] > 1 else ''}. Zuerst {first}."
+    return f"{found.get('note', '')}{to['name']}{at}: {far(found['meters'])}, {HOW[found['how']]} etwa {found['minutes']} Minute{'n' if found['minutes'] > 1 else ''}. Zuerst {first}."

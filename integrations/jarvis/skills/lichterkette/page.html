@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<style>html, body { margin: 0; height: 100%; overflow: hidden; background: none; } canvas { display: block; width: 100%; height: 100%; }</style>
+<canvas></canvas>
+<script>
+const canvas = document.querySelector("canvas"), ink = canvas.getContext("2d"), calm = matchMedia("(prefers-reduced-motion: reduce)");
+const COLOURS = ["#ff4d4d", "#ffc94d", "#4dff88", "#4dc3ff", "#d27bff", "#ff8ad8"];
+let lamps = [], wire = [], loud = 0, state = "idle";
+function hang() {
+  const w = canvas.width = innerWidth * devicePixelRatio, h = canvas.height = innerHeight * devicePixelRatio, k = devicePixelRatio;
+  lamps = []; wire = [];
+  // Along each edge the wire sags between its nails.
+  const edge = (x0, y0, x1, y1, inX, inY) => {
+    const length = Math.hypot(x1 - x0, y1 - y0), bows = Math.max(2, Math.round(length / (190 * k)));
+    for (let i = 0; i < bows; i++) for (let n = 0; n <= 6; n++) {
+      const t = (i + n / 6) / bows, sag = 4 * (n / 6) * (1 - n / 6) * 20 * k;
+      const point = [x0 + (x1 - x0) * t + inX * (6 * k + sag), y0 + (y1 - y0) * t + inY * (6 * k + sag)];
+      wire.push(point);
+      if (n < 6) lamps.push({ at: point, colour: COLOURS[lamps.length % COLOURS.length], phase: lamps.length * 1.7 });
+    }
+  };
+  edge(0, 0, w, 0, 0, 1); edge(w, 0, w, h, -1, 0); edge(w, h, 0, h, 0, -1); edge(0, h, 0, 0, 1, 0);
+}
+function draw(now) {
+  const k = devicePixelRatio, t = now / 1000;
+  loud += ((state === "speak" ? 1 : state === "listen" ? 0.5 : 0) - loud) * 0.06;
+  ink.clearRect(0, 0, canvas.width, canvas.height);
+  ink.strokeStyle = "rgba(60, 90, 60, .9)"; ink.lineWidth = 1.5 * k; ink.beginPath();
+  wire.forEach(([x, y], i) => ink[i ? "lineTo" : "moveTo"](x, y)); ink.stroke();
+  for (const { at: [x, y], colour, phase } of lamps) {
+    const light = calm.matches ? 0.8 : 0.45 + 0.35 * Math.sin(t * (1.1 + loud * 5) + phase) + 0.2 * loud;
+    const glow = ink.createRadialGradient(x, y, 0, x, y, 17 * k);
+    glow.addColorStop(0, colour); glow.addColorStop(0.25, `${colour}99`); glow.addColorStop(1, `${colour}00`);
+    ink.globalAlpha = Math.max(0.15, light); ink.fillStyle = glow; ink.fillRect(x - 17 * k, y - 17 * k, 34 * k, 34 * k);
+    ink.globalAlpha = 1; ink.fillStyle = "#fff"; ink.beginPath(); ink.arc(x, y, (1.6 + light) * k, 0, 7); ink.fill();
+  }
+  if (calm.matches) setTimeout(() => requestAnimationFrame(draw), 1000); else setTimeout(() => requestAnimationFrame(draw), 30);
+}
+addEventListener("resize", hang);
+addEventListener("message", ({ data }) => { state = data.state ?? state; });
+hang(); requestAnimationFrame(draw);
+</script>

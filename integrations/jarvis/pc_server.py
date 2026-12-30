@@ -306,10 +306,17 @@ def jarvis_show(what: str) -> str:
 
 
 @mcp.tool()
-def jarvis_way(to: str, how: str = "foot") -> str:
+def jarvis_way(to: str, how: str = "foot", when: str = "", arrive: bool = False) -> str:
     """The way from where the user is right now, on a map and step by step. to: an address, a place or a kind of place ("Hauptbahnhof",
-    "nächste Apotheke", "Nummer 2" of the places on the map). how: "foot", "bike" or "car"."""
-    return shown("way", to, how)
+    "nächste Apotheke", "Nummer 2" of the places on the map). how: "foot", "bike", "car" or "transit" (bus and train, with the delays of right now).
+    Only for transit, when: another time than now, "2026-12-31T08:00"; arrive: true if the user has to BE there then."""
+    return shown("way", to, how, when=when, arrive=arrive)
+
+
+@mcp.tool()
+def jarvis_departures(stop: str = "", kind: str = "") -> str:
+    """The next buses and trains with their delays. stop: a station or stop, or empty for the ones around the user. kind: "Bus", "Tram", "U-Bahn", "S-Bahn", "Zug" or empty."""
+    return shown("departures", stop, kind)
 
 
 @mcp.tool()
@@ -320,9 +327,37 @@ def jarvis_map(what: str = "", view: str = "") -> str:
     return shown("map", what, view)
 
 
-def shown(kind: str, what: str, how: str = "") -> str:
+@mcp.tool()
+def jarvis_self(what: str, how: str) -> str:
+    """Yourself. what: "window" (how: "geh nach oben links", "mach dich größer", "werde zur Kugel", "öffne dich", "versteck dich"), "color" (how: "blau", "normale Farbe"), "learn" (a new ability,
+    decoration or panel for your own window, how: what it shall do, all details), "know" (read up on a topic and remember it, how: the topic), "manner" (how you behave or talk from now on, how: "antworte kürzer"),
+    "look" (colours, sizes, what is visible in your window, how: what shall change), "skill" (how: "Lichterkette aus", "Gewohnheitstracker an", "Video zu GIF"), "routine" (how: "Wenn ich sage ..., dann öffne ... und ...")."""
+    return himself(what, how)
+
+
+@mcp.tool()
+def jarvis_picture(prompt: str, film: bool = False) -> str:
+    """Paint a new picture, or film=true: a short film. Also from the photo or picture the user means with "daraus", or the last picture once more with changes. prompt: everything the user wants, in full sentences.
+    A picture that exists already: jarvis_show. Never real people."""
+    return himself("film" if film else "picture", prompt)
+
+
+@mcp.tool()
+def jarvis_know(question: str, mail: bool = False) -> str:
+    """Quick facts: "Wetter morgen in Berlin", "Nachrichten", "50 Dollar in Euro", "Bundesliga Tabelle", "Radio 1LIVE", "Radio aus", "wie spät ist es in Tokio", "wie lange bis Ostern". mail=true: the user's newest mails."""
+    return himself("mail" if mail else "fact", question)
+
+
+def himself(what: str, how: str) -> str:
     try:
-        return call_face("/show", {"kind": kind, "what": what, "how": how})["result"]
+        return call_face("/do", {"what": what, "how": how})["result"]
+    except (OSError, KeyError):
+        return NO_WINDOW
+
+
+def shown(kind: str, what: str, how: str = "", **more) -> str:
+    try:
+        return call_face("/show", {"kind": kind, "what": what, "how": how, **more})["result"]
     except (OSError, KeyError):
         return NO_WINDOW
 

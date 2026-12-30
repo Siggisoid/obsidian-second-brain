@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="de">
+<meta charset="utf-8">
+<style>
+:root { --accent: #ffd993; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: none; color: #f4efe6; font: 15px/1.4 system-ui, sans-serif; }
+main { height: 100%; display: flex; flex-direction: column; padding: 14px 16px; background: rgb(16 17 20 / .8); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 12px; }
+header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+h1 { margin: 0; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); font-weight: 600; } #sum { font-size: 22px; font-variant-numeric: tabular-nums; }
+ul { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; } li { display: flex; align-items: center; gap: 4px; border-top: 1px solid rgb(255 255 255 / .08); }
+li label { flex: 1; display: flex; gap: 10px; align-items: center; padding: 8px 0; cursor: pointer; overflow-wrap: anywhere; } li small { color: #a9a294; white-space: nowrap; }
+input[type=checkbox] { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+form { display: flex; gap: 6px; margin-top: 8px; } form input { flex: 1; min-width: 0; font: inherit; color: inherit; background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .15); border-radius: 8px; padding: 6px 10px; }
+button { font: inherit; color: var(--accent); background: none; border: 1px solid transparent; border-radius: 8px; padding: 4px 9px; cursor: pointer; } form button { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; } p { color: #a9a294; margin: 8px 0; }
+</style>
+<main><header><h1>Gewohnheiten</h1><span id="sum" role="status"></span></header><ul></ul>
+<form><input aria-label="Neue Gewohnheit" placeholder="Neue Gewohnheit" maxlength="40"><button aria-label="Hinzufügen">+</button></form></main>
+<script>
+const $ = (s) => document.querySelector(s);
+let habits = []; // { name, days: ["2026-12-31", ...] }
+const day = (back = 0) => { const d = new Date(); d.setDate(d.getDate() - back); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const streak = ({ days }) => { let n = 0; for (let back = days.includes(day()) ? 0 : 1; days.includes(day(back)); back++) n++; return n; };
+const plain = (text) => text.toLowerCase().replace(/^(?:den|die|das|mein|meine|meinen) /, "").trim();
+const find = (name) => habits.find((h) => plain(h.name) === plain(name)) ?? habits.find((h) => plain(h.name).includes(plain(name)) || plain(name).includes(plain(h.name)));
+function change() { parent.postMessage({ save: habits }, "*"); draw(); }
+function tick(habit, on) { habit.days = habit.days.filter((d) => d !== day()).slice(-400); if (on) habit.days.push(day()); change(); }
+function add(name) { name = name.trim().slice(0, 40); if (!name || find(name)?.name.toLowerCase() === name.toLowerCase()) return false; habits.push({ name: name[0].toUpperCase() + name.slice(1), days: [] }); change(); return true; }
+function draw() {
+  $("#sum").textContent = habits.length ? `${habits.filter((h) => h.days.includes(day())).length}/${habits.length}` : "";
+  $("ul").replaceChildren(...habits.map((habit) => {
+    const row = document.createElement("li"), label = document.createElement("label"), box = document.createElement("input"), many = document.createElement("small"), off = document.createElement("button"), n = streak(habit);
+    box.type = "checkbox"; box.checked = habit.days.includes(day()); box.onchange = () => tick(habit, box.checked);
+    many.textContent = n ? `${n} ${n === 1 ? "Tag" : "Tage"}` : ""; off.type = "button"; off.textContent = "\u00d7"; off.setAttribute("aria-label", `${habit.name} entfernen`);
+    off.onclick = () => { habits = habits.filter((h) => h !== habit); change(); };
+    label.append(box, habit.name); row.append(label, many, off); return row;
+  }));
+  if (!habits.length) $("ul").append(Object.assign(document.createElement("p"), { textContent: "Noch nichts da. Sag zum Beispiel: Neue Gewohnheit Sport." }));
+}
+$("form").onsubmit = (e) => { e.preventDefault(); if (add($("form input").value)) $("form input").value = ""; };
+addEventListener("message", ({ data }) => {
+  if (data.color) document.documentElement.style.setProperty("--accent", data.color);
+  if (Array.isArray(data.notes)) { habits = data.notes; draw(); }
+  if (!data.said) return;
+  const [text, ...parts] = data.said, name = parts.find(Boolean) ?? "", habit = find(name), say = (words) => parent.postMessage({ say: words }, "*");
+  if (/^neue/.test(text)) return say(add(name) ? `${name} steht jetzt auf Ihrer Liste, Sir.` : `${name} steht schon da, Sir.`);
+  if (!habit) return say(`${name} steht nicht bei Ihren Gewohnheiten, Sir.`);
+  if (/^(?:streich|lösch)/.test(text)) { habits = habits.filter((h) => h !== habit); change(); return say(`${habit.name} ist gestrichen, Sir.`); }
+  tick(habit, true);
+  const n = streak(habit);
+  say(n > 1 ? `Abgehakt, Sir. Das war der ${n}. Tag in Folge.` : "Abgehakt, Sir.");
+});
+setInterval(draw, 60000); draw();
+</script>
+</html>

@@ -18,6 +18,7 @@ import hashlib
 import http.server
 import io
 import json
+import re
 import sys
 import tempfile
 import threading
@@ -38,7 +39,9 @@ WHO = ("https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/7829d
        "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b")
 
 engine = TTS(auto_download=True, intra_op_num_threads=4)  # more threads are slower
-style = engine.get_voice_style(sys.argv[1] if len(sys.argv) > 1 else "M5")
+style, speed = engine.get_voice_style(sys.argv[1]), float(sys.argv[2])
+ENGLISH = re.compile(r"\b(?:the|is|are|and|you|of|it|your|i|what|with|this|have)\b", re.I)
+GERMAN = re.compile(r"\b(?:der|die|das|ist|sind|und|sie|ich|ein|eine|nicht|mit|es|sir)\b", re.I)
 speaking, listening = threading.Lock(), threading.Lock()
 
 
@@ -61,7 +64,7 @@ def wav(text: str) -> bytes:
 @functools.lru_cache(200)  # "Lauter." comes often
 def made(text: str) -> bytes:
     with tempfile.TemporaryDirectory() as folder:
-        sound, _ = engine.synthesize(text, voice_style=style, total_steps=STEPS, lang="de")
+        sound, _ = engine.synthesize(text, voice_style=style, total_steps=STEPS, speed=speed, lang="en" if len(ENGLISH.findall(text)) > len(GERMAN.findall(text)) else "de")
         path = Path(folder) / "a.wav"
         engine.save_audio(sound, str(path))
         return path.read_bytes()
@@ -95,7 +98,13 @@ class Voice(http.server.BaseHTTPRequestHandler):
         if "Origin" in self.headers:  # only start.py, never a web page
             return self.send_error(403)
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        if self.path == "/who":
+        if self.path == "/style":  # another voice or another speed, from the next sentence on
+            global style, speed
+            given = json.loads(body)
+            style, speed = engine.get_voice_style(given["voice"]), float(given["speed"])
+            made.cache_clear()
+            kind, answer = "application/json", b"{}"
+        elif self.path == "/who":
             kind, answer = "application/json", json.dumps(voiceprint(body)).encode()
         else:
             kind, answer = "audio/wav", wav(body.decode("utf-8")[:MAX_CHARS])

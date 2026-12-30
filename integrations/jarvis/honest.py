@@ -81,6 +81,7 @@ LIKELY = [(re.compile(words, re.I), tool) for words, tool in [
     (r"\bwird\b.{0,120}\b(?:erstellt|gebaut|aktualisiert|korrigiert|angepasst|geändert|ergänzt)\b", "jarvis_make with improve=true and the wish in task, or the tool that changes the list or note"),
     (r"\b(?:tabelle|dokument|präsentation|web ?seite|programm|spiel)\b.{0,60}\b(?:mach|erstell|bau|schreib|bastel)", "jarvis_make with everything I want in task"),
     (r"\bsortier|räum\w*\b.*\bauf\b|\baufräum", "pc_list_files, then pc_new_folder and pc_move_file, one call for each file"),
+    (r"\b(?:bus|busse|bahn|zug|züge|straßenbahn|tram|haltestelle|abfahrt)\b", 'jarvis_way(to, how="transit") for a trip, jarvis_departures for what leaves next'),
     (r"\broute\b|\bmaps\b", 'pc_open("https://www.google.com/maps/dir/?api=1&destination=PLACE&travelmode=driving"), or bicycling, walking, transit'),
     (r"\b(?:frag|such|öffne|geh|mach|gib)\w*\b.*(?:chat ?gpt|tsch[äa]tt)", 'pc_open("https://chatgpt.com/?q=THE+QUESTION")'),
     (r"\böffne\w*\b|\bmach\w*\b.{0,40}\bauf\b", "pc_open(target), a program, a file or a full https:// address"),

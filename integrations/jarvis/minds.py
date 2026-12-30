@@ -50,7 +50,8 @@ HEARD = {  # the speech recognition writes them by ear
     "mistral": r"mistrale?", "deepseek": r"deep ?s[ei]+[ck]k?|diep ?s[ie]+k", "grok": r"gr[oa]c?[kq]|krock?", "openrouter": r"open ?(?:router|ruter)",
     OWN: r"jarvis|(?:dein\w*|jarvis|die|der|das) eigene\w*(?: ki| gehirn| modell| kopf)?|(?:die |der |das )?lokale\w*(?: ki| modell)?|dich selbst|dir selbst|dich|(?:die )?normale(?: ki)?|qwen|ollama",
 }
-COLOURS = {"rot": "#ff4a2e", "orange": FIRE, "gelb": "#ffe14a", "grün": "#4dff88", "türkis": "#3dffe0", "blau": ICE, "lila": "#b07bff", "violett": "#b07bff",
+COLOURS = {"hellblau": "#9fd8ff", "dunkelblau": "#3d6bff", "königsblau": "#3d6bff", "hellgrün": "#a6ff8a", "mintgrün": "#8affc9", "mint": "#8affc9", "neongrün": "#39ff14", "hellrot": "#ff7a66", "dunkelrot": "#ff1f3d",
+           "magenta": "#ff3de8", "cyan": "#3df2ff", "bernstein": "#ffb52e", "rot": "#ff4a2e", "orange": FIRE, "gelb": "#ffe14a", "grün": "#4dff88", "türkis": "#3dffe0", "blau": ICE, "lila": "#b07bff", "violett": "#b07bff",
            "pink": "#ff6ad5", "rosa": "#ff9ade", "weiß": "#ffffff", "silber": "#dfe8f2", "gold": GOLD, "golden": GOLD}
 SWITCH = re.compile(r"(?:umge)?(?:wechs|switch|schalt|stell)\w*|umschalten|umstellen|nimm|nehmen|be?nutz\w*|verwend\w*|zurück|aktivier\w*|übernimmt|übernehmen")
 SMALL = set("jarvis sir hey bitte ok okay und jetzt dann kannst könntest du dich mal nee nein doch komm so also ach ich will möchte dass wieder lieber einfach um rüber auf zu zur zum "
@@ -58,6 +59,10 @@ SMALL = set("jarvis sir hey bitte ok okay und jetzt dann kannst könntest du dic
 RENAME = [re.compile(p, re.I) for p in (r"(?:nenne?|benenne?) (?P<who>.+?) (?:jetzt |bitte |ab jetzt |mal )*(?:in |um in |um zu )?(?P<name>[\w-]+)(?: um)?",
                                         r"(?P<who>.+?) soll (?:ab )?(?:jetzt |sofort )?(?P<name>[\w-]+) heißen",
                                         r"gib (?P<who>.+?) den namen (?P<name>[\w-]+)")]
+
+
+def usual(key: str) -> str:
+    return GOLD if key == OWN else ICE if key in {CLAUDE, "anthropic"} else FIRE
 
 
 def norm(text: str) -> str:
@@ -79,8 +84,7 @@ def known(data: dict) -> dict[str, dict]:
     looks, out = data.get("looks", {}), {}
     for key in ids:
         mind = data.get("minds", {}).get(key, {})
-        colour = GOLD if key == OWN else ICE if key in {CLAUDE, "anthropic"} else FIRE
-        out[key] = {"name": NAMES.get(key) or mind["name"], "color": colour, "hud": True, "model": mind.get("model", ""), **looks.get(key, {})}
+        out[key] = {"name": NAMES.get(key) or mind["name"], "color": usual(key), "hud": True, "model": mind.get("model", ""), **looks.get(key, {})}
     return out
 
 
@@ -123,9 +127,18 @@ def wish(text: str, data: dict) -> tuple[str, str, str] | None:
             if words[-1] not in SMALL:
                 break
             words.pop()
+    if re.fullmatch(r"(?:(?:mach\w*|nimm|zeig\w*|zurück zu[rm]?|wieder|bitte|jetzt|die|der|deine|in) )*(?:normale|alte|ursprüngliche|eigentliche)[rn]? farbe(?: wieder| zurück| an)*", said):
+        return "color", active(data), usual(active(data))
+    if re.fullmatch(r"(?:(?:mach\w*|nimm|zeig\w*|ich will|bitte|jetzt|mal|dir|eine) )*(?:andere|neue|nächste) farbe(?: bitte| an)*|(?:wechsle?|änder\w*) (?:mal |bitte )*(?:die |deine )?farbe", said):
+        shades = list(dict.fromkeys(COLOURS.values()))
+        now = known(data)[active(data)]["color"]
+        return "color", active(data), shades[(shades.index(now) + 1) % len(shades) if now in shades else 0]
+    if hit := re.fullmatch(r"(?:(?:und|jetzt|bitte|die|deine|farbe|kugel|in|leuchte|leucht|nimm|mach|mache|färbe?|soll) )+(\w+?)(?:e[rsn]?)?(?: bitte| jetzt| sein| werden| leuchten| haben)*", said):
+        if hit[1] in COLOURS:
+            return "color", active(data), COLOURS[hit[1]]
     if (colour := next((c for c in COLOURS if re.search(rf"\b{c}\w{{0,2}}\b", said)), None)) and re.match(r"(?:mach|färb|änder|stell|zeig|werd|\w+ soll)\w*\b", said):
         who = re.sub(rf"\b{colour}\w{{0,2}}\b.*", "", re.sub(r"^\w+ ", "", said)) if not re.match(r"\w+ soll", said) else said.split()[0]
-        who = re.sub(r"\b(?:die|deine|dein|den|das|farbe|aussehen|stil|style|design|von|auf|zu|in|mal|bitte|jetzt|ganz|komplett|soll|werden|sein)\b", "", who)
+        who = re.sub(r"\b(?:die|deine|dein|den|das|farbe|aussehen|stil|style|design|von|auf|zu|in|kugel|leuchten|mal|bitte|jetzt|ganz|komplett|soll|werden|sein)\b", "", who)
         who = " ".join(who.split())
         key = active(data) if who in {"", "dich", "du", "dir", "um"} else find(who, data)
         if key in known(data) and (who or re.search(r"\bdeine?\b|\bwerd", said)):
