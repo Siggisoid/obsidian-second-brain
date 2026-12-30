@@ -29,6 +29,7 @@ TO_OTHERS = re.compile(rf"(?:(?:ja|nein|hey|ey|okay|du|warte)[ ,]+)*{PEOPLE}\s*[
 CHOICE = re.compile(r"(?:(?:ja|nein|nee|nö|jo|okay|ok|gerne|genau|klar|bitte|doch|lieber|das|die|der|den|dem|erste[nrs]?|zweite[nrs]?|dritte[nrs]?|letzte[nrs]?|beide[ns]?|andere[nrs]?|an|um|morgen|heute|keine?[nrs]?)\b[ ,.!]*)+"
                     r"(?:[\w:]+[ .!]*){0,3}", re.I)
 FIX = re.compile(r"(?:nein|nee|nö|falsch|das ist falsch|stimmt nicht)[ ,]+(?:.*\b(?:meinte?|wieder|andere[nrs]?|nicht das|sondern|lieber|mach|nimm|öffne)\b)", re.I)
+ORDER = re.compile(r"(?:(?:und|dann|okay|ok|bitte|jetzt|ach) )*(?:merk dir|erinner\w* mich|weck mich|öffne|google|lies mir|nächstes lied|wie spät ist|wie lange (?:noch )?bis)\b", re.I)
 
 
 def plain(text: str, last: str) -> bool | None:
@@ -36,7 +37,7 @@ def plain(text: str, last: str) -> bool | None:
     said = text.strip()
     if ABOUT_HIM.match(said) and not said.endswith("?") or TO_OTHERS.match(said):
         return False
-    if last.rstrip().endswith("?") and CHOICE.fullmatch(said) or FIX.match(said):
+    if last.rstrip().endswith("?") and CHOICE.fullmatch(said) or FIX.match(said) or ORDER.match(said):
         return True
     return None
 

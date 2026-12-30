@@ -1406,7 +1406,7 @@ def test_the_phone_keeps_the_names_of_pjsua():
 
 
 def test_he_knows_when_he_is_not_meant(face, monkeypatch):
-    for text, last, sure in [("Er soll nicht die ganze Zeit reden.", "Gut.", False), ("Mama, wann gibt es Essen?", "Gut.", False), ("Komm mal her, Papa!", "Gut.", False), ("Ruf Mama an.", "Gut.", None),
+    for text, last, sure in [("Er soll nicht die ganze Zeit reden.", "Gut.", False), ("Mama, wann gibt es Essen?", "Gut.", False), ("Komm mal her, Papa!", "Gut.", False), ("Ruf Mama an.", "Gut.", None), ("Merk dir, dass ich ein Kabel brauche.", "Gut.", True),
                              ("Das zweite.", "Welches meinen Sie?", True), ("Nee, lass mal.", "Noch einen Witz?", True), ("Nein, ich meinte Spotify.", "Discord ist offen.", True),
                              ("Das zweite.", "Discord ist offen.", None), ("Wie warm ist es?", "Gut.", None), ("Kann er das auch wieder schließen?", "Gut.", None)]:
         assert meant.plain(text, last) is sure, text
