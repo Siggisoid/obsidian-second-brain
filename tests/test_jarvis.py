@@ -1822,6 +1822,23 @@ def test_the_phone_is_found_again_and_no_emulator_is_taken_for_it(android, monke
     assert android.sent[-1] == "-s 100.64.0.7:5555 shell input keyevent 3"
 
 
+def test_a_phone_in_another_network_is_connected_too(android, monkeypatch):
+    android.says = {"devices": "emulator-5554\tdevice\nR58N\tdevice\n", "getprop": "SM-A536B\n", "ip route": "10.0.0.0/8 dev rmnet0 src 10.9.8.7\n"}
+    monkeypatch.setattr(mobile, "elsewhere", lambda: ["100.64.0.7:5555"])
+    was = mobile.adb
+
+    def adb(*args, timeout=20):
+        if args == ("connect", "10.9.8.7:5555"):
+            raise mobile.subprocess.TimeoutExpired("adb", timeout)
+        return "connected to 100.64.0.7:5555" if args == ("connect", "100.64.0.7:5555") else was(*args)
+
+    monkeypatch.setattr(mobile, "adb", adb)
+    assert mobile.android_account({}) == {"name": "SM-A536B", "address": "100.64.0.7:5555"} and "-s R58N tcpip 5555" in android.sent
+    android.says["devices"] = "emulator-5554\tdevice\n"
+    with pytest.raises(ValueError, match="kein Handy"):
+        mobile.android_account({})
+
+
 def test_on_the_phone_he_taps_what_the_phone_names(android, monkeypatch):
     picture = b"\x89PNG" + bytes(12) + (1000).to_bytes(4, "big") + (2000).to_bytes(4, "big")
     monkeypatch.setattr(mobile.subprocess, "run", lambda *args, **more: type("Done", (), {"stdout": picture}))

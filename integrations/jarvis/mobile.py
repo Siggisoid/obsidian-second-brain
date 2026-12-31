@@ -79,7 +79,7 @@ def devices() -> dict[str, str]:
 
 
 def android_account(given: dict) -> dict:
-    """Connect a phone: by its pairing code, or by the cable once and by Wi-Fi from then on."""
+    """Connect a phone: by its pairing code or by the cable once, and from then on by Wi-Fi or, from anywhere, by Tailscale."""
     address, code = str(given.get("address", "")).strip(), re.sub(r"\D", "", str(given.get("code", "")))
     if address or code:
         if not re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}", address) or len(code) != 6:
@@ -90,15 +90,22 @@ def android_account(given: dict) -> dict:
         if open_at := re.search(rf"{re.escape(host)}:\d+", "\n".join(line for line in adb("mdns", "services").splitlines() if "connect" in line)):
             adb("connect", open_at[0])
     seen = devices()
-    name = next((d for d, state in seen.items() if state == "device"), None)
+    name = next((d for d, state in seen.items() if state == "device" and not d.startswith(("emulator-", "127.0.0.1"))), None)
     if not name:
         raise ValueError("Am Handy fragt gerade ein Fenster nach USB-Debugging. Tipp dort auf Zulassen und dann hier noch einmal." if "unauthorized" in seen.values()
                          else "Ich sehe kein Handy. Ist USB-Debugging an und das Kabel steckt?")
     model = adb("-s", name, "shell", "getprop", "ro.product.model").strip()
-    if not re.search(r":\d+$|^emulator-|_adb-tls", name) and (ip := re.search(r"\bsrc (\d+(?:\.\d+){3})", adb("-s", name, "shell", "ip", "route"))):
+    if not name.endswith(":5555"):
+        at_home = [f"{ip}:5555" for ip in re.findall(r"\bsrc (\d+(?:\.\d+){3})", adb("-s", name, "shell", "ip", "route"))]
         adb("-s", name, "tcpip", "5555")  # from now on without the cable, until the phone restarts
-        if "connected" in adb("connect", f"{ip[1]}:5555"):
-            name = f"{ip[1]}:5555"
+        time.sleep(2)  # its side starts anew
+        for address in [*at_home, *(a for a in elsewhere() if a.endswith(":5555"))]:
+            try:
+                if "connected" in adb("connect", address, timeout=8):
+                    name = address
+                    break
+            except subprocess.TimeoutExpired:  # not in the same network
+                continue
     return {"name": model or "Android", "address": name}
 
 
