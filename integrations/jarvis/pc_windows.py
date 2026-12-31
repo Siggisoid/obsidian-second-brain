@@ -101,7 +101,7 @@ def browser(name: str) -> str:
 
 
 def main_memory() -> tuple[int, int]:
-    """How much of it is taken, in percent, and the bytes a program can still get: of the memory itself, and of what Windows promises to all programs together."""
+    """How much of it is taken, in percent, and how many bytes are free."""
     import ctypes
 
     class Memory(ctypes.Structure):
@@ -109,7 +109,7 @@ def main_memory() -> tuple[int, int]:
 
     memory = Memory(ctypes.sizeof(Memory))
     ctypes.WinDLL("kernel32").GlobalMemoryStatusEx(ctypes.byref(memory))
-    return memory.percent, min(memory.rest[1], memory.rest[3])
+    return memory.percent, memory.rest[1]
 
 
 def load() -> dict:

@@ -48,11 +48,11 @@ FOLDER = Path(sys.argv[1]).resolve() if len(sys.argv) > 2 else Path.cwd()
 OLLAMA = "http://127.0.0.1:11434/api/"
 FACE = "http://127.0.0.1:5173"
 MODELS = [os.environ.get("JARVIS_MAKER_MODEL", ""), "qwen4:35b-a3b", "qwen3.5:9b", "qwen3.5:4b"]  # the first one that is installed and fits into the memory
-SHAPERS = [MODELS[0], *MODELS[2:], MODELS[1]]  # quick ones first: many drafts beat a long thought
 CONTEXT, LONGEST = 49152, 24576  # LONGEST: one step with all its thinking, a dragon alone needs 17000
 KEEP = 90_000  # letters of the talk that stay; older steps are dropped
 HOURS, STEPS = 12, 400
 STEP_SECONDS = 3600
+PATIENCE = 3 * 3600  # so long he waits for enough memory
 ANSWER_SECONDS = 1500  # the longest answer of the large model takes 1000 on an RTX 5070 Ti
 REVIEWS = 3  # how often the work goes back to the maker before it counts as done
 CLOSED = {"shown": 0, "failed": 0}
@@ -102,8 +102,9 @@ def save(name: str, data: dict) -> None:
     draft.replace(FOLDER / name)
 
 
-def step(text: str) -> None:
-    save(".status.json", {"step": text, "at": time.time()})
+def step(text: str, say: str = "") -> None:
+    """say: Jarvis tells the user this at once (work.py)."""
+    save(".status.json", {"step": text, "at": time.time(), "say": say})
 
 
 def own_file(name: str) -> Path:
@@ -138,29 +139,41 @@ def room() -> float:
         return float("inf")
 
 
-def able(models: list[str]) -> list[str]:
+def able(models: list[str], most: float | None = None) -> list[str]:
     """Those that are installed and fit: next to a big game or an editor the largest one would crash or crawl."""
-    sizes, most = {m["name"]: m.get("size", 0) for m in ollama("tags")["models"]}, room()
-    installed = [m for m in models if m in sizes]
-    return [m for m in installed if sizes[m] * 1.05 + 1.5 * 2**30 < most] or installed[-1:]
+    sizes, most = {m["name"]: m.get("size", 0) for m in ollama("tags")["models"]}, most or room()
+    installed = [m for m in models if m in sizes]  # 0.85: Windows moves sleeping programs out of the way for the rest
+    return [m for m in installed if sizes[m] * 0.85 + 2**30 < most] or sorted(installed, key=sizes.get, reverse=True)[1:] or installed  # nothing fits right now: never the largest
 
 
 def chat(models: list[str], **given) -> dict:
-    """The answer of the first model that can. One that fails or takes for ever leaves the list, and the next one goes on.
-    If Ollama itself is away for a moment, it waits."""
+    """The answer of the first model that can. A crash while loading gets two more tries: Windows needs a moment to make room.
+    Then the model leaves the list, and the next one goes on. If Ollama itself is away for a while, it waits."""
     missed = 0
     while True:
         try:
             return ollama("chat", {"model": models[0], "stream": False, **given}, seconds=ANSWER_SECONDS)
         except OSError as exc:
-            is_model = isinstance(exc, (urllib.error.HTTPError, TimeoutError))
             missed += 1
-            if is_model and len(models) > 1:
+            is_slow, is_crash = isinstance(exc, TimeoutError), isinstance(exc, urllib.error.HTTPError)
+            if len(models) > 1 and (is_slow or is_crash and missed > 2):
                 print(f"{models.pop(0)}: {exc}")
-            elif missed > (3 if is_model else 20):
+                missed = 0
+            elif missed > (3 if is_slow or is_crash else 20):
                 raise
-            else:
-                time.sleep(15)
+            time.sleep(15)
+
+
+def able_at_last() -> list[str]:
+    """The best one, whatever that takes: a shape by a small model is none. Is the memory full, he says so and waits for it."""
+    best = able(MODELS, float("inf"))[0]
+    until, is_told = time.time() + PATIENCE, False
+    while (models := able(MODELS))[0] != best and time.time() < until:
+        if not is_told:
+            step("Ich warte auf freien Speicher", "Sir, für Ihre neue Form brauche ich mein großes Modell, und dafür ist der Speicher gerade zu voll. Schließen Sie bitte große Programme, zum Beispiel ein Spiel. Ich fange dann von selbst an.")
+            is_told = True
+        time.sleep(20)
+    return models
 
 
 def free_graphics_card() -> None:
@@ -498,7 +511,7 @@ async def work(order: str) -> None:
 
 def work_on_shape(order: str) -> None:
     """A new shape, by the own model alone: on a fixed way, it gets lost with tools."""
-    models = able(SHAPERS)
+    models = able_at_last()
 
     def ask(messages: list[dict], schema: dict | None) -> str:
         # The context Jarvis talks with: with another one Ollama would load the model anew for every word of the user.

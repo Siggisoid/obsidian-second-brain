@@ -66,7 +66,7 @@ def bench(tmp_path, monkeypatch):
 
     def start(args):
         started.append(args)
-        code = "import time; time.sleep(30)" if "Hang" in args[1] else (
+        code = "import json, sys, time; open(sys.argv[1] + '/.status.json', 'w').write(json.dumps({'step': 'x', 'say': 'Der Speicher ist voll.'})); time.sleep(4)" if "warten" in args[1] else "import time; time.sleep(30)" if "Hang" in args[1] else (
             "import json, sys; open(sys.argv[1] + '/.result.json', 'w').write(json.dumps({'ok': True, 'summary': 'Da ist sie.', 'file': 'a'}))"
             if "Hand" in args[1] else "")
         return subprocess.Popen([sys.executable, "-c", code, *args], start_new_session=sys.platform != "win32")
@@ -83,6 +83,12 @@ def bench(tmp_path, monkeypatch):
 
     made.wait = wait
     return made
+
+
+def test_what_he_has_to_say_in_between_is_said_once(bench):
+    bench.order("Etwas zum warten")
+    bench.wait(lambda: len(bench.said) == 2)
+    assert bench.said[0] == "Der Speicher ist voll." and "gescheitert" in bench.said[1]
 
 
 def test_orders_run_one_after_the_other_and_are_announced(bench):
@@ -152,18 +158,27 @@ def test_a_model_that_does_not_fit_or_crashes_makes_room_for_a_smaller_one(make,
         asked.append(data["model"])
         if data["model"] == "qwen3.5:9b":
             raise make.urllib.error.HTTPError("", 500, "llama-server terminated", None, None)
-        if len(asked) < 4:
-            raise ConnectionResetError
         return {"message": {"content": "ja"}}
 
     monkeypatch.setattr(make, "ollama", ollama)
     monkeypatch.setattr(make.time, "sleep", lambda seconds: None)
-    for free, first in ((60e9, "qwen4:35b-a3b"), (24e9, "qwen3.5:9b"), (1e9, "qwen3.5:4b")):  # with nothing free at least the smallest one tries
+    for free, first in ((60e9, "qwen4:35b-a3b"), (24e9, "qwen3.5:9b"), (1e9, "qwen3.5:9b")):  # with nothing free anything but the largest one tries
         monkeypatch.setattr(make, "room", lambda free=free: free)
         assert make.able(make.MODELS)[0] == first
     models = ["qwen3.5:9b", "qwen3.5:4b"]
     assert make.chat(models, messages=[])["message"]["content"] == "ja"
-    assert asked == ["qwen3.5:9b", "qwen3.5:4b", "qwen3.5:4b", "qwen3.5:4b"] and models == ["qwen3.5:4b"]
+    assert asked == ["qwen3.5:9b"] * 3 + ["qwen3.5:4b"] and models == ["qwen3.5:4b"]  # a crash gets two more tries
+
+
+def test_a_shape_waits_for_the_large_model_and_says_so(make, tmp_path, monkeypatch):
+    free, clock = iter([1e9, 1e9, 60e9]), iter(range(0, 10**9, 60))
+    monkeypatch.setattr(make, "ollama", lambda path, *_, **more: {"models": [{"name": "qwen4:35b-a3b", "size": 37e9}, {"name": "qwen3.5:9b", "size": 6.5e9}]})
+    monkeypatch.setattr(make, "room", lambda: next(free))
+    monkeypatch.setattr(make.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(make.time, "time", lambda: next(clock))
+    assert make.able_at_last()[0] == "qwen4:35b-a3b" and "Speicher" in json.loads((tmp_path / ".status.json").read_text(encoding="utf-8"))["say"]
+    monkeypatch.setattr(make, "room", lambda: 1e9)
+    assert make.able_at_last() == ["qwen3.5:9b"]  # hours later: better a small one than none
 
 
 def test_a_long_talk_keeps_the_order_and_the_plan(make, tmp_path):

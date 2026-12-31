@@ -116,7 +116,16 @@ class Workbench:
         self.process = self.start([str(folder), text, *([f"--{helper}"] if helper else [])])
         if not self.process:
             raise RuntimeError("uv is missing")
-        self.process.wait()
+        said = ""
+        while self.process.poll() is None:
+            time.sleep(1)
+            try:
+                now = json.loads((folder / ".status.json").read_text(encoding="utf-8")).get("say", "")
+            except (OSError, ValueError):
+                continue
+            if now and now != said:
+                self.announce(now, None)
+            said = now or said
         if self.now.get("stopped"):
             return
         try:
