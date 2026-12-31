@@ -247,9 +247,9 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--gold); outl
       <p class="problem" role="alert"></p><button>Nummer verbinden</button></form></section>
 
   <section data-account="android" aria-labelledby="t6"><h3 id="t6">Android steuern</h3>
-    <div class="on" hidden><p class="state"></p><p>Sag zum Beispiel "Öffne YouTube auf dem Handy" oder "Lies vor, was auf dem Handy steht". Nach einem Neustart des Handys verbindest du es neu.</p><button class="quiet off" type="button">Handy trennen</button></div>
-    <form class="setup"><p>Jarvis öffnet Apps, tippt, schreibt und liest den Bildschirm, wenn du es sagst. Vor dem Senden, Kaufen und Löschen fragt er.</p>
-      <ol><li>Am Handy: Einstellungen, Über das Telefon, siebenmal auf <b>Build-Nummer</b> tippen.</li><li>Dann unter Entwickleroptionen <b>USB-Debugging</b> einschalten.</li>
+    <div class="on" hidden><p class="state"></p><p>Sag zum Beispiel "Öffne YouTube auf dem Handy", "Lies meine Nachrichten vom Handy vor", "Stell am Handy den Wecker auf 7 Uhr", "Taschenlampe an", "Wie viel Akku hat mein Handy?" oder "Ruf Mama auf dem Handy an". Größeres geht auch: "Such auf dem Handy in YouTube nach Rezepten".</p><p>Läuft Tailscale auf dem Handy, geht es auch unterwegs. Nach einem Neustart des Handys steckst du es einmal neu an.</p><button class="quiet off" type="button">Handy trennen</button></div>
+    <form class="setup"><p>Jarvis öffnet Apps, tippt, schreibt und liest den Bildschirm, wenn du es sagst. Vor dem Senden, Kaufen und Löschen fragt er. Bank- und Passwort-Apps fasst er nicht an.</p>
+      <ol><li>Am Handy: Einstellungen, Über das Telefon (Samsung: Telefoninfo, Softwareinformationen), siebenmal auf <b>Build-Nummer</b> tippen.</li><li>Dann unter Entwickleroptionen <b>USB-Debugging</b> einschalten.</li>
         <li>Steck das Handy mit dem Kabel an diesen PC und tipp am Handy auf <b>Zulassen</b>. Danach geht es ohne Kabel weiter, solange beide im selben WLAN sind.</li></ol>
       <details><summary>Ohne Kabel (ab Android 11)</summary><p>Entwickleroptionen, Debugging über WLAN, Gerät mit Kopplungscode koppeln. Trag ein, was dort steht.</p>
         <label>IP-Adresse und Port<input name="address" autocomplete="off" placeholder="192.168.178.20:37123"></label><label>Kopplungscode<input name="code" inputmode="numeric" autocomplete="off"></label></details>
@@ -1141,11 +1141,12 @@ const HOW = {
   anthropic: ["https://console.anthropic.com/settings/keys", "Kostet pro Nutzung. Für dein Claude-Abo nimm den Punkt weiter unten."],
   mistral: ["https://console.mistral.ai/api-keys", "Aus Frankreich."], deepseek: ["https://platform.deepseek.com/api_keys", "Kostet pro Nutzung. Die Server stehen in China."],
   grok: ["https://console.x.ai", "Kostet pro Nutzung."], openrouter: ["https://openrouter.ai/settings/keys", "Ein Schlüssel für viele Modelle. Kostet pro Nutzung."],
+  venice: ["https://venice.ai/settings/api", "Nimmt DeepSeek V4.1 Flash ohne Filter. Kostet pro Nutzung."],
 };
 const mindForm = $("#minds form");
 let who = ""; // the provider that was picked, only needed for a key nobody recognises
 const chip = (text, onclick, props = {}) => Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: text, onclick, ...props });
-const PROVIDERS = { gemini: "Gemini (kostenlos möglich)", groq: "Groq (kostenlos möglich)", chatgpt: "ChatGPT", anthropic: "Claude", mistral: "Mistral", deepseek: "DeepSeek", grok: "Grok", openrouter: "OpenRouter" };
+const PROVIDERS = { gemini: "Gemini (kostenlos möglich)", groq: "Groq (kostenlos möglich)", chatgpt: "ChatGPT", anthropic: "Claude", mistral: "Mistral", deepseek: "DeepSeek", grok: "Grok", openrouter: "OpenRouter", venice: "Venice" };
 mindForm.querySelector(".who").replaceChildren(...Object.entries(PROVIDERS).map(([id, name]) => chip(name, (e) => {
   who = who === id ? "" : id;
   for (const other of mindForm.querySelectorAll(".who button")) other.setAttribute("aria-pressed", String(Boolean(who) && other === e.target));

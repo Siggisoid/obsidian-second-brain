@@ -365,8 +365,10 @@ def shown(kind: str, what: str, how: str = "", **more) -> str:
 @mcp.tool()
 def jarvis_device(action: str, what: str = "", on: str = "android") -> str:
     """Steer the user's OTHER devices, never this computer. on: "android" or "ipad" (also iPhone). action: "open" an app or address, "tap" what is called `what`,
-    "type" the text `what`, "look" reads the screen, "back", "home", "enter", "scroll_down", "scroll_up", "volume_up", "volume_down", "play_pause", "next", "lock", "wake".
-    Several steps: open, look, tap, type. iPad and iPhone only know "open": an app, an address, or one of the user's own Shortcuts by its name."""
+    "type" the text `what`, "look" reads the screen, "back", "home", "enter", "scroll_down", "scroll_up", "volume_up", "volume_down", "play_pause", "next", "previous", "lock", "wake",
+    "alarm" (what: "07:30 Aufstehen", within 24 hours), "timer" (what: seconds), "volume" (what: 0 to 100), "torch" (what: "on" or "off"), "battery", "notifications" (what: empty, or only from this person or app),
+    "call" (what: a contact or number; the user presses the green button), "music" (what: song or artist).
+    Anything longer inside an app (writing to somebody, settings, searching): pc_see with on="android", it goes on until it is done. iPad and iPhone only know "open": an app, an address, or one of the user's own Shortcuts by its name."""
     return propose("device", action=action, what=what, on=on)
 
 

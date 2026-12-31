@@ -634,7 +634,7 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
         what = args["what"]
         if args["action"] == "open" and args["on"] != "android" and not what.startswith("https://") and what.casefold() not in mobile.LINKS:
             return False  # one of the user's own Shortcuts, which may do anything
-        return len(what) <= MAX_FREE_URL and not (args["action"] == "tap" and RISKY_LABEL.search(what))
+        return len(what) <= MAX_FREE_URL and not (args["action"] == "tap" and (RISKY_LABEL.search(what) or mobile.RISKY.search(what)))
     if tool in {"pc_media", "pc_window", "pc_look", "pc_info", "pc_find_files", "pc_restore_file"}:
         return True
     if tool == "pc_run":

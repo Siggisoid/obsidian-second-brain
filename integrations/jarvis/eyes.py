@@ -120,9 +120,11 @@ class Eyes:
                 return "Sie haben die Maus genommen, Sir, also lasse ich los.", False
             picture = hands.shot()
             told = "\n".join(history[-14:]) or "nothing yet"
+            names = getattr(hands, "names", [])
+            listed = "\n\nThe device itself names these, with x and y. To click one, give exactly its name as label:\n" + "\n".join(f"{n['name'][:60]} ({n['x']}, {n['y']})" for n in names[:70]) if names else ""
             step = self.think([
                 {"role": "system", "content": RULES.format(place=hands.place, opens=hands.opens, task=task)},
-                {"role": "user", "content": f"In front: {hands.front()}\nDone so far:\n{told}\n\nThe screen now:", "images": [base64.b64encode(picture).decode()]}], SHAPE)
+                {"role": "user", "content": f"In front: {hands.front()}\nDone so far:\n{told}{listed}\n\nThe screen now:", "images": [base64.b64encode(picture).decode()]}], SHAPE)
             action, label, text = step["action"], step["label"].strip()[:80], step["text"].strip()
             self.now = {**(self.now or {"since": begin}), "step": step["sees"][:120] or "Ich sehe hin"}
             if action == "done":
@@ -134,13 +136,23 @@ class Eyes:
             if action in PLACES and not (0 <= step["x"] <= 1000 and 0 <= step["y"] <= 1000):
                 history.append(f"{action} {label}: not done, x and y must be from 0 to 1000")
                 continue
+            own = label
+            if action in PLACES and names:  # its name is surer than a place on a picture, and says what a click there means
+                called = [n for n in names if n["name"][:60].casefold() == label.casefold()]
+                under = [n for n in names if n["box"][0] <= step["x"] <= n["box"][2] and n["box"][1] <= step["y"] <= n["box"][3]]
+                if called:
+                    one = min(called, key=lambda n: abs(n["x"] - step["x"]) + abs(n["y"] - step["y"]))
+                    step["x"], step["y"] = one["x"], one["y"]
+                else:
+                    one = min(under, key=lambda n: (n["box"][2] - n["box"][0]) * (n["box"][3] - n["box"][1]), default={"name": "", "code": ""})
+                own = f"{label} {one['name']} {one['code']}"
             what = f"{action} {label if action in PLACES else text}".strip()
             repeats = repeats + 1 if what == last else 0
             last = what
             if repeats >= 4:
                 return f"Ich komme an dieser Stelle nicht weiter, Sir: {step['sees'][:150]} Was soll ich versuchen?", True
             is_enter = action == "keys" and "enter" in text.lower() or action == "type" and "\n" in text
-            if not (allowed and allowed == label) and (step["risky"] and action not in {"scroll_down", "scroll_up", "wait"} or is_enter and CHATS.search(hands.front()) or not hands.may(action, label, text)):
+            if not (allowed and allowed == label) and (step["risky"] and action not in {"scroll_down", "scroll_up", "wait"} or is_enter and CHATS.search(hands.front()) or not hands.may(action, own, text)):
                 self.ask_first(task, hands.name, label or text)
                 return f"Für den nächsten Schritt brauche ich Ihr Ja, Sir: {label or text}", True
             allowed = "" if allowed == label else allowed

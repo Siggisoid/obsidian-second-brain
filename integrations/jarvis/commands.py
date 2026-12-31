@@ -193,6 +193,63 @@ def politely(answer: str) -> str:
     return f"{random.choice(POLITE_WORDS)} {answer}".strip()
 
 
+PHONE = re.compile(r"\s*\b(?:(?:auf|an|am|bei|mit|von|vom|aufs) )?(?:dem |meinem |mein |meine |meines |das |der )?(?:handys?|smartphones?|telefons?|android)\b")
+SPANS = {"sekunde": 1, "minute": 60, "stunde": 3600}
+
+
+def alarm_time(text: str, now: datetime | None = None) -> str | None:
+    """"Stell den Wecker auf halb sieben": 06:30. None where the clock app of a phone cannot do it or it is not sure."""
+    now = now or datetime.now()
+    if re.search(rf"übermorgen|{'|'.join(DAYS)}|jeden|täglich|\buhr (?:{'|'.join([*UNITS, *NUMBERS])})\b", text, re.I):
+        return None
+    if hit := re.search(r"\b(\d{1,2})(?:[:.](\d\d)\b| uhr(?: (\d{1,2})\b)?)", text, re.I):
+        hour, minute = int(hit[1]), int(hit[2] or hit[3] or 0)
+        hour += 12 if hour < 12 and re.search(r"abend|nachmittag", text, re.I) else 0
+        if hour > 23 or minute > 59:
+            return None
+        at = f"{hour:02}:{minute:02}"
+    elif due := clock_time(re.sub(r"\b(?:auf|für)\b", "um", re.sub(r"\bum\b", "", text) if re.search(r"\b(?:auf|für)\b", text) else text), now):
+        at = due[-5:]
+    else:
+        return None
+    return None if re.search(r"\bmorgen\b", text, re.I) and at > f"{now:%H:%M}" else at  # it would ring today
+
+
+def phone_order(said: str, text: str) -> tuple[str, dict, str] | None:
+    """What an Android phone does at once: "Stell den Wecker auf dem Handy auf 7 Uhr"."""
+    light = re.fullmatch(r"(?:mache?|schalte?)? ?(?:die |meine )?(?:handy)?taschenlampe(?: (?:auf|an|am|von) (?:dem |meinem )?handy)? (an|ein|aus)(?:machen|schalten)?", said)
+    if light:
+        return "device", {"action": "torch", "what": "off" if light[1] == "aus" else "on", "on": "android"}, ""
+    if not PHONE.search(said):
+        return None
+    rest = PHONE.sub("", said).strip()
+
+    def does(action: str, what: str = "", answer: str = ""):
+        return "device", {"action": action, "what": what, "on": "android"}, answer
+
+    if re.fullmatch(r"(?:stelle?|mache?|setze?|setz) (?:mir )?(?:einen |den |meinen )?wecker .+|wecke? mich .+", rest):
+        at = alarm_time(PHONE.sub("", text.casefold()))
+        return does("alarm", at) if at else None
+    if hit := re.fullmatch(rf"(?:stelle?|mache?|starte?|setze?) (?:mir )?(?:einen |den )?timer (?:auf |für |von )?(\d{{1,4}}|{'|'.join([*UNITS, *NUMBERS])}) (sekunde|minute|stunde)n?(?: an)?", rest):
+        count = int(hit[1]) if hit[1].isdecimal() else UNITS.index(hit[1]) if hit[1] in UNITS else NUMBERS[hit[1]]
+        return does("timer", str(count * SPANS[hit[2]]))
+    if hit := re.fullmatch(rf"(?:mach |stell |stelle )?(?:die |den )?(?:lautstärke |ton |musik )?(?:auf )?(\d{{1,3}}|{'|'.join(NUMBERS)}) ?(?:%|prozent)?(?: lautstärke)?", rest):
+        return does("volume", str(min(100, int(NUMBERS.get(hit[1], hit[1])))))
+    if re.fullmatch(r"(?:wie ?viel (?:akku|prozent|batterie|strom)|wie voll ist|wie ist der akku(?:stand)?|akku(?:stand)?)(?: (?:hat|ist|noch|der|akku|denn|gerade|von))*", rest):
+        return does("battery")
+    if hit := re.fullmatch(r"(?:lies|lese|sag|zeige?)(?: mir)?(?: mal| bitte)*(?: meine| die| alle| neuen| neue)* (?:benachrichtigungen|nachrichten|mitteilungen)(?: von (.+?))?(?: vor| an)?"
+                           r"|(?:habe ich|gibt es|sind|was für)?(?: neue| irgendwelche)* ?(?:benachrichtigungen|nachrichten|mitteilungen)(?: von (.+?))?(?: da| bekommen)?|was gibt es neues", rest):
+        return does("notifications", hit[1] or hit[2] or "")
+    if (hit := re.fullmatch(r"(?:rufe?|ruf) (?:mal |bitte )?(?!mich\b)(.+?) an|wähle? (?:die )?(?:nummer )?(.+)", rest)) and not re.search(r"\b(?:und|sag\w*)\b", rest):
+        return does("call", (hit[1] or hit[2]).strip())
+    for pattern, action, answer in MEDIA:
+        if re.fullmatch(pattern, rest):
+            return does(action, "", answer)
+    if hit := re.fullmatch(r"(?:spiele?) (?:mir )?(?:mal )?(?:was |etwas |musik |ein lied )?(?:von )?((?!.*\b(?:und|spiel|schach|solitär)\b).+?)(?: ab)?", rest):
+        return does("music", hit[1])
+    return does("lock", "", "Gesperrt, Sir.") if re.fullmatch(r"sperre?", rest) else None
+
+
 def understand(text: str) -> tuple[str, dict, str] | None:
     """(tool, arguments, spoken answer); tool "say" only answers."""
     said = re.sub(r"[^\w%+.& -]", " ", re.sub(r"(?<=\d),(?=\d)", ".", text).casefold().replace("ß", "ss").replace("schliess", "schließ"))
@@ -202,6 +259,8 @@ def understand(text: str) -> tuple[str, dict, str] | None:
         before, said = said, POLITE.sub("", said).strip()
 
     said = re.sub(r"^(schließ|öffne|starte|mach|beende)t (?!es\b)", lambda verb: {"schließ": "schließe", "mach": "mach"}.get(verb[1], verb[1]) + " ", said)  # often heard for "schließ"
+    if order := phone_order(said, text):
+        return order
     now = datetime.now()
     if re.fullmatch(r"(?:wie spät (?:ist es|ist das|haben wir)|wie viel uhr (?:ist es|haben wir)|wieviel uhr ist es|uhrzeit)(?: gerade| eigentlich| jetzt| denn)*", said):
         return "say", {}, f"Es ist {now.hour} Uhr {now.minute or ''}".strip() + "."

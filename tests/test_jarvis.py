@@ -38,6 +38,7 @@ import start  # noqa: E402
 import work  # noqa: E402
 from app_match import best_app  # noqa: E402
 
+import commands  # noqa: E402
 from commands import understand  # noqa: E402
 
 OWN = "http://127.0.0.1:5173"
@@ -1562,6 +1563,7 @@ def test_every_word_and_every_line_is_remembered(face, tmp_path, monkeypatch):
     ("sk-" + "0a" * 16, ("deepseek", None, None)), ("gsk_" + "e" * 40, ("groq", None, None)), ("https://api.mistral.ai/v1 " + "F" * 32, ("mistral", "https://api.mistral.ai/v1", None)),
     ("192.168.178.20:1234", ("", "192.168.178.20:1234", None)), ("localhost:8080/v1", ("", "localhost:8080/v1", None)),
     ('curl https://ki.example.de/v1/chat/completions -H "Authorization: Bearer abcdef123456" -d \'{"model": "mein-modell", "messages": []}\'', ("", "https://ki.example.de/v1/chat/completions", "mein-modell")),
+    ('curl https://api.venice.ai/api/v1/chat/completions -H "Authorization: Bearer abcdef123456" -d \'{"model":"deepseek-v4-1-flash-1214-unrestricted","messages":[]}\'', ("venice", "https://api.venice.ai/api/v1/chat/completions", "deepseek-v4-1-flash-1214-unrestricted")),
 ])
 def test_what_is_pasted_is_recognised(text, found):
     given = minds.read(text)
@@ -1571,9 +1573,27 @@ def test_what_is_pasted_is_recognised(text, found):
 
 
 def test_connecting_says_what_is_missing():
-    for text, why in (("https://chatgpt.com/g/abc", "Seite, auf der du mit ChatGPT schreibst"), ("Q" * 40, "Tipp unten den Anbieter an"), ("hallo", "weder einen Schlüssel noch eine Adresse")):
+    for text, why in (("https://chatgpt.com/g/abc", "Seite, auf der du mit ChatGPT schreibst"), ("Q" * 40, "Tipp unten den Anbieter an"), ("hallo", "weder einen Schlüssel noch eine Adresse"),
+                      ('curl https://api.venice.ai/api/v1/chat/completions -H "Authorization: Bearer YOUR_API_KEY" -d \'{"model":"m"}\'', "Hol dir einen bei Venice")):
         with pytest.raises(ValueError, match=why):
             minds.connect({"text": text})
+
+
+def test_venice_thinks_for_jarvis_also_without_a_slot_for_tools(monkeypatch):
+    asked = []
+
+    def call(mind, path, data=None, timeout=60):
+        asked.append(data)
+        if data.get("tools"):
+            raise urllib.error.HTTPError("x", 400, "tools are not supported", {}, None)
+        return {"choices": [{"message": {"role": "assistant", "content": '{"tool": "ready", "arguments": {}}'}}]}
+
+    monkeypatch.setattr(minds, "call", call)
+    kind, mind = minds.connect({"text": 'https://api.venice.ai/api/v1/chat/completions "Authorization: Bearer abcdef123456" {"model":"deepseek-v4-1-flash-1214-unrestricted"}'})
+    assert (kind, mind["name"], mind["model"], mind["plain"], mind["only_talks"]) == ("venice", "Venice", "deepseek-v4-1-flash-1214-unrestricted", True, False)
+    minds.ask(kind, mind, {"messages": [{"role": "user", "content": "Hallo"}]})
+    assert asked[-1]["venice_parameters"]["include_venice_system_prompt"] is False
+    assert minds.wish("Wechsel zu Venice", {"minds": {"venice": mind}}) == ("use", "venice", "")
 
 
 def test_opening_hours_at_this_moment():
@@ -1690,6 +1710,128 @@ def test_an_android_phone_is_steered_and_found(monkeypatch):
         mobile.device("open", "youtube", "android", lambda: None)
     assert pc_actions.is_harmless("device", {"action": "open", "what": "youtube", "on": "ipad"}) and not pc_actions.is_harmless("device", {"action": "tap", "what": "Senden", "on": "android"})
     assert not pc_actions.is_harmless("device", {"action": "open", "what": "Haus aufschließen", "on": "ipad"})
+
+
+PHONE_PAGE = """<hierarchy>
+<node package="com.whatsapp" class="android.widget.EditText" resource-id="com.whatsapp:id/entry" text="" clickable="true" focused="true" password="false" bounds="[0,1800][800,1900]" />
+<node package="com.whatsapp" class="android.widget.ImageButton" resource-id="com.whatsapp:id/send" text="" content-desc="Weiter" clickable="true" bounds="[900,1800][1000,2000]" />
+<node package="com.whatsapp" class="android.widget.Button" text="Suche" clickable="true" bounds="[100,100][300,200]" /></hierarchy>"""
+NOTICES = """  Notification List:
+    NotificationRecord(0x0a: pkg=com.whatsapp user=UserHandle{0} id=1 flags=AUTO_CANCEL category=msg
+      android.title=String (Mama)
+      android.text=String (Kommst du
+zum Essen?)
+      android.x=Boolean (true)
+    NotificationRecord(0x0b: pkg=com.whatsapp user=UserHandle{0} id=2 flags=0x200 category=msg
+      android.title=String (WhatsApp)
+      android.text=String (2 Chats)
+    NotificationRecord(0x0c: pkg=com.google.android.gm user=UserHandle{0} id=3 flags=0x10
+      android.title=String (Shop)
+      android.text=SpannableString (Ihr Code ist 482913)
+    NotificationRecord(0x0d: pkg=de.number26.android user=UserHandle{0} id=4 flags=0x10
+      android.title=String (N26)
+      android.text=String (Zahlung 12 Euro)
+    NotificationRecord(0x0e: pkg=com.spotify.music user=UserHandle{0} id=5 flags=ONGOING_EVENT category=transport
+      android.title=String (Lied)
+"""
+
+
+@pytest.fixture
+def android(monkeypatch):
+    """A pretended phone. says: what adb answers to a command that contains the words."""
+    phone = type("Phone", (), {"says": {"devices": "192.168.1.5:5555\tdevice\n", "uiautomator": PHONE_PAGE}, "sent": [], "account": {"address": "192.168.1.5:5555", "name": "Handy"}})()
+
+    def adb(*args, timeout=20):
+        line = " ".join(args)
+        phone.sent.append(line.removeprefix("-s 192.168.1.5:5555 shell "))
+        return next((said for words, said in phone.says.items() if words in line), "")
+
+    monkeypatch.setattr(mobile, "adb", adb)
+    monkeypatch.setattr(mobile.time, "sleep", lambda _: None)
+    phone.do = lambda action, what="": mobile.device(action, what, "android", lambda: phone.account)
+    return phone
+
+
+@pytest.mark.parametrize("text, action, what", [
+    ("Stell den Wecker auf dem Handy auf 7:30 Uhr", "alarm", "07:30"), ("Stell am Handy einen Wecker für 6 Uhr", "alarm", "06:00"), ("Timer", None, None), ("Stell auf dem Handy einen Timer auf zehn Minuten", "timer", "600"),
+    ("Taschenlampe an", "torch", "on"), ("Mach die Taschenlampe am Handy aus", "torch", "off"), ("Handy auf 40 Prozent", "volume", "40"), ("Mach das Handy lauter", "volume_up", ""), ("Wie viel Akku hat mein Handy noch?", "battery", ""),
+    ("Lies meine Nachrichten vom Handy vor", "notifications", ""), ("Habe ich neue Nachrichten von Mama auf dem Handy?", "notifications", "mama"), ("Ruf Mama auf dem Handy an", "call", "mama"), ("Spiel Blinding Lights auf dem Handy", "music", "blinding lights"),
+    ("Stell den Wecker am Handy auf Samstag 9 Uhr", None, None), ("Wo ist mein Handy?", None, None), ("Ruf mich auf dem Handy an", None, None), ("Stell den Wecker am Handy auf 7 Uhr dreißig", None, None), ("Lauter", None, None)])
+def test_a_phone_obeys_at_once(text, action, what):
+    tool, args, _ = understand(text) or ("", {}, "")
+    assert (args["action"], args["what"]) == (action, what) if action else tool != "device"
+
+
+def test_the_alarm_rings_on_the_day_that_was_meant():
+    evening = datetime(2026, 12, 31, 20, 0)
+    assert commands.alarm_time("wecker auf halb sieben", evening) == "06:30" and commands.alarm_time("wecker auf 7 uhr morgen", evening) == "07:00"
+    assert commands.alarm_time("wecker auf 22 uhr morgen", evening) is None and commands.alarm_time("wecker auf 9 uhr abends", evening) == "21:00"
+
+
+def test_the_phone_is_asked_for_what_it_can(android):
+    assert "7:05" in android.do("alarm", "07:05 Mia's; reboot") and android.sent[-1].count("SET_ALARM") == 1 and "'Mia'\"'\"'s; reboot'" in android.sent[-1]
+    android.says["SET_TIMER"] = "Error: Activity not started, unable to resolve Intent"
+    assert "klingelt um" in android.do("timer", "600") and "SET_ALARM" in android.sent[-1]
+    android.says["volume --stream 3 --get"] = "volume is 5 in range [0..15]"
+    assert "40" in android.do("volume", "40") and android.sent[-1].endswith("--set 6")
+    android.says["dumpsys battery"] = "  AC powered: true\n  level: 57\n"
+    assert android.do("battery") == "Ihr Handy hat 57 Prozent und lädt, Sir."
+    android.says["content query"] = "Row: 0 display_name=Mama, data1=+49 171 123\nRow: 1 display_name=Max Alt, data1=1234\nRow: 2 display_name=Max Neu, data1=5678\n"
+    assert "Anrufen" in android.do("call", "mama") and android.sent[-1].endswith("tel:+49171123")
+    with pytest.raises(ValueError, match="Max Alt, Max Neu"):
+        android.do("call", "Max")
+    for action, what in (("alarm", "25:00"), ("volume", "5; reboot"), ("torch", "maybe"), ("timer", "x")):
+        with pytest.raises(ValueError):
+            android.do(action, what)
+
+
+@pytest.mark.parametrize("tile, taps", [('content-desc="Taschenlampe,Aus,Taste"', 1), ('content-desc="Taschenlampe,Ein,Taste"', 0), ('text="Taschenlampe" checkable="true" checked="true"', 0)])
+def test_the_torch_is_only_switched_when_it_has_to_be(android, tile, taps):
+    android.says["uiautomator"] = f'<hierarchy><node package="com.android.systemui" {tile} clickable="true" bounds="[0,0][20,20]" /></hierarchy>'
+    assert "ist an" in android.do("torch", "on") and sum("input tap" in line for line in android.sent) == taps and "collapse" in android.sent[-1]
+
+
+def test_notifications_are_read_without_codes_and_banks(android):
+    android.says["dumpsys notification"] = NOTICES
+    assert android.do("notifications") == "Whatsapp, Mama: Kommst du zum Essen? Gmail, Shop: ein Code, den ich nicht laut vorlese."
+    assert "Mama" in android.do("notifications", "mama") and "nichts da" in android.do("notifications", "Papa")
+
+
+def test_the_phone_keeps_its_secrets(android):
+    android.says["uiautomator"] = PHONE_PAGE.replace("com.whatsapp", "com.paypal.android")
+    for action in ("look", "tap", "type"):
+        with pytest.raises(ValueError, match="Passwörter"):
+            android.do(action, "Suche")
+    android.says["uiautomator"] = PHONE_PAGE.replace('password="false"', 'password="true"')
+    with pytest.raises(ValueError, match="selbst ein"):
+        android.do("type", "geheim")
+    android.says["uiautomator"] = PHONE_PAGE
+    with pytest.raises(ValueError, match="full name|by that name"):
+        android.do("tap", "Weiter")  # inside the app it is called send
+    assert "Tapped Suche" in android.do("tap", "suche")
+
+
+def test_the_phone_is_found_again_and_no_emulator_is_taken_for_it(android, monkeypatch):
+    android.says["devices"] = "emulator-5554\tdevice\n"
+    monkeypatch.setattr(mobile, "elsewhere", lambda: ["100.64.0.7:5555"])
+    with pytest.raises(ValueError, match="no Android phone"):
+        android.do("home")
+    was = mobile.adb
+    monkeypatch.setattr(mobile, "adb", lambda *args, timeout=20: android.says.update(devices="emulator-5554\tdevice\n100.64.0.7:5555\tdevice\n") or "" if args == ("connect", "100.64.0.7:5555") else was(*args))
+    android.do("home")
+    assert android.sent[-1] == "-s 100.64.0.7:5555 shell input keyevent 3"
+
+
+def test_on_the_phone_he_taps_what_the_phone_names(android, monkeypatch):
+    picture = b"\x89PNG" + bytes(12) + (1000).to_bytes(4, "big") + (2000).to_bytes(4, "big")
+    monkeypatch.setattr(mobile.subprocess, "run", lambda *args, **more: type("Done", (), {"stdout": picture}))
+    monkeypatch.setattr(mobile, "program", lambda: "adb")
+    monkeypatch.setattr(mobile.PhoneHands, "pause", dict.fromkeys(eyes.DOES, 0))
+    log = seeing({"action": "click", "label": "suche", "x": 700, "y": 700}, {"action": "click", "label": "Pfeil", "x": 950, "y": 950})
+    assert "brauche ich Ihr Ja" in log.eyes.start("Schreib Mama", mobile.PhoneHands(android.account))
+    assert "Suche (200, 75)" in log.asked[0] and [line for line in android.sent if "tap" in line] == ["input tap 199 149"]
+    android.says["dumpsys window"] = "mCurrentFocus=Window{1 u0 de.ingdiba.bankingapp/x.Main}"
+    assert "fasse ich nicht an" in seeing().eyes.start("Sieh nach", mobile.PhoneHands(android.account))
 
 
 def test_a_picture_is_looked_at_and_kept(face, accounts, tmp_path, monkeypatch):

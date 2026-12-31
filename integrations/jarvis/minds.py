@@ -37,6 +37,8 @@ KNOWN = {
     "grok": ("Grok", "https://api.x.ai/v1", [r"grok-[\d.-]+-fast-non-reasoning", r"grok-[\d.-]+"], {}),
     "groq": ("Groq", "https://api.groq.com/openai/v1", [r"openai/gpt-oss-120b", r"llama-[\d.]+-70b-versatile"], {}),
     "openrouter": ("OpenRouter", "https://openrouter.ai/api/v1", [r"openrouter/auto"], {}),
+    # Its own system prompt would talk over Jarvis' character.
+    "venice": ("Venice", "https://api.venice.ai/api/v1", [r"deepseek-v4-1-flash-1214-unrestricted", r"deepseek-v[\d-]+-flash[\w-]*"], {"venice_parameters": {"include_venice_system_prompt": False, "disable_thinking": True}}),
 }
 # How the keys of each provider begin, the special ones first.
 KEYS = {"anthropic": r"sk-ant-[\w-]{20,}", "openrouter": r"sk-or-[\w-]{20,}", "gemini": r"(?:AIza|AQ\.)[\w.-]{20,}", "grok": r"xai-\w{20,}", "groq": r"gsk_\w{20,}",
@@ -47,7 +49,7 @@ CHATS = {"chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "gemini.google.
 NEAR = {1234: "LM Studio", 1337: "Jan", 4891: "GPT4All", 5000: "Text Generation WebUI", 5001: "KoboldCpp", 8080: "llama.cpp", 11434: "Ollama"}
 HEARD = {  # the speech recognition writes them by ear
     "chatgpt": r"(?:chat|tsch[äa]tt?|jet) ?(?:g ?p ?t|gbt|gpd)|gpt|open ?ai", "gemini": r"[gj]emini|d?schemini", CLAUDE: r"claude?|cloude?|klaude?|klode?|clode?",
-    "mistral": r"mistrale?", "deepseek": r"deep ?s[ei]+[ck]k?|diep ?s[ie]+k", "grok": r"gr[oa]c?[kq]|krock?", "openrouter": r"open ?(?:router|ruter)",
+    "mistral": r"mistrale?", "deepseek": r"deep ?s[ei]+[ck]k?|diep ?s[ie]+k", "grok": r"gr[oa]c?[kq]|krock?", "openrouter": r"open ?(?:router|ruter)", "venice": r"[vw]en[ie]+[cszß]+e?|venedig",
     OWN: r"jarvis|(?:dein\w*|jarvis|die|der|das) eigene\w*(?: ki| gehirn| modell| kopf)?|(?:die |der |das )?lokale\w*(?: ki| modell)?|dich selbst|dir selbst|dich|(?:die )?normale(?: ki)?|qwen|ollama",
 }
 COLOURS = {"hellblau": "#9fd8ff", "dunkelblau": "#3d6bff", "königsblau": "#3d6bff", "hellgrün": "#a6ff8a", "mintgrün": "#8affc9", "mint": "#8affc9", "neongrün": "#39ff14", "hellrot": "#ff7a66", "dunkelrot": "#ff1f3d",
@@ -235,7 +237,7 @@ def read(text: str) -> dict:
             break
     else:
         key = re.search(r"""(?:bearer|api[_ -]?key|schlüssel|token|key)["']?\s*[:= ]\s*["']?([\w.+/=-]{6,})""", text, re.I) or re.search(r"(?<![\w-])([\w.+/=-]{16,})(?![\w-])", text)
-        if key:
+        if key and not re.match(r"your|dein|mein|api|x{4}", key[1], re.I):  # an example still has a word there instead of the key
             found["key"] = key[1]
     if "url" in found:
         host = urlsplit(found["url"] if "://" in found["url"] else f"//{found['url']}").hostname or ""
@@ -274,7 +276,7 @@ def connect(given: dict) -> tuple[str, dict]:
         name, url, patterns, _ = KNOWN[kind]
         urls = [url]
         if not key:
-            raise ValueError("Der Schlüssel fehlt.")
+            raise ValueError(f"Der Schlüssel fehlt. Hol dir einen bei {name} und füg ihn hier dazu ein, im Beispiel steht nur ein Platzhalter.")
     else:
         name, patterns = called or "Meine KI", [r"(?!.*embed).+"]
         url = re.sub(r"/(?:(?:chat/)?completions|models)$", "", str(given.get("url", "")).strip().rstrip("/"))
@@ -292,7 +294,7 @@ def connect(given: dict) -> tuple[str, dict]:
     for url in urls:
         mind = {"name": name, "url": url, "key": key, "model": str(given.get("model", "")).strip()}
         try:
-            try_out(mind, patterns, is_own)
+            try_out(mind, patterns, is_own or kind == "venice")  # many models there have no slot for tools
             return kind, {**mind, **({"called": called} if called and called != name else {})}
         except (KeyError, IndexError, TypeError, AttributeError, json.JSONDecodeError):
             problem = "antwortet, aber nicht wie eine KI für Programme. Die Adresse gehört wohl zu einer Webseite. Frag den Anbieter oder wer sie gebaut hat nach der Adresse der API im Format von OpenAI, sie endet meist auf /v1"

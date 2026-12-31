@@ -948,7 +948,8 @@ def obey(text: str) -> str | None:
             return answer
         if tool in {"pc_open", "pc_window"}:
             answer = politely(answer)
-        threading.Thread(target=prepare_voice, args=(answer,), daemon=True).start()
+        if answer:
+            threading.Thread(target=prepare_voice, args=(answer,), daemon=True).start()
         result = run_action(**action)
     except (OSError, ValueError):
         return None  # the simple way is closed, the language model looks for another one
@@ -957,7 +958,7 @@ def obey(text: str) -> str | None:
     did(text, honest.tool_messages(tool, args, result))
     if "in front now" in result:
         return politely(f"{args['target']} ist schon offen, ich hole es nach vorn.")
-    return answer
+    return answer or result
 
 
 def local_api(path: str, body: bytes | None = None, kind: str = "application/json"):
