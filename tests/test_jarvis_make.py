@@ -1,6 +1,7 @@
 """integrations/jarvis: the long jobs, and the guard around the scripts Jarvis writes."""
 
 import asyncio
+import io
 import json
 import subprocess
 import sys
@@ -179,6 +180,50 @@ def test_a_shape_waits_for_the_large_model_and_says_so(make, tmp_path, monkeypat
     assert make.able_at_last()[0] == "qwen4:35b-a3b" and "Speicher" in json.loads((tmp_path / ".status.json").read_text(encoding="utf-8"))["say"]
     monkeypatch.setattr(make, "room", lambda: 1e9)
     assert make.able_at_last() == ["qwen3.5:9b"]  # hours later: better a small one than none
+
+
+def test_he_makes_room_when_a_game_starts_while_he_builds(make, monkeypatch):
+    clock, lines = iter(range(0, 10**6, 20)), [json.dumps({"message": {"content": "a"}}).encode()] * 9
+
+    class Opener:
+        def open(self, request, timeout):
+            return io.BytesIO(b"\n".join(lines))
+
+    monkeypatch.setattr(make.urllib.request, "build_opener", lambda *_: Opener())
+    monkeypatch.setattr(make.time, "time", lambda: next(clock))
+    with pytest.raises(make.Crawls):  # one word in twenty seconds
+        make.ollama_watched("chat", {"model": "m"}, 9)
+    monkeypatch.setattr(make.time, "time", lambda: 1.0)
+    with pytest.raises(ConnectionResetError):
+        make.ollama_watched("chat", {"model": "m"}, 9)
+    lines[2:] = [json.dumps({"message": {"content": "b"}, "done": True}).encode()]
+    assert make.ollama_watched("chat", {"model": "m"}, 9) == {"message": {"content": "aab"}}
+
+    asked, freed = [], []
+
+    def watched(path, data, seconds):
+        asked.append("watched")
+        if len(asked) < 9:
+            raise make.Crawls
+        return {"message": {"content": "ja"}}
+
+    class Maker:
+        def __init__(self, folder, ask, *_):
+            self.ask, self.until = ask, 0.0
+
+        def build(self, order):
+            return self.ask([], None)
+
+    monkeypatch.setattr(make, "ollama_watched", watched)
+    monkeypatch.setattr(make, "ollama", lambda *_, **more: {"message": {"content": "langsam"}})
+    monkeypatch.setattr(make, "able_at_last", lambda: ["m"])
+    monkeypatch.setattr(make, "free_graphics_card", lambda: freed.append(1))
+    monkeypatch.setattr(make.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(make.shaper, "Shaper", Maker)
+    monkeypatch.setattr(make.skills, "check", lambda folder: None)
+    make.work_on_shape(make.himself.shape_order("eine Galaxie", ("brain",), None, ""))
+    assert asked == ["watched"] * 3 and len(freed) == 3
+    assert json.loads((make.FOLDER / ".result.json").read_text(encoding="utf-8"))["summary"] == "langsam"
 
 
 def test_a_long_talk_keeps_the_order_and_the_plan(make, tmp_path):

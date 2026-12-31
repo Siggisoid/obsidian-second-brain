@@ -99,6 +99,7 @@ class Shaper:
         self.folder, self.ask, self.browser, self.step = folder, ask, run_browser, step
         self.about: dict = {}
         self.nth = 0
+        self.until = 0.0  # whoever makes him wait puts it off
 
     def answer(self, text: str, schema: dict, *pictures: str) -> dict:
         """Filled fields. A small model breaks off now and then, so it gets three tries."""
@@ -167,13 +168,13 @@ class Shaper:
 
     def build(self, order: dict) -> str:
         """order: himself.read_order. Leaves shape.js and skill.json, and returns what Jarvis says about it."""
-        until, best, turn = time.time() + MINUTES * 60, None, 0
+        self.until, best, turn = time.time() + MINUTES * 60, None, 0
         self.step("Ich überlege, was es ausmacht")
         fields = {"thing": "string", "name": "string", "look": "string", "is_solid": "boolean", **({"is_change": "boolean"} if order["program"] else {})}
         self.about = {"is_change": False, **self.answer(fill(PLAN, wish=order["wish"], now=fill(CHANGE, **order) if order["program"] else ""), answer_with(**fields)), "wish": order["wish"]}
         if self.about["is_change"]:
             self.about["name"] = order["name"]
-        while time.time() < until and (turn < DRAFTS + BETTER or not best or not best["is_clear"]):
+        while time.time() < self.until and (turn < DRAFTS + BETTER or not best or not best["is_clear"]):
             turn += 1
             if not (new := self.draft(self.next_talk(turn, order, best))):
                 continue

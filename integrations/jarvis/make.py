@@ -53,6 +53,7 @@ KEEP = 90_000  # letters of the talk that stay; older steps are dropped
 HOURS, STEPS = 12, 400
 STEP_SECONDS = 3600
 PATIENCE = 3 * 3600  # so long he waits for enough memory
+CRAWL = 5  # words a second: below that a program that was started meanwhile has taken his memory (30 to 90 are usual)
 ANSWER_SECONDS = 1500  # the longest answer of the large model takes 1000 on an RTX 5070 Ti
 REVIEWS = 3  # how often the work goes back to the maker before it counts as done
 CLOSED = {"shown": 0, "failed": 0}
@@ -146,13 +147,37 @@ def able(models: list[str], most: float | None = None) -> list[str]:
     return [m for m in installed if sizes[m] * 0.85 + 2**30 < most] or sorted(installed, key=sizes.get, reverse=True)[1:] or installed  # nothing fits right now: never the largest
 
 
-def chat(models: list[str], **given) -> dict:
+class Crawls(Exception):
+    """The model still answers, but so slowly that it only stands in the way of the user's programs."""
+
+
+def ollama_watched(path: str, data: dict, seconds: int) -> dict:
+    """Like ollama("chat"), but gives up as soon as a minute brought next to nothing. Leaving ends the answer in Ollama too."""
+    request = urllib.request.Request(OLLAMA + path, json.dumps({**data, "stream": True}).encode(), {"Content-Type": "application/json"})
+    said, words, since = "", 0, None
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=seconds) as res:
+        for line in res:
+            part = json.loads(line)
+            if "error" in part:
+                raise urllib.error.HTTPError(request.full_url, 500, part["error"], None, None)
+            said += part.get("message", {}).get("content", "")
+            words, since = words + 1, since or time.time()
+            if part.get("done"):
+                return {"message": {"content": said}}
+            if (passed := time.time() - since) > 60:
+                if words / passed < CRAWL:
+                    raise Crawls(f"{data['model']}: {words / passed:.1f} words a second")
+                words, since = 0, time.time()
+    raise ConnectionResetError("Ollama broke off")
+
+
+def chat(models: list[str], ask=None, **given) -> dict:
     """The answer of the first model that can. A crash while loading gets two more tries: Windows needs a moment to make room.
     Then the model leaves the list, and the next one goes on. If Ollama itself is away for a while, it waits."""
     missed = 0
     while True:
         try:
-            return ollama("chat", {"model": models[0], "stream": False, **given}, seconds=ANSWER_SECONDS)
+            return (ask or ollama)("chat", {"model": models[0], "stream": False, **given}, seconds=ANSWER_SECONDS)
         except OSError as exc:
             missed += 1
             is_slow, is_crash = isinstance(exc, TimeoutError), isinstance(exc, urllib.error.HTTPError)
@@ -511,14 +536,29 @@ async def work(order: str) -> None:
 
 def work_on_shape(order: str) -> None:
     """A new shape, by the own model alone: on a fixed way, it gets lost with tools."""
-    models = able_at_last()
+    models, crawled = able_at_last(), 0
 
     def ask(messages: list[dict], schema: dict | None) -> str:
+        nonlocal crawled
+        while True:
+            try:
+                return answer(messages, schema)
+            except Crawls as exc:
+                print(exc)
+                began, crawled = time.time(), crawled + 1
+                free_graphics_card()
+                time.sleep(20)  # until Windows has the memory back
+                models[:] = able_at_last()
+                maker.until += time.time() - began
+
+    def answer(messages: list[dict], schema: dict | None) -> str:
         # The context Jarvis talks with: with another one Ollama would load the model anew for every word of the user.
-        return chat(models, messages=messages, think=not schema, **({"format": schema} if schema else {}),
+        # After three pauses he takes the slowness as it is: on some computers it is always like that.
+        return chat(models, ask=ollama_watched if crawled < 3 else ollama, messages=messages, think=not schema, **({"format": schema} if schema else {}),
                     options={"num_ctx": int(os.environ.get("JARVIS_NUM_CTX", "32768")), "num_predict": 1500 if schema else 12_000, "temperature": 0.1 if schema else 0.8, "top_p": 0.95})["message"]["content"]
 
-    summary = shaper.Shaper(FOLDER, ask, skills.run_browser, step).build(himself.read_order(order))
+    maker = shaper.Shaper(FOLDER, ask, skills.run_browser, step)
+    summary = maker.build(himself.read_order(order))
     skills.check(FOLDER)
     save(".result.json", {"ok": True, "summary": summary, "file": "shape.js"})
 
