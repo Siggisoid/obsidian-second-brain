@@ -221,6 +221,17 @@ def tailnet_name() -> str | None:
         return None
 
 
+def let_devices_in() -> None:
+    """Phone and tablet come in under this computer's name. Asked until it is known: Tailscale may start long after Jarvis."""
+    while not (name := tailnet_name()):
+        if not shutil.which("tailscale"):
+            return
+        time.sleep(20)
+    HOSTS.add(name)
+    ORIGINS.add(f"https://{name}")
+    print(f"Phone and tablet, once `tailscale serve --bg {UI_PORT}` has run: https://{name}/")
+
+
 def did(order: str, tools: list[dict]) -> None:
     deeds.pop(order, None)
     deeds[order] = fresh[order] = tools
@@ -1998,10 +2009,7 @@ def main() -> int:
         ui = http.server.ThreadingHTTPServer(("127.0.0.1", UI_PORT), Face)
     except OSError as exc:
         sys.exit(f"Port {UI_PORT} is in use ({exc}). Is Jarvis already running?")
-    if name := tailnet_name():
-        HOSTS.add(name)
-        ORIGINS.add(f"https://{name}")
-        print(f"Phone and tablet, once `tailscale serve --bg {UI_PORT}` has run: https://{name}/")
+    threading.Thread(target=let_devices_in, daemon=True).start()
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # a plain kill cleans up too
     if os.name == "nt":  # so that pc_windows.py knows this window as Jarvis' own
         import ctypes

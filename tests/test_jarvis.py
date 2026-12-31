@@ -140,6 +140,17 @@ def test_reminders_reach_every_device_once_and_wait_until_due(face, monkeypatch)
     assert [i["text"] for i in saved] == ["later"]
 
 
+def test_phone_and_tablet_get_in_when_tailscale_starts_after_jarvis(monkeypatch):
+    names = iter([None, None, "pc.tail.ts.net"])
+    monkeypatch.setattr(start, "HOSTS", {"localhost"})
+    monkeypatch.setattr(start, "ORIGINS", set())
+    monkeypatch.setattr(start, "tailnet_name", lambda: next(names))
+    monkeypatch.setattr(start.shutil, "which", lambda name: "tailscale")
+    monkeypatch.setattr(start.time, "sleep", lambda seconds: None)
+    start.let_devices_in()
+    assert "pc.tail.ts.net" in start.HOSTS and start.ORIGINS == {"https://pc.tail.ts.net"}
+
+
 def test_only_the_own_tailnet_name_gets_in(face, monkeypatch):
     phone = {"Host": "pc.tail1.ts.net", "Origin": "https://pc.tail1.ts.net"}
     assert face("/events", Host=phone["Host"])[0] == 403
