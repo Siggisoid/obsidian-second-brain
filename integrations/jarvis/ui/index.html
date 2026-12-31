@@ -314,7 +314,7 @@ import { createOrb, layoutMemory } from "./orb.js";
 import { makeShape } from "./shape.js";
 import { along, createGuide, createWatch } from "./way.js";
 import { createMap } from "./map.js";
-import { afterNo, setName, calledFor, isEcho, isGoodbye, isNoise, verdict, isUnfinished } from "./wake.js";
+import { afterNo, setName, calledFor, isEcho, isGoodbye, isNoise, mentions, verdict, isUnfinished } from "./wake.js";
 
 const HISTORY = 20;
 const $ = (s) => document.querySelector(s);
@@ -416,8 +416,12 @@ function remember(text, answer) {
 }
 // Small models say "done" too early. While something waits, only the question is spoken.
 const orQuestion = (answer) => (asking && asking.id !== decided ? `${asking.title}? Ja oder nein?` : answer);
-async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the talk goes on after the answer
+let askedAt = 0, rest = ""; // when he began to think, and what the user said meanwhile
+const askHeard = (text) => ask(text, text, true, true);
+async function ask(text, shown = text, spoken = Boolean(ear), heard = false) { // spoken: the talk goes on after the answer. heard: by the microphone, so words can be wrong
+  const last = $("#answer").textContent;
   hush();
+  askedAt = Date.now(); rest = "";
   setState("think");
   show(shown, "");
   abort = new AbortController();
@@ -429,7 +433,7 @@ async function ask(text, shown = text, spoken = Boolean(ear)) { // spoken: the t
       if (mine !== abort) return;
       if (done) { keep(text, done); show(shown, done); return speak(done, spoken); }
       const { answer } = await api("/command", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: mine.signal,
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, heard, last }), signal: mine.signal,
       });
       if (mine !== abort) return;
       if (answer) { remember(text, answer); show(shown, answer); await checkEvents(); return speak(orQuestion(answer), spoken); }
@@ -491,7 +495,7 @@ async function sayMoment(mine) {
 
 async function speak(text, talk = false) {
   text = address(text);
-  const done = () => (talk ? takeTurn() : setState("idle"));
+  const done = () => (rest ? askHeard(rest) : talk ? takeTurn() : setState("idle"));
   setState("speak");
   const mine = ++speech;
   falseStops = 0;
@@ -574,10 +578,10 @@ fetch("/names").then((r) => r.json()).then(({ names }) => { hints = names; }).ca
 let learning = null; // takes the next sentence while he learns the voice
 let isAway = false; // the PC is off, the device does everything alone (away.js)
 let ear = null, alwaysOn = false, turnTimer = 0, hearing = false, heard = Promise.resolve(), backlog = 0;
-let phase = "idle"; // what Jarvis was doing when the sentence began
+let phase = "idle", began = 0; // what Jarvis was doing when the sentence began, and when that was
 let count = 0, wokenBy = Infinity; // sentences, and the one that was only his name
 let near = 0, isWoken = false, others = 0; // how loud the user is; whether the next sentence is surely for him; sentences that were not
-const isBehind = (level) => level < near * 0.3; // somebody further away
+const isBehind = (level) => level < near * 0.2; // somebody further away
 const learnLevel = (level) => { near = near ? near * 0.8 + level * 0.2 : level; };
 let judged = {};
 /** Whether a sentence without his name was said to him. Asked during the pause already, so it costs hardly any time. */
@@ -606,7 +610,7 @@ async function startEar() {
   try {
     ear = await openEar({
       onLevel(level) { if (state === "listen") orb.setLevel(level); },
-      onStart() { if (learning) return; hearing = true; phase = state; count++; },
+      onStart() { if (learning) return; hearing = true; phase = state; began = Date.now(); count++; },
       onVoice(level) { if (learning || isBehind(level)) return; talking = true; pauseVoice(); },
       onPause(sound, wait) {
         if (learning || backlog > 2 || isAway && phase !== "listen") return;
@@ -622,8 +626,8 @@ async function startEar() {
         if (state === "listen") waitForTurn();
         if (!sound || backlog > 2 || isAway && phase !== "listen") return resumeVoice(); // at rest nothing goes to the AI in the internet that understands him then
         backlog++;
-        const during = phase, number = count;
-        heard = heard.then(() => understand(sound, during, number, level)).finally(() => backlog--);
+        const during = phase, number = count, since = began;
+        heard = heard.then(() => understand(sound, during, number, level, since)).finally(() => backlog--);
       },
       onLost() { stopEar(); show("", "Das Mikrofon wurde getrennt."); },
     });
@@ -644,17 +648,18 @@ function stopEar() {
 }
 
 // Silence that ends a sentence, in blocks of 50 ms: when it is complete, and when it wants to go on.
-const DONE = 7, GOES_ON = 20;
+const DONE = 12, GOES_ON = 24;
 let early = {}; // the sentence of the last pause, understood while the user may still go on
 function recognise(sound) {
   const form = new FormData();
   form.append("file", sound, "a.wav");
   form.append("language", lang.slice(0, 2));
-  form.append("hotwords", hints);
+  // What he said last tells the recognition what this is about. Not while he talks: then it would hear his own words.
+  form.append("hotwords", `${state === "speak" || !$("#you").textContent ? "" : $("#answer").textContent.slice(-110).replace(/^\S*\s/, "")} ${hints}`.trim());
   return api("/v1/speech/transcribe", { method: "POST", body: form });
 }
 
-async function understand(sound, during, number, level) {
+async function understand(sound, during, number, level, since) {
   // Said right after "Jarvis", while the recognition was still busy with that word.
   if (number > wokenBy && state === "listen") during = "listen";
   let text = "", stranger = false;
@@ -666,11 +671,17 @@ async function understand(sound, during, number, level) {
     if (during === "listen") { show("", err.message); if (state === "listen") setState("idle"); }
     return;
   }
-  const command = calledFor(text);
+  let command = calledFor(text);
+  if (command === null && state === "idle" && !stranger && !isAway && mentions(text) && await isMeant(text)) command = text;
   if (command !== null && !stranger) learnLevel(level);
   if (asking && asking.id !== decided && state !== "think") { // a yes or no counts at any time
     const answer = verdict(text);
     if (answer !== null) { hush(); setState("idle"); return decide(answer, answer ? "" : afterNo(text)); }
+  }
+  if (state === "think" && !stranger && !isNoise(text) && !isGoodbye(command ?? text)) { // the rest of the sentence after a pause, or one more wish: it comes next
+    const more = command ?? (since - askedAt < 4000 && !isBehind(level) ? text : "");
+    rest = `${rest} ${more}`.trim();
+    return resumeVoice();
   }
   if (during === "listen") {
     if (state !== "listen") return; // tapped or typed meanwhile
@@ -685,7 +696,7 @@ async function understand(sound, during, number, level) {
     }
     if (state !== "listen") return;
     learnLevel(level);
-    return ask(command ?? text);
+    return askHeard(command ?? text);
   }
   // While he talks every sentence interrupts him, unless it is his own voice from the speakers.
   if (during === "speak" && state === "speak") {
@@ -694,7 +705,7 @@ async function understand(sound, during, number, level) {
     hush();
     if (isGoodbye(command ?? text)) { keep(text, ""); return setState("idle"); }
     if (command === "") return takeTurn(true);
-    return ask(command ?? text);
+    return askHeard(command ?? text);
   }
   // At rest only his name counts.
   if (command === null || state === "listen") return resumeVoice();
@@ -706,7 +717,7 @@ async function understand(sound, during, number, level) {
   if (!command || asking) { wokenBy = number; return takeTurn(true); }
   if (isGoodbye(command)) { keep(text, ""); return setState("idle"); }
   chime(660, 880);
-  ask(command);
+  askHeard(command);
 }
 
 function waitForTurn() {

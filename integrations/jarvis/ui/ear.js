@@ -3,9 +3,9 @@
 // one sentence; the page sends it to the speech recognition on this computer.
 
 const RATE = 16000, BLOCK = 800; // 50 ms
-const LEAD = 8, PAUSE = 3, QUIET = 16, LONGEST = 240, SHORTEST = 4; // in blocks; QUIET: if nobody said how long
+const LEAD = 8, PAUSE = 3, QUIET = 16, LONGEST = 400, SHORTEST = 4; // in blocks; QUIET: if nobody said how long
 const LOUD = 0.008; // loudness no quiet room reaches
-const BEHIND = 0.16, NEARER = 4; // within a sentence: this much softer than its speaker is somebody behind them, this much louder is somebody closer
+const BEHIND = 0.25, NEARER = 4; // within a sentence: this much softer than its speaker is noise behind them, this much louder is somebody closer
 
 const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {
   block = new Float32Array(${BLOCK}); at = 0;
@@ -18,7 +18,17 @@ const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {
   }
 });`;
 
-function wav(blocks) {
+const loudness = (block) => Math.sqrt(block.reduce((sum, x) => sum + x * x, 0) / block.length);
+
+/** Without what was to be heard before and after the speaker: a video or steps would end up as words in the sentence.
+ * The speaker is whoever is loud for as long as a word, so a slamming door does not count. */
+export function onlySpeaker(blocks) {
+  const levels = blocks.map(loudness), least = [...levels].sort((a, b) => b - a)[Math.min(SHORTEST, levels.length) - 1] * BEHIND;
+  return blocks.slice(Math.max(0, levels.findIndex((l) => l >= least) - LEAD), levels.findLastIndex((l) => l >= least) + 1 + PAUSE);
+}
+
+function wav(all) {
+  const blocks = onlySpeaker(all);
   const view = new DataView(new ArrayBuffer(44 + blocks.length * BLOCK * 2));
   const bytes = view.byteLength - 44;
   const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
@@ -40,9 +50,7 @@ function wav(blocks) {
 export function createCutter({ onLevel, onStart, onVoice, onPause, onUtterance }) {
   let floor = LOUD / 3, lead = [], said = null, loud = 0, quiet = 0, voice = 0, patience = QUIET, sound = null;
   return (block) => {
-    let sum = 0;
-    for (const x of block) sum += x * x;
-    const rms = Math.sqrt(sum / block.length);
+    const rms = loudness(block);
     // The background: follows down at once and up slowly, so a fan or music becomes normal.
     floor = rms < floor ? Math.max(rms, 0.0005) : Math.min(floor * 1.004, 0.05);
     const speaking = rms > Math.max(LOUD, floor * 2.5, said && loud >= SHORTEST ? voice * BEHIND : 0);
@@ -60,7 +68,7 @@ export function createCutter({ onLevel, onStart, onVoice, onPause, onUtterance }
       said = said.slice(-LEAD); loud = 0; voice = rms;
       onStart();
     }
-    voice = Math.max(voice * 0.995, rms);
+    voice = rms > voice ? (voice + rms) / 2 : voice * 0.99; // half the way, so that one bang does not make the user look quiet
     if (speaking) { if (++loud === SHORTEST) onVoice(voice); quiet = 0; patience = QUIET; sound = null; } else quiet++;
     if (quiet === PAUSE && loud >= SHORTEST) {
       const mine = sound = wav(said);

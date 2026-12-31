@@ -1113,9 +1113,32 @@ def is_meant(text: str, last: str) -> bool:
         if minds.active(accounts.load()) not in {minds.OWN, minds.CLAUDE}:  # the own model is not loaded then
             answer = ask_mind({"model": minds.MODEL, "messages": meant.question(text, last)})
             return (answer["choices"][0]["message"]["content"] or "yes").strip().lower().startswith("yes")
-        return meant.is_yes(ollama("chat", meant.request(local_api("info")["model"], int(CONTEXT), text, last)))
+        return meant.is_yes(ollama("chat", meant.request(local_api("info")["model"], int(CONTEXT), text, last), seconds=6))  # while he builds the model is busy for minutes
     except (OSError, KeyError, IndexError, TypeError, ValueError):
         return True
+
+
+misheard: dict[str, str] = {}  # what the microphone wrote down, and what the user probably said
+
+
+def obey_heard(text: str, last: str) -> str | None:
+    """Like obey, for spoken words. They stay as they were heard; what they probably were only counts where they make no command, and as a hint for the answer."""
+    if answer := obey(text):
+        return answer
+    hint = ""
+    try:
+        if minds.active(accounts.load()) in {minds.OWN, minds.CLAUDE}:  # a large AI finds it out by itself
+            said = meant.mended(text, ollama("chat", meant.mend_request(local_api("info")["model"], int(CONTEXT), text, last), seconds=6)["message"]["content"])
+            if re.findall(r"\w+", said.casefold()) == re.findall(r"\w+", text.casefold()):
+                return None
+            if understand(said) and (answer := obey(said)):
+                return answer
+            hint = f' Probably: "{said}".'
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
+    misheard.clear()
+    misheard[text] = f"\n\n[This came through the microphone, single words can be misheard.{hint} Take what makes sense in our talk, and do not mention this.]"
+    return None
 
 
 def think(complete, body: bytes, hint: str = "", channel: str = "Fenster") -> bytes:
@@ -1128,7 +1151,7 @@ def think(complete, body: bytes, hint: str = "", channel: str = "Fenster") -> by
         data = accounts.load()
         given = with_windows(with_work(with_facts(with_notes(order), order, before))) if not GREETING.fullmatch(order.strip()) else \
             f"{order}\n\n[Only a greeting: greet back in at most six words and say nothing else.]"
-        given += hint + manners.hint(data.get("manners") or {})
+        given += misheard.pop(order, "") + hint + manners.hint(data.get("manners") or {})
         if name := data.get("looks", {}).get(minds.active(data), {}).get("name"):
             given += f"\n\n[Your name is {name} now. The rest of you stays as it is.]"
         request["messages"].append({**last, "content": given})
@@ -1695,7 +1718,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 wait_for_yes(action)
                 return self.send_json({"ok": True})
             if self.path == "/command":  # the user's own words, so hardly anything here asks again
-                if answer := obey(str(data["text"])):
+                if answer := obey_heard(str(data["text"]), str(data.get("last", ""))) if data.get("heard") is True else obey(str(data["text"])):
                     keep("Fenster", str(data["text"]), answer)
                 return self.send_json({"answer": answer})
             if self.path == "/kept":  # what the window did without asking here
@@ -1935,8 +1958,8 @@ def keep_model() -> None:
         pass  # the next question loads it
 
 
-def ollama(path: str, given: dict) -> dict:
-    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(OLLAMA + path, json.dumps(given).encode(), timeout=300) as res:
+def ollama(path: str, given: dict, seconds: int = 300) -> dict:
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(OLLAMA + path, json.dumps(given).encode(), timeout=seconds) as res:
         return json.load(res)
 
 

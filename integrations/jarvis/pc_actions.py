@@ -25,7 +25,7 @@ from urllib.parse import quote, quote_plus, unquote
 import eyes
 import mobile
 import pc_windows
-from app_match import JUNK, best_app, norm
+from app_match import best_app, norm
 from setup_jarvis import openjarvis_home
 
 from commands import SITES
@@ -129,15 +129,10 @@ def name_target(name: str, answer: str, browser: str = "") -> tuple[dict, str]:
 
 
 def spoken_names() -> str:
-    """Words the speech recognition should expect; OpenJarvis takes 200 letters."""
-    names = [a["Name"] for a in start_menu() if not JUNK.search(a["Name"])] if os.name == "nt" else []
-    system = re.compile(r"windows|microsoft|treiber|driver|tool|setup|config|\d", re.I)
-    names = [n for n in names if len(n) < 20 and len(n.split()) < 4 and not system.search(n)]
-    hint = "Jarvis, öffne, schließe, lauter, leiser, YouTube"
-    for name in names:
-        if len(hint) + len(name) + 2 <= 200:
-            hint += f", {name}"
-    return hint
+    """Words the speech recognition should expect; OpenJarvis takes 200 letters, the window puts what was said last before them."""
+    # Only names one says every day: the first ones of the alphabet pulled whole sentences towards "Call of Duty".
+    here = " ".join(a["Name"] for a in start_menu()).casefold() if os.name == "nt" else ""
+    return ", ".join(["Jarvis", "YouTube", *(name for name in ("Spotify", "Discord", "Steam", "Chrome", "Firefox", "Minecraft", "Fortnite", "Roblox") if name.casefold() in here)])
 
 
 def belongs_to(app: dict, window: dict) -> bool:

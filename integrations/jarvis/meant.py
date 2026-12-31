@@ -8,6 +8,7 @@ tell his user's next order from talk with somebody else, a dictation for another
 The plain cases are decided here, the rest by the small model on this computer, in about 0.1 s.
 """
 
+import difflib
 import math
 import re
 
@@ -67,3 +68,39 @@ def request(model: str, context: int, text: str, last: str) -> dict:
     # The same context as for his talk, or the model would be loaded again.
     return {"model": model, "messages": question(text, last), "stream": False, "think": False, "keep_alive": -1, "logprobs": True, "top_logprobs": 12,
             "options": {"num_ctx": context, "temperature": 0, "num_predict": 1}}
+
+
+MEND_RULES = """You repair what a speech recognition wrote down. The user talks German to Jarvis, the voice assistant on their PC. The recognition mishears words: it writes others that sound alike, cuts words in the wrong place, and adds scraps of voices in the background.
+Find out from the sentence and the talk before what the user really said, and write that sentence.
+- A sentence that makes sense stays exactly as it is, word for word. That is most of them.
+- Change only what makes no sense there, and only into words that sound alike.
+- Leave out a scrap at the beginning or the end only if it clearly belongs to somebody else's talk.
+- Never answer, never explain, never add a wish of your own. Write only the sentence."""
+MENDED = [
+    ("Guten Tag, Sir.", "Erinnere mich um Zehn Nahen Zahn Arzt.", "Erinnere mich um zehn an den Zahnarzt."),
+    ("Der Timer läuft.", "Mach die Musik ein bisschen leiser.", "Mach die Musik ein bisschen leiser."),
+    ("Ich habe Firefox geöffnet, Sir.", "Nein, ich meinte Gromm.", "Nein, ich meinte Chrome."),
+    ("Es sind zwölf Grad in Köln, Sir.", "Und wie wird es Mohrchen?", "Und wie wird es morgen?"),
+    ("Guten Tag, Sir.", "Wer war eigentlich Nikola Tesla?", "Wer war eigentlich Nikola Tesla?"),
+    ("Das Haus ist fertig, Sir.", "Mach das Dachboot.", "Mach das Dach rot."),
+    ("Die Musik läuft, Sir.", "Was gibt es Neues und herzlich willkommen zu", "Was gibt es Neues?"),
+]
+
+
+def mend_request(model: str, context: int, text: str, last: str) -> dict:
+    """Asks for the sentence the user most likely said. The answer goes through mended()."""
+    def one(before: str, heard: str) -> str:
+        return f'Jarvis said: "{before}"\nThe recognition wrote: "{heard}"\nWhat did the user say?'
+
+    talk = [{"role": "system", "content": MEND_RULES}]
+    for before, heard, said in MENDED:
+        talk += [{"role": "user", "content": one(before, heard)}, {"role": "assistant", "content": said}]
+    talk.append({"role": "user", "content": one(" ".join(last.split())[-300:] or "(nothing)", " ".join(text.split()))})
+    return {"model": model, "messages": talk, "stream": False, "think": False, "keep_alive": -1, "options": {"num_ctx": context, "temperature": 0, "num_predict": 120}}
+
+
+def mended(text: str, answer: str) -> str:
+    """The repaired sentence, or the heard one if the model wrote something else than a sentence that sounds like it."""
+    said = " ".join(answer.split()).strip(' "')
+    alike = difflib.SequenceMatcher(None, *("".join(re.findall(r"\w", t.casefold())) for t in (text, said)), autojunk=False).ratio()
+    return said if alike >= 0.62 else text

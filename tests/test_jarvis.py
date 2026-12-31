@@ -320,6 +320,8 @@ def test_wake_word_goodbye_and_spoken_approval():
     same(calledFor("Wie sp\u00e4t ist es, Jarvis?"), "Wie sp\u00e4t ist es");
     same(calledFor("Hey Tscharvis!"), "");
     for (const other of ["Der Service ist gut.", "Java ist toll.", "Gewiss.", "Ich habe Jarvis installiert.", "Ein scharfes Messer."]) same(calledFor(other), null);
+    for (const heard of ["Travis, mach das Licht an.", "Garvis mach das Licht an.", "Javi, mach das Licht an."]) same(calledFor(heard), "mach das Licht an.");
+    same(calledFor("Kannst du mal Jarvis die Musik ausmachen"), null); same(mentions("Kannst du mal Jarvis die Musik ausmachen"), true); same(mentions("Der Service ist gut."), false);
     same(isGoodbye("Vielen Dank."), true); same(isGoodbye("Danke, Jarvis."), true);
     same(isGoodbye("Danke, und jetzt Musik"), false);
     for (const enough of ["Ja, sehr Dankesch\u00f6n, Jarvis.", "Alles gut, alles gut", "Ist egal.", "H\u00f6r auf zu reden!", "Sei mal leise."]) same(isGoodbye(enough), true);
@@ -334,7 +336,7 @@ def test_wake_word_goodbye_and_spoken_approval():
     for (const open of ["Schreib Lukas, dass", "Mach das Licht aus und", "Erinner mich \u00e4hm...", "Such mir ein", "Milch, Eier,"]) same(isUnfinished(open), true);
     for (const whole of ["\u00d6ffne Spotify.", "Jarvis.", "Mach das Licht an.", "Hund", "Wie sp\u00e4t ist es?", ""]) same(isUnfinished(whole), false);
     """
-    script = f"import {{ afterNo, calledFor, isEcho, isGoodbye, isUnfinished, verdict }} from {json.dumps(module)};{cases}"
+    script = f"import {{ afterNo, calledFor, isEcho, isGoodbye, isUnfinished, mentions, verdict }} from {json.dumps(module)};{cases}"
     done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
 
@@ -368,7 +370,7 @@ def test_every_memory_has_its_own_place_in_the_brain(tmp_path):
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_a_sentence_is_heard_during_the_pause_and_ends_when_it_is_complete():
     module = (Path(start.__file__).parent / "ui" / "ear.js").as_uri()
-    script = f"import {{ createCutter }} from {json.dumps(module)};" + """
+    script = f"import {{ createCutter, onlySpeaker }} from {json.dumps(module)};" + """
     const loud = new Float32Array(800).fill(0.2), still = new Float32Array(800), soft = new Float32Array(800).fill(0.02);
     function run(blocks, wait) {
       const log = []; let at = 0, paused;
@@ -393,9 +395,39 @@ def test_a_sentence_is_heard_during_the_pause_and_ends_when_it_is_complete():
     const push = createCutter({ onLevel() {}, onStart() { starts++; }, onVoice() {}, onPause(sound, set) { set(7); }, onUtterance(sound) { if (sound) length = Math.round((sound.size - 44) / 1600); } });
     for (const b of [...hush(20), ...others(60), ...said(10), ...hush(7)]) push(b === 1 ? loud : b ? soft : still);
     same(JSON.stringify([length, starts]), [20, 2]);
+    // A video before and after the user, and a door: only the user stays, with a little room around them.
+    const video = new Float32Array(800).fill(0.04), door = new Float32Array(800).fill(0.9);
+    same(JSON.stringify(onlySpeaker([...Array(40).fill(video), ...said(10).map(() => loud), ...Array(30).fill(video)]).length), 21);
+    same(JSON.stringify(onlySpeaker([door, ...hush(20).map(() => still), ...said(10).map(() => loud)]).length), 31);
     """
     done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_a_misheard_sentence_is_found_out_from_the_talk(accounts, monkeypatch):
+    said = {"Mach die Musik lei sah": "Mach die Musik leiser", "Erinnere mich um Aktern, Mart": "Erinnere mich um acht an Mathe", "Was ist ein Rechner?": "Was ist ein Rechner?",
+            "Wer war Tesla?": "Nikola Tesla war ein Erfinder und Ingenieur aus Kroatien, Sir."}
+    now, done = [""], []
+    monkeypatch.setattr(start, "local_api", lambda path: {"model": "m"})
+    monkeypatch.setattr(start, "ollama", lambda path, given, seconds=300: {"message": {"content": said[now[0]]}})
+    monkeypatch.setattr(start, "obey", lambda text: done.append(text) or ("Gut." if text == "Mach die Musik leiser" else None))
+
+    def heard(text):
+        now[0] = text
+        start.misheard.clear()
+        return start.obey_heard(text, "Guten Tag, Sir."), start.misheard.get(text, "")
+
+    assert heard("Mach die Musik lei sah") == ("Gut.", "") and done == ["Mach die Musik lei sah", "Mach die Musik leiser"]
+    answer, hint = heard("Erinnere mich um Aktern, Mart")
+    assert answer is None and "acht an Mathe" in hint
+    assert heard("Was ist ein Rechner?") == (None, "")
+    assert heard("Wer war Tesla?") == (None, "")  # an answer instead of the sentence is not taken
+
+    def busy(*_, **more):
+        raise TimeoutError
+
+    monkeypatch.setattr(start, "ollama", busy)
+    assert heard("Wer war Tesla?") == (None, "")
 
 
 def test_everyday_commands_need_no_language_model():
@@ -1464,7 +1496,7 @@ def test_he_knows_when_he_is_not_meant(face, monkeypatch):
     monkeypatch.setattr(start, "local_api", lambda path: {"model": "own"})
     odds = lambda yes, no: {"message": {"content": "x"}, "logprobs": [{"top_logprobs": [{"token": "yes", "logprob": yes}, {"token": " No", "logprob": no}]}]}  # noqa: E731
     given = {}
-    monkeypatch.setattr(start, "ollama", lambda path, data: given.update(data) or odds(*given.get("odds", (-3, -0.1))))
+    monkeypatch.setattr(start, "ollama", lambda path, data, seconds=300: given.update(data) or odds(*given.get("odds", (-3, -0.1))))
     said = {"text": "Take Wurz", "last": "Gut."}
     assert face("/meant", said)[0] == 403  # only his own window
     assert face("/meant", said, Origin=OWN)[1] == {"meant": False}

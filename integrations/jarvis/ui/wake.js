@@ -3,7 +3,7 @@
 // the speech recognition on this computer.
 
 // "Jarvis" is no German word, so the recognition also spells it by ear.
-const NAME = /(?<!\p{L})(?:(?:d?j|d?sch|t?sch|ch|dsh|sh|dj|y)[aäeo]h?r?(?:v|w|f|b)(?:i|e|ie|y)(?:s|ß|z)+|klarvis)(?!\p{L})/iu;
+const NAME = /(?<!\p{L})(?:(?:d?j|d?sch|t?sch|ch|dsh|sh|dj|y)[aäeo]h?r?(?:v|w|f|b)(?:i|e|ie|y)(?:s|ß|z)+|(?:k?l|g|h|m|t?r|d)[aä]r?[vw]i(?:s|ß|z)+|[dt]?s?j[aä]r?[vw]i[ns]?t?)(?!\p{L})/iu;
 const words = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 const GREETING = /^(?:(?:aye|ey|ah|er|herr|hey|he|hallo|hi|ok|okay|ja|so|also|bitte|guten morgen|guten abend|jarvis) ?)*$/;
@@ -28,6 +28,9 @@ export function calledFor(text) {
   }
   return text.slice(0, first.index).replace(/[\s,]+$/, "").trim(); // "Wie spät ist es, Jarvis?"
 }
+
+/** His name is in there, but not where one calls somebody: "Kannst du mal Jarvis die Musik ausmachen". The small model judges then. */
+export const mentions = (text) => NAME.test(text);
 
 export const isGoodbye = (text) =>
   /^(?:(?:nein|nee|ja|ok|okay|gut|sehr|vielen|schon|alles|jarvis|stop|stopp|jetzt|bitte|und) )*(?:dank|danke(?: schön| dir)?|dankeschön|stopp?|halt|ruhe|pst+|sei (?:mal |jetzt |bitte )*(?:still|ruhig|leise)|hör (?:mal |jetzt |bitte )*auf(?: zu (?:reden|sprechen|labern))?|halt (?:die|deine) klappe|klappe|nicht jetzt|genug|(?:das )?reicht|egal|ist egal|gut|lass gut sein|vergiss es|das wars|das war s|das war es|tschüss|ende|schlaf(?: gut| weiter)?|abbrechen)(?: jarvis| jetzt)?$/.test(words(text));
