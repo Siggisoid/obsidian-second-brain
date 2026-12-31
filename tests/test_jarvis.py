@@ -1596,6 +1596,36 @@ def test_venice_thinks_for_jarvis_also_without_a_slot_for_tools(monkeypatch):
     assert minds.wish("Wechsel zu Venice", {"minds": {"venice": mind}}) == ("use", "venice", "")
 
 
+def test_a_large_model_of_ollama_can_be_chosen(monkeypatch):
+    listed = json.dumps({"models": [{"name": "huge:q3", "size": 44_700_000_000}, {"name": "own:9b", "size": 6}, {"name": "nomic-embed-text", "size": 1}]}).encode()
+    monkeypatch.setattr(minds, "NEAR", {11434: "Ollama"})
+    monkeypatch.setattr(minds.urllib.request, "build_opener", lambda *_: types.SimpleNamespace(open=lambda *_, **__: io.BytesIO(listed)))
+    assert minds.near("own:9b") == [{"name": "Ollama", "url": "http://127.0.0.1:11434/v1", "model": "huge:q3", "size": 44_700_000_000}]
+    asked, no_tools = [], True
+
+    def call(mind, path, data=None, timeout=60):
+        asked.append((path, data, timeout))
+        if no_tools and data["tools"]:
+            raise urllib.error.HTTPError("x", 400, "", {}, io.BytesIO(b"huge does not support tools"))
+        return {"message": {"role": "assistant", "content": '{"tool": "ready", "arguments": {}}'}}
+
+    monkeypatch.setattr(minds, "call", call)
+    _, mind = minds.connect({"url": "http://127.0.0.1:11434/v1", "model": "huge:q3", "name": "huge"})
+    assert mind["plain"] and not mind["only_talks"]
+    assert all(path == "api/chat" and data["options"]["num_ctx"] == 32768 and timeout == 300 for path, data, timeout in asked)
+    minds.ask("huge", mind, {"messages": [{"role": "user", "content": "Was ist das?", "images": ["abc"]}], "tools": [{"function": {"name": "pc_look"}}]})
+    told = asked[-1][1]["messages"]
+    assert "pc_look" in told[0]["content"] and told[-1] == {"role": "user", "content": "Was ist das?", "images": ["abc"]}
+
+    for problem, words in ((lambda: urllib.error.HTTPError("x", 500, "", {}, io.BytesIO(b"model requires more system memory (40 GiB) than is available")), "Speicher"), (TimeoutError, "zu lange")):
+        def fail(*_, problem=problem, **__):
+            raise problem()
+
+        monkeypatch.setattr(minds, "call", fail)
+        with pytest.raises(ValueError, match=words):
+            minds.connect({"url": "http://127.0.0.1:11434/v1", "model": "huge:q3", "name": "huge"})
+
+
 def test_opening_hours_at_this_moment():
     wednesday = datetime(2026, 12, 30, 13, 0)
     usual = "Mo-Fr 08:00-12:00,14:00-18:30; Sa 09:00-13:00; PH off"

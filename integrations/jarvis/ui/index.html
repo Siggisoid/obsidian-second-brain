@@ -1177,7 +1177,7 @@ mindForm.onsubmit = (e) => {
 async function findMinds() {
   const { minds } = await (await fetch("/near")).json();
   mindForm.querySelector(".here").hidden = !minds.length;
-  mindForm.querySelector(".here .chips").replaceChildren(...minds.map(({ name, url, model }) => chip(`${model} (${name})`, () => connectMind({ url, model, name: model.split("/").pop().split(":")[0].slice(0, 30) }))));
+  mindForm.querySelector(".here .chips").replaceChildren(...minds.map(({ name, url, model, size }) => chip(`${model} (${name}${size ? `, ${(size / 1e9).toLocaleString("de", { maximumFractionDigits: 1 })} GB` : ""}${size > 24e9 ? ", sehr groß: langsam, oder zu viel für diesen PC" : ""})`, () => connectMind({ url, model, name: model.split("/").pop().split(":")[0].slice(0, 30) }))));
 }
 $("#connect").onclick = () => {
   showLinks().catch(() => {});

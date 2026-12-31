@@ -182,6 +182,8 @@ def call(mind: dict, path: str, data: dict | None = None, timeout: int = 60) -> 
 
 def reason(exc: Exception) -> tuple[str, bool]:
     """Why an AI does not answer, in words for the user, and whether it stays so until the user does something."""
+    if isinstance(exc, TimeoutError):
+        return "braucht zu lange für eine Antwort", False
     if not isinstance(exc, urllib.error.HTTPError):
         return "ist gerade nicht zu erreichen", False
     text = exc.read(4000).decode("utf-8", "replace") if exc.fp else ""
@@ -191,6 +193,8 @@ def reason(exc: Exception) -> tuple[str, bool]:
         return "hat kein Guthaben mehr", True
     if exc.code == 404:
         return "kennt das eingestellte Modell nicht mehr", True
+    if re.search(r"system memory|out of memory|unable to allocate", text, re.I):
+        return "passt gerade nicht in den Speicher, schließ andere Programme und versuch es noch einmal", False
     if exc.code in {413, 429}:
         return "hat für den Moment ihr Limit erreicht", False
     return f"meldet einen Fehler ({exc.code})", False
@@ -211,7 +215,8 @@ def try_out(mind: dict, patterns: list[str], is_own: bool) -> None:
     tool = {"type": "function", "function": {"name": "ready", "description": "Say that you are ready.", "parameters": {"type": "object", "properties": {}}}}
     question = {"model": mind["model"], "messages": [{"role": "user", "content": "Call the tool ready now."}], "tools": [tool]}
     try:
-        if call(mind, "chat/completions", question, 120)["choices"][0]["message"].get("tool_calls"):
+        # Ollama by its own door: with the context of the talks, or it would load a large model twice, and with time for loading.
+        if (ask("", mind, question, quick=False) if ":11434/" in mind["url"] else call(mind, "chat/completions", question, 120))["choices"][0]["message"].get("tool_calls"):
             return
     except urllib.error.HTTPError as exc:
         if not is_own or exc.code in {401, 402, 403, 429}:
@@ -254,10 +259,10 @@ def near(but: str = "") -> list[dict]:
         try:
             with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"{place}/{'api/tags' if port == 11434 else 'v1/models'}", timeout=1.5) as res:
                 listed = json.load(res)
-            models = [m["name"] for m in listed["models"] if m.get("size", 0) < 24e9] if port == 11434 else [m["id"] for m in listed["data"]]  # shortcut: bigger ones freeze a home computer, compare with its memory when that is wrong
+            models = {m["name"]: m.get("size", 0) for m in listed["models"]} if port == 11434 else {m["id"]: 0 for m in listed["data"]}
         except (OSError, KeyError, TypeError, ValueError):
             return []
-        return [{"name": NEAR[port], "url": f"{place}/v1", "model": m} for m in models if m != but and "embed" not in m][:8]
+        return [{"name": NEAR[port], "url": f"{place}/v1", "model": m, "size": size} for m, size in models.items() if m != but and "embed" not in m][:8]
 
     with ThreadPoolExecutor(len(NEAR)) as pool:
         return [one for found in pool.map(look, NEAR) for one in found]
@@ -302,7 +307,7 @@ def connect(given: dict) -> tuple[str, dict]:
             problem = reason(exc)[0]
             if is_own and getattr(exc, "code", 0) in {400, 404, 405, 422}:
                 problem = f"nimmt die Frage nicht an ({exc.code}). Prüf die Adresse und trag den genauen Namen des Modells ein"
-            elif is_own and not hasattr(exc, "code"):
+            elif is_own and not hasattr(exc, "code") and not isinstance(exc, TimeoutError):
                 problem = "ist nicht zu erreichen. Prüf die Adresse, und ob sie gerade läuft"
             if getattr(exc, "code", 0) in {401, 402, 403, 429}:
                 break
@@ -422,7 +427,10 @@ def ask(key: str, mind: dict, request: dict, quick: bool = True) -> dict:
         given.pop("tools", None)
         given["messages"] = in_words(given["messages"], tools)
     if ":11434/" in mind["url"]:  # by the other door Ollama forgets the beginning of a long talk
-        told = [{**as_ollama(m), **({"images": m["images"]} if m.get("images") else {})} for m in request["messages"]]
+        talk = in_words(as_openai([{**m, "images": None} for m in request["messages"]]), tools) if mind.get("plain") else request["messages"]
+        told = [{**as_ollama(m), **({"images": m["images"]} if m.get("images") else {})} for m in talk]
+        if mind.get("plain") and request["messages"][-1].get("images"):
+            told[-1]["images"] = request["messages"][-1]["images"]
         answer = from_ollama(call({**mind, "url": mind["url"].removesuffix("/v1")}, "api/chat", {"model": mind["model"], "messages": told, "tools": given.get("tools", []), "stream": False,
                                   "think": False, "options": {"num_ctx": 32768}}, 300)["message"])
     else:
