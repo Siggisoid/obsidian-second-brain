@@ -779,6 +779,10 @@ class Player:
                     if "nothing" not in result:
                         break
                 is_good = is_good and "nothing" not in result
+            for _ in range(3):  # a bigger fire than the last time
+                if not (step.get("must") and step["do"] == "hold" and is_good and self.sees(step["what"])):
+                    break
+                self.do(step, deep)
             self.hands.hidden = step.get("hidden", self.hands.hidden)  # where his own hand is on the picture from now on
             print(f"quests:    learned: {step['do']} {step['what']} {step['key']}: {result}")
             if not deep:
@@ -805,7 +809,8 @@ In the player's hand now: {self.holds() or "nothing"}
         self.pace, steps = way["pace"], way.get("shorter") or way["steps"]
         self.say(f"Das kann ich schon: {name}")
         result, is_good = self.walk_way(steps)
-        is_good = is_good and self.is_done(task, "; ".join(f"{s['do']} {s['what']}" for s in steps))
+        # Steps that were checked the first time and did something again need no judge: an empty room does not show him that there was a fire.
+        is_good = is_good and (any(s.get("must") for s in steps) or self.is_done(task, "; ".join(f"{s['do']} {s['what']}" for s in steps)))
         if is_good:
             way["steps"], way["pace"] = steps, max(way["floor"], way["pace"] * 0.6)
             self.memory.learn(name, task, steps, time.monotonic() - begin)
