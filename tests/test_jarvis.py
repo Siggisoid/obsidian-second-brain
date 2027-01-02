@@ -2330,7 +2330,7 @@ def test_he_plays_live_and_lets_go(no_trying):
     assert "Zweiter Platz" in said and hands.seen[:5] == ["grab", ["right"], [], [], []] and "it is not running" in log.asked[-1] and "Lesson: Go aside sooner." in log.asked[-1]
     assert "gebe Ihnen das Spiel" in play([rock, "away", "never asked"], *live)[0]
     assert "Betrug" in play([], hands=GameHands("VALORANT"))[0]
-    assert "nicht in den Griff" in play(gone * 5, *[*live, learned] * 5)[0]
+    assert "nicht in den Griff" in play(gone * 5, *live, learned, *[live[0], learned] * 4)[0]
     assert "not running" in play([rock] * 9, *live, learned, {"action": "done"})[2].asked[-1]  # nothing moves any more
 
 
