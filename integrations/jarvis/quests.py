@@ -641,7 +641,7 @@ class Player:
                 self.hand = hand
                 if said["done"] or is_new and act != HOLD:  # a fridge can give the meal at once, without opening
                     self.memory.acts[act] = key
-                    path.append({**step, "must": True})
+                    path.append({**step, "must": True, "hidden": self.hands.hidden})
                     if is_new and not hand:
                         self.into = thing
                     return f"done. {said['sees'][:150]}", True
@@ -649,7 +649,7 @@ class Player:
                     self.do(step)
                     step["seconds"] = min(20.0, step["seconds"] * 2)
                 elif key in sure:  # something else happened, so the plan has to follow that
-                    path.append({**step, "must": True})
+                    path.append({**step, "must": True, "hidden": self.hands.hidden})
                     return f"this happened: {said['sees'][:200]}", False
             self.nearer(thing)
         return "you stood in front of it, but no key did that", False
@@ -779,6 +779,7 @@ class Player:
                     if "nothing" not in result:
                         break
                 is_good = is_good and "nothing" not in result
+            self.hands.hidden = step.get("hidden", self.hands.hidden)  # where his own hand is on the picture from now on
             print(f"quests:    learned: {step['do']} {step['what']} {step['key']}: {result}")
             if not deep:
                 self.went = steps[:n + is_good]

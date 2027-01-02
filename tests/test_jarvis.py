@@ -2686,6 +2686,13 @@ def test_a_fridge_that_gives_the_meal_at_once(kitchen):
     assert acts == ["open the shelf", "open the machine"]
 
 
+def test_a_learned_way_knows_where_the_hand_is(kitchen):
+    """Without it he takes the red extinguisher in his hand for the fire."""
+    player = quests.Player(kitchen.eyes, kitchen)
+    hand = [(600, 700, 1000, 1000)]
+    assert player.walk_way([quest(do="go", what="the shelf"), quest(do="press", what="take", key="f", hidden=hand), quest(do="wait")])[1] and kitchen.hidden == hand
+
+
 def test_taking_the_tool_is_not_the_work(kitchen):
     """The plan that is made later forgets the end, and the judge is too kind: the first plan counts."""
     plans = iter([[("take", "the shelf"), ("use", "the fridge")], [("take", "the shelf")]])
