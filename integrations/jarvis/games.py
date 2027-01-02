@@ -10,6 +10,7 @@ out what the keys do by pressing them, and Experience keeps what each round has 
 
 import base64
 import json
+import math
 import re
 from pathlib import Path
 
@@ -30,7 +31,7 @@ PLAN_SHAPE = {"type": "object", "required": ["me", "goal", "danger", "left", "ri
 PLAN = """A game is running on this screenshot. You will play it with keys. Order of the user: {task}
 What is known about it: {how}
 Say once how it is steered, in English:
-- me: what is steered, by its look, like "the red car". Empty if the player looks through its eyes, as in most 3D games where no figure is seen from behind. Never the same as goal or danger.
+- me: what is steered, by its look, in at most five words. Only what you really see on this screenshot. Empty if the player looks through its eyes, as in most 3D games where no figure is seen from behind. Never the same as goal or danger.
 - goal: what has to be reached, caught or hit, by its look. Empty if there is nothing like that.
 - danger: what must not be touched, by its look. Empty if there is nothing like that.
 - left, right, up, down: the key that moves me (or the view: turnleft, turnright, turnup, turndown) that way on the picture. Empty if it cannot move that way, or if it only jumps.
@@ -67,6 +68,10 @@ def boxes(line: str) -> dict[str, Box | None]:
     return {"a": me, **{name: None if found.get(name) == me else found.get(name) for name in "bc"}}
 
 
+def far(one: Box, other: Box) -> float:
+    return math.dist(((one[0] + one[2]) / 2, (one[1] + one[3]) / 2), ((other[0] + other[2]) / 2, (other[1] + other[3]) / 2))
+
+
 class Pilot:
     """Turns what the eyes measure into keys: which, and for how long. It learns how fast a key moves the thing that is steered."""
 
@@ -100,6 +105,10 @@ class Pilot:
         """Every key that goes down, with its seconds. now: when the picture was taken. late: how old it is when the keys go down. is_stuck: the picture stays the same."""
         plan, past = self.plan, now - self.at
         me = (490, 480, 510, 520) if self.is_view else seen["a"]
+        if (old := self.before.get("a")) and me and not self.is_view:
+            for name in "bc":  # the eyes sometimes mix up the two names
+                if (other := seen[name]) and far(me, old) > 250 and far(other, old) < far(me, old) / 2:
+                    me, seen = other, {**seen, name: me}
         if not me:
             return {}
         if not self.is_view:
@@ -221,36 +230,51 @@ def drift(before: Grey, after: Grey) -> str:
 
 
 def try_keys(hands, measure, stopped) -> dict[str, str]:
-    """Presses every usual key for a moment. Returns what each one did: left, right, up, down, ahead, back or nothing."""
+    """Presses every usual key for a moment. Returns what each one did: left, right, up, down, ahead, back, something or nothing."""
     def look():
         try:
             return measure()["a"], hands.small
         except (OSError, ValueError):
             return None, hands.small
 
-    found, (me, view) = {}, look()
+    def press(key: str) -> str:
+        nonlocal me, view, is_seen
+        hands.steer({key: 0.5} if key else {})
+        stopped.wait(0.4)
+        (old, before), (me, view) = (me, view), look()
+        is_seen = is_seen or bool(me)
+        ways = [((me[i] + me[i + 2]) - (old[i] + old[i + 2])) / 2 for i in (0, 1)] if me and old else [0, 0]
+        if (effect := drift(before, view) if before and view else "") and effect != usual:
+            return effect
+        if max(map(abs, ways)) > 35:  # the thing itself, before a picture that stands still
+            return ("left", "right")[ways[0] > 0] if abs(ways[0]) >= abs(ways[1]) else ("up", "down")[ways[1] > 0]
+        return "something" if before and view and changed(before, view) > alive + 0.05 else "nothing"
+
+    found, usual, alive, is_seen = {}, "", 1.0, False
+    me, view = look()
+    start = view
+    usual = press("")  # what moves without him
+    alive = changed(start, view) if start and view else 0
     for key in TRIED:
         if stopped.is_set() or hands.is_away():
             break
         if key not in hands.keys | TURNS.keys():
             continue
-        hands.steer({key: 0.5})
-        stopped.wait(0.4)
-        now, seen = look()
-        ways = [((now[i] + now[i + 2]) - (me[i] + me[i + 2])) / 2 for i in (0, 1)] if me and now else [0, 0]
-        if max(map(abs, ways)) > 35 and not (effect := drift(view, seen)):  # the thing itself, before a picture that stands still
-            effect = ("left", "right")[ways[0] > 0] if abs(ways[0]) >= abs(ways[1]) else ("up", "down")[ways[1] > 0]
-        elif max(map(abs, ways)) <= 35:
-            effect = drift(view, seen)
-        found[key] = effect or "nothing"
-        me, view = now, seen
+        effect = press(key)
+        if effect != "nothing" and press(key) != effect:  # twice the same, or it was chance
+            effect = "nothing"
+        found[key] = effect
     hands.let_go()
+    if not is_seen:
+        found["me"] = "never seen"
     return found
 
 
 def with_effects(plan: dict, effects: dict[str, str]) -> dict:
     """The plan, with the keys that were seen to work instead of those that were only assumed."""
     plan = dict(plan)
+    if "me" in effects:
+        plan["me"] = ""
     kind = plan["me"].casefold().split()[-1:]
     if kind and any(kind[0].rstrip("s") == other.casefold().split()[-1].rstrip("s") for other in (plan["goal"], plan["danger"]) if other.split()):
         plan["me"] = ""  # he took what he has to reach for himself
@@ -258,6 +282,8 @@ def with_effects(plan: dict, effects: dict[str, str]) -> dict:
         working = [key for key, effect in effects.items() if effect == way and key != "space"]
         if working and plan[slot] not in working:
             plan[slot] = working[0]
+    if effects.get(plan["forward"], "nothing") == "nothing":  # near things grow in many ways, so walking does not always look like it
+        plan["forward"] = next((key for key in ("w", "up") if effects.get(key) == "something" and plan["forward"]), plan["forward"])
     if effects.get("space") == "up" and not plan["dodge"]:
         plan["dodge"] = "space"
     return plan

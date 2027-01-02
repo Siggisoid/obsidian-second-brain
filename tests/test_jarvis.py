@@ -2369,10 +2369,30 @@ def test_he_tries_the_keys_of_a_new_game():
 
     stopped = types.SimpleNamespace(is_set=lambda: False, wait=lambda seconds: None)
     effects = games.try_keys(hands, measure, stopped)
-    assert {k: v for k, v in effects.items() if v != "nothing"} == {"a": "left", "d": "right", "w": "ahead"}
+    assert {k: v for k, v in effects.items() if v != "nothing"} == {"a": "left", "d": "right", "w": "ahead", "me": "never seen"}
     plan = games.with_effects({**PLAN, "forward": "up"}, effects)
     assert (plan["left"], plan["right"], plan["forward"]) == ("a", "d", "w")
     assert games.with_effects({**PLAN, "me": "a red ball", "goal": "red balls"}, {})["me"] == "" and games.with_effects({**PLAN, "goal": "red balls"}, {})["me"] == "the red car"
+
+
+def test_chance_is_not_taken_for_a_key():
+    import random
+
+    dice, place, hands = random.Random(2), types.SimpleNamespace(x=500), GameHands()
+
+    def steer(keys):
+        place.x += 120 * (("right" in keys) - ("left" in keys))
+
+    def measure():
+        wrong = dice.choice([0, 0, 0, 200])  # the eyes are far off now and then
+        return {"a": (place.x + wrong, 800, place.x + wrong + 60, 900)}
+
+    hands.steer = steer
+    effects = games.try_keys(hands, measure, types.SimpleNamespace(is_set=lambda: False, wait=lambda seconds: None))
+    assert effects["left"] == "left" and effects["right"] == "right" and sum(v != "nothing" for v in effects.values()) <= 3
+    pilot = games.Pilot({**PLAN, "goal": "the ball"})
+    pilot.keys({"a": (450, 800, 510, 900), "b": (600, 100, 650, 150), "c": None}, 1, 0)
+    assert [*pilot.keys({"a": (600, 200, 650, 250), "b": (450, 800, 510, 900), "c": None}, 2, 0)] == ["right"]  # the two names were mixed up
 
 
 def test_he_finds_his_way_in_three_dimensions():
