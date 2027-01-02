@@ -2524,6 +2524,7 @@ class Kitchen:
 
     def glance(self, wide=768):
         self.before, self.last = getattr(self, "last", None), (round(self.x, 2), round(self.y, 2), round(self.yaw, 2), self.has, self.made, self.menu)
+        self.views = [*getattr(self, "views", [])[-6:], self.yaw]
         self.small = scene((self.yaw * 48 + 20) % 40 - 20)
         return b"picture"
 
@@ -2566,6 +2567,12 @@ def kitchen(monkeypatch, tmp_path):
     def think(messages, shape):
         game.run(1.5)
         game.asked.append(messages[-1]["content"])
+        if shape is quests.SURVEY:
+            name, now, seen = messages[-1]["content"].split("shows this best: ")[1].split(". 0 if")[0], game.yaw, []
+            for game.yaw in game.views:
+                seen.append(bool(game.box(name)))
+            game.yaw = now
+            return {"thing": seen.index(True) + 1 if any(seen) else 0, "door": 0}
         if shape is quests.WORKED:
             return {"sees": "", "done": game.has or game.made > game.wanted}
         if shape is quests.IS_DONE:

@@ -150,7 +150,7 @@ class Cabin:
             im = im.resize((wide, wide * 9 // 16 // 4 * 4))
         s.before, s.small = s.small, games.small(im.tobytes(), *im.size)
         s.last = im
-        return eyes.png(*im.size, games.hide(im.tobytes(), *im.size, s.hidden) if wide == 768 else im.tobytes())
+        return eyes.png(*im.size, games.hide(im.tobytes(), *im.size, s.hidden) if wide <= 768 else im.tobytes())
 
     def draw(s):
         im = Image.new("RGB", (W, H), (70, 72, 80))

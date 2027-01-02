@@ -467,7 +467,7 @@ class PcHands:
         """A small picture, for looks in quick succession."""
         pixels, width, height, self.area = pc_windows.screen(self.game["handle"], wide, contextlib.nullcontext)
         self.earlier, self.small = self.small, games.small(pixels, width, height)
-        return eyes.png(width, height, games.hide(pixels, width, height, self.hidden) if wide == 768 else pixels)
+        return eyes.png(width, height, games.hide(pixels, width, height, self.hidden) if wide <= 768 else pixels)
 
     def movement(self) -> float:
         """How much of the picture changed between the last two looks, from 0 to 1."""
