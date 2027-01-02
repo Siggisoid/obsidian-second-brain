@@ -2372,6 +2372,7 @@ def test_he_tries_the_keys_of_a_new_game():
     assert {k: v for k, v in effects.items() if v != "nothing"} == {"a": "left", "d": "right", "w": "ahead"}
     plan = games.with_effects({**PLAN, "forward": "up"}, effects)
     assert (plan["left"], plan["right"], plan["forward"]) == ("a", "d", "w")
+    assert games.with_effects({**PLAN, "me": "a red ball", "goal": "red balls"}, {})["me"] == "" and games.with_effects({**PLAN, "goal": "red balls"}, {})["me"] == "the red car"
 
 
 def test_he_finds_his_way_in_three_dimensions():

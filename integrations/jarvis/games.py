@@ -30,7 +30,7 @@ PLAN_SHAPE = {"type": "object", "required": ["me", "goal", "danger", "left", "ri
 PLAN = """A game is running on this screenshot. You will play it with keys. Order of the user: {task}
 What is known about it: {how}
 Say once how it is steered, in English:
-- me: what is steered, by its look, like "the red car". Empty if the player looks through its eyes and aims with the middle of the picture.
+- me: what is steered, by its look, like "the red car". Empty if the player looks through its eyes, as in most 3D games where no figure is seen from behind. Never the same as goal or danger.
 - goal: what has to be reached, caught or hit, by its look. Empty if there is nothing like that.
 - danger: what must not be touched, by its look. Empty if there is nothing like that.
 - left, right, up, down: the key that moves me (or the view: turnleft, turnright, turnup, turndown) that way on the picture. Empty if it cannot move that way, or if it only jumps.
@@ -251,6 +251,9 @@ def try_keys(hands, measure, stopped) -> dict[str, str]:
 def with_effects(plan: dict, effects: dict[str, str]) -> dict:
     """The plan, with the keys that were seen to work instead of those that were only assumed."""
     plan = dict(plan)
+    kind = plan["me"].casefold().split()[-1:]
+    if kind and any(kind[0].rstrip("s") == other.casefold().split()[-1].rstrip("s") for other in (plan["goal"], plan["danger"]) if other.split()):
+        plan["me"] = ""  # he took what he has to reach for himself
     for way, slot in {"left": "left", "right": "right", "up": "up", "down": "down", "ahead": "forward"}.items():
         working = [key for key, effect in effects.items() if effect == way and key != "space"]
         if working and plan[slot] not in working:
