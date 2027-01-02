@@ -6,12 +6,14 @@
 
 Clicks and keys go to the window the user worked in last, never to Jarvis' own."""
 
+import atexit
 import contextlib
 import json
 import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 
 OWN_TITLES = {"Jarvis", "Program Manager"}
@@ -21,6 +23,7 @@ KEYS = {
     "backspace": 0x08, "delete": 0x2E, "del": 0x2E, "entf": 0x2E, "insert": 0x2D, "home": 0x24, "pos1": 0x24,
     "end": 0x23, "ende": 0x23, "pageup": 0x21, "pagedown": 0x22, "left": 0x25, "up": 0x26, "right": 0x27,
     "down": 0x28, "printscreen": 0x2C, **{f"f{n}": 0x6F + n for n in range(1, 13)}, **{f"numpad{n}": 0x60 + n for n in range(10)},
+    "mouseleft": 1, "mouseright": 2,
 }
 MEDIA = {"mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF, "next": 0xB0, "previous": 0xB1, "play_pause": 0xB3}
 EXTENDED = {0x5B, 0x2E, 0x2D, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, *MEDIA.values()}
@@ -472,14 +475,73 @@ def press(keys: list[int], seconds: float = 0) -> None:
     def event(key, up):
         return key, 0, (1 if key in EXTENDED else 0) | up
 
-    down, up = [event(k, 0) for k in keys], [event(k, KEY_UP) for k in reversed(keys)]
-    if not seconds:
-        return send(down + up)
-    send(down)
+    if not seconds and not MOUSE.keys() & set(keys):
+        return send([event(k, 0) for k in keys] + [event(k, KEY_UP) for k in reversed(keys)])
     try:
-        time.sleep(seconds)
+        move(keys)
+        time.sleep(seconds or 0.05)
     finally:
-        send(up)
+        move(keys[::-1], up=True)
+
+
+MOUSE = {1: (2, 4), 2: (8, 16)}  # the buttons: down, up
+
+
+def move(keys: list[int], up: bool = False) -> None:
+    """Keys go down or come up by their place on the keyboard: many games read only that."""
+    if not keys:
+        return
+    api = user32()
+    for key in keys:
+        if key in MOUSE:
+            api.mouse_event(MOUSE[key][up], 0, 0, 0, 0)
+        else:
+            place = api.MapVirtualKeyW(key, 0)
+            send([(0 if place else key, place, (8 if place else 0) | (1 if key in EXTENDED else 0) | (KEY_UP if up else 0))])
+
+
+class Grip:
+    """Keys that stay down while other things go on. They come up by themselves when the time is over or another window comes to the front."""
+
+    def __init__(self):
+        self.keys, self.handle, self.until, self.since = [], 0, 0.0, 0.0
+        self.lock, self.is_watched = threading.Lock(), False
+
+    def hold(self, keys: list[int], seconds: float, handle: int) -> None:
+        with self.lock:
+            before, self.keys = self.keys, list(keys)
+            self.handle, self.until = handle, time.monotonic() + seconds
+            move([k for k in before if k not in keys], up=True)
+            if new := [k for k in keys if k not in before]:
+                self.since = time.monotonic()
+                move(new)
+            if keys and not self.is_watched:
+                self.is_watched = True
+                threading.Thread(target=self.watch, daemon=True).start()
+
+    def release(self) -> bool:
+        with self.lock:
+            held, self.keys = self.keys, []
+            move(held, up=True)
+        return bool(held)
+
+    def watch(self) -> None:
+        while True:
+            time.sleep(0.05)
+            with self.lock:
+                now = time.monotonic()
+                if self.keys and (now > self.until or front_window() != self.handle):
+                    held, self.keys = self.keys, []
+                    move(held, up=True)
+                if not self.keys:
+                    self.is_watched = False
+                    return
+                if now - self.since > 0.5 and self.keys[-1] not in MOUSE:
+                    move(self.keys[-1:])  # a keyboard repeats the last key, and some programs wait for that
+
+
+grip = Grip()
+atexit.register(grip.release)
 
 
 def key_codes(combination: str) -> list[int]:
@@ -564,6 +626,14 @@ def click_there(x: int, y: int, kind: str) -> None:
         api.mouse_event(up, 0, 0, 0, 0)
 
 
+def point(x: int, y: int) -> None:
+    import ctypes
+
+    api = user32()
+    api.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    api.SetCursorPos(x, y)
+
+
 def cursor() -> tuple[int, int]:
     import ctypes
     from ctypes import wintypes
@@ -574,12 +644,26 @@ def cursor() -> tuple[int, int]:
     return at.x, at.y
 
 
+def cursor_is_shown() -> bool:
+    """A game that turns the view with the mouse hides it, and puts it back to the middle by itself."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Cursor(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("flags", wintypes.DWORD), ("handle", ctypes.c_void_p), ("at", wintypes.POINT)]
+
+    found = Cursor(size=ctypes.sizeof(Cursor))
+    user32().GetCursorInfo(ctypes.byref(found))
+    return bool(found.flags & 1)
+
+
 def scroll(notches: int) -> None:
     user32().mouse_event(0x800, 0, 0, notches * 120, 0)
 
 
-def screen(handle: int, wide: int = 1280) -> tuple[bytes, int, int, tuple[int, int, int, int]]:
-    """The screen a window is on: its pixels in red, green and blue, width and height of that picture, and where the screen lies."""
+def screen(handle: int, wide: int = 1280, out_of_the_way=None) -> tuple[bytes, int, int, tuple[int, int, int, int]]:
+    """The screen a window is on: its pixels in red, green and blue, width and height of that picture, and where the screen lies.
+    out_of_the_way: instead of aside, for pictures in quick succession, or the ball would flicker."""
     import ctypes
     from ctypes import wintypes
 
@@ -603,7 +687,7 @@ def screen(handle: int, wide: int = 1280) -> tuple[bytes, int, int, tuple[int, i
     old = pointer(gdi.SelectObject(canvas, picture))
     try:
         gdi.SetStretchBltMode(canvas, 4)  # smooth, or small letters fall apart
-        with aside():
+        with (out_of_the_way or aside)():
             is_copied = gdi.StretchBlt(canvas, 0, 0, w, h, source, left, top, width, height, 0x40CC0020)
         gdi.SelectObject(canvas, old)
         data = ctypes.create_string_buffer(w * h * 4)

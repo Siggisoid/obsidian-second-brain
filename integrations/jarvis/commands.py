@@ -250,6 +250,31 @@ def phone_order(said: str, text: str) -> tuple[str, dict, str] | None:
     return does("lock", "", "Gesperrt, Sir.") if re.fullmatch(r"sperre?", rest) else None
 
 
+HELD = re.compile(r"(?:jarvis,? )?(?:bitte )?(?:halte?|drücke?) (?P<keys>.+?) (?:gedrückt|fest)\b(?P<rest>.*)")
+SPOKEN_KEYS = [(r"pfeil(?:taste)?(?: nach)? (?:hoch|oben)|nach oben", "up"), (r"pfeil(?:taste)?(?: nach)? (?:runter|unten)|nach unten", "down"), (r"(?:pfeil(?:taste)?|nach)(?: nach)? links", "left"),
+               (r"(?:pfeil(?:taste)?|nach)(?: nach)? rechts", "right"), (r"linke maus(?:taste)?", "mouseleft"), (r"rechte maus(?:taste)?", "mouseright"), (r"leer(?:taste)?|space(?:taste)?", "space"),
+               (r"umschalt(?:taste)?|shift(?:taste)?", "shift"), (r"steuerung|strg|ctrl", "ctrl"), (r"eingabe(?:taste)?|enter(?:taste)?", "enter")]
+KEY = re.compile(r"[a-z0-9]|up|down|left|right|mouseleft|mouseright|space|shift|ctrl|alt|tab|enter|f\d{1,2}")
+
+
+def held_keys(text: str) -> tuple[str, int] | None:
+    """"Halt W und Shift fünf Sekunden gedrückt": the keys and how many seconds. Without a time until he hears stop, ten minutes at most."""
+    hit = HELD.fullmatch(re.sub(r"[,.!?]+(?=\s|$)", "", text.casefold()).strip())
+    if not hit:
+        return None
+    keys, seconds = hit["keys"], 600
+    for part in (keys, hit["rest"]):
+        if time := re.search(r"(?:für )?(\w+) (sekunde|minute)n?(?: lang)?", part):
+            count = int(time[1]) if time[1].isdecimal() else {**{word: i for i, word in enumerate(UNITS)}, **NUMBERS, "eine": 1}.get(time[1])
+            if not count:
+                return None
+            seconds, keys = min(600, count * (60 if time[2] == "minute" else 1)), keys.replace(time[0], " ")
+    for spoken, key in SPOKEN_KEYS:
+        keys = re.sub(rf"\b(?:{spoken})\b", key, keys)
+    names = re.sub(r"\b(?:mal|bitte|jetzt|die|den|das|tasten?|lange?|dauerhaft|und|plus)\b|[-+]", " ", keys).split()
+    return ("+".join(names), seconds) if names and all(KEY.fullmatch(name) for name in names) else None
+
+
 def understand(text: str) -> tuple[str, dict, str] | None:
     """(tool, arguments, spoken answer); tool "say" only answers."""
     said = re.sub(r"[^\w%+.& -]", " ", re.sub(r"(?<=\d),(?=\d)", ".", text).casefold().replace("ß", "ss").replace("schliess", "schließ"))

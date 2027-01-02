@@ -5,6 +5,7 @@
 """What Jarvis may do on this computer. start.py calls run_action: at once for what
 is_harmless allows, otherwise only after the user approved exactly this action."""
 
+import contextlib
 import difflib
 import functools
 import gzip
@@ -397,7 +398,7 @@ class PcHands:
 
     def taken(self) -> bool:
         now = pc_windows.cursor()
-        return abs(now[0] - self.mouse[0]) + abs(now[1] - self.mouse[1]) > 60
+        return pc_windows.cursor_is_shown() and abs(now[0] - self.mouse[0]) + abs(now[1] - self.mouse[1]) > 60
 
     def shot(self) -> bytes:
         window = self.window()
@@ -437,6 +438,37 @@ class PcHands:
             left, top, width, height = self.area
             pc_windows.click(left + x * (width - 1) // 1000, top + y * (height - 1) // 1000, action)
         self.mouse = pc_windows.cursor()
+
+    def grab(self) -> None:
+        """From here on a game is played live, in the window that is in front."""
+        self.game = self.window()
+        # A browser takes ctrl as the first half of a shortcut: with w it closes the game.
+        self.keys = eyes.PLAYABLE - ({"ctrl"} if re.search(r"Chrome_WidgetWin|Mozilla", self.game["class"]) else set())
+
+    def is_away(self) -> bool:
+        return pc_windows.front_window() != self.game["handle"]
+
+    def glance(self) -> bytes:
+        """A small picture, for looks in quick succession."""
+        pixels, width, height, self.area = pc_windows.screen(self.game["handle"], 512, contextlib.nullcontext)
+        return eyes.png(width, height, pixels)
+
+    def steer(self, hold: list[str], tap: list[str], turn: tuple[int, int], at: tuple[int, int] | None) -> None:
+        """hold stays down until the next call, three seconds at most: if no look follows, nobody steers any more."""
+        if self.is_away():
+            return
+        if at:
+            left, top, width, height = self.area
+            pc_windows.point(left + at[0] * (width - 1) // 100, top + at[1] * (height - 1) // 100)
+        if any(turn):
+            pc_windows.user32().mouse_event(1, turn[0] * 150, turn[1] * 150, 0, 0)
+        pc_windows.grip.hold([c for k in hold if k in self.keys for c in pc_windows.key_codes(k)], 3, self.game["handle"])
+        if codes := [c for k in tap if k in self.keys for c in pc_windows.key_codes(k)]:
+            pc_windows.press(codes, 0.06)
+        self.mouse = pc_windows.cursor()
+
+    def let_go(self) -> None:
+        pc_windows.grip.release()
 
 
 sight: eyes.Eyes | None = None  # start.py puts it in, it knows the model
@@ -479,9 +511,16 @@ def pc_type(text: str, window: dict) -> str:
     return f"Typed it into {window['title']}. To correct it: pc_keys backspace with times={len(text)}, then pc_type."
 
 
-def pc_keys(keys: str, window: dict, times: str = "1") -> str:
+LONGEST_HOLD = 600
+
+
+def pc_keys(keys: str, window: dict, times: str = "1", seconds: str = "") -> str:
     codes, count = pc_windows.key_codes(keys), min(500, max(1, int(times)))
+    how_long = max(0.1, min(LONGEST_HOLD, float(seconds.replace(",", ".")))) if seconds else 0
     pc_windows.focus(window["handle"])
+    if how_long:
+        pc_windows.grip.hold(codes, how_long, window["handle"])
+        return f"{keys} is held down in {window['title']} now, for {how_long:g} seconds, or until the user says stop or changes the window."
     for _ in range(count):
         time.sleep(0.05 if count <= 50 else 0.01)
         pc_windows.press(codes)
@@ -583,7 +622,7 @@ MAX_FREE_URL = 200
 RISKY_WINDOW = re.compile(  # typing here runs programs
     r"ConsoleWindowClass|CASCADIA|#32770|PowerShell|Eingabeaufforderung|Terminal|Visual Studio Code|Registrierungs", re.I)
 RISKY_LABEL = pc_windows.RISKY_LABEL
-OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times"}, "pc_see": {"allowed"}, "pc_play": {"app", "which"}}
+OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times", "seconds"}, "pc_see": {"allowed"}, "pc_play": {"app", "which"}}
 WINDOW_SIZES = {"minimize": 6, "maximize": 3, "restore": 9}
 PLACINGS = ["left", "right", "middle", "side by side", "other screen"]
 # These act on the window in front. It is fixed when Jarvis asks, so that what the
@@ -669,6 +708,7 @@ def is_harmless(tool: str, args: dict, window: dict | None = None) -> bool:
     if tool == "pc_keys":
         keys = set(args["keys"].lower().replace(" ", "").split("+"))
         return not (keys & {"win", "windows"} and not keys & {"d", "left", "right", "up", "down"}
+                    or keys & {"mouseleft", "mouseright"}  # a click on whatever is there
                     or keys & {"ctrl", "strg", "shift", "umschalt"} and keys & {"enter", "return", "delete", "del", "entf"})
     return True
 

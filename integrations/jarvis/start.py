@@ -89,6 +89,7 @@ from commands import (
     POLITE_WORDS,
     clock_time,
     dates_in,
+    held_keys,
     minutes_from_now,
     politely,
     understand,
@@ -448,8 +449,14 @@ def think_seeing(messages: list[dict], shape: dict, most: int = 700) -> dict:
     return json.loads(answer["message"]["content"])
 
 
+def glance(messages: list[dict]) -> str:
+    """One line to one small picture, for a live game: under half a second on a graphics card, because nothing but that line is written."""
+    return ollama("chat", {"model": local_api("info")["model"], "messages": messages, "stream": False, "think": False,
+                           "options": {"num_ctx": int(CONTEXT), "temperature": 0, "num_predict": 48}}, seconds=20)["message"]["content"]
+
+
 pc_actions.sight = eyes.Eyes(think_seeing, lambda text, asks: tell(text, ask=asks),
-                             lambda task, on, label: wait_for_yes({"tool": "pc_see", "args": {"task": task, "on": on, "allowed": label}}))
+                             lambda task, on, label: wait_for_yes({"tool": "pc_see", "args": {"task": task, "on": on, "allowed": label}}), glance)
 
 
 def keep_picture(picture: str) -> str:
@@ -858,7 +865,7 @@ def style_voice(kept: dict) -> None:
 
 
 SHOULDER = re.compile(r"(?i)\b(?:über die schulter|festhäng\w*|feststeck\w*|stecken ?bleib\w*|nicht weiter ?komm\w*)\b")
-PLAY_FOR_ME = re.compile(r"(?i)(?:jarvis,? )?(?:bitte )?(?:(?:spiele?|zocke?) (?:mal |bitte |du |das |weiter )*(?P<game>.*?) ?(?:für mich|an meiner stelle)(?: weiter)?|(?:übernimm|übernehme?) (?:mal |bitte )*(?:das spiel|die partie|die runde))[.!]?")
+PLAY_FOR_ME = re.compile(r"(?i)(?:jarvis,? )?(?:bitte )?(?:(?:spiele?|zocke?) (?:mal |bitte |du |das |weiter )*(?P<game>.*?) ?(?:für mich|an meiner stelle)(?: weiter)?|(?:übernimm|übernehme?) (?:mal |bitte )*(?:das spiel|die partie|die runde)|(?:spiele?|zocke?) (?:mal |bitte |du |jetzt )*(?:das|dieses) spiel(?: (?:hier|da|weiter|live|(?:auf|an) (?:dem |meinem )?(?:bildschirm|monitor)|am (?:bildschirm|monitor)))*)[.!]?")
 WHAT_DO_YOU_SEE = re.compile(r"(?i)(?:jarvis,? )?(?:was|kannst du|beschreib\w*|sag mir,? was) .*?\b(?:siehst|sehen|seh ich|du siehst|sehe ich)\b.{0,12}(?:gerade|hier|jetzt|auf (?:meinem|dem) (?:bildschirm|monitor))?[?.! ]*")
 
 
@@ -875,7 +882,13 @@ def about_himself(text: str) -> str | None:
             return wish[2]
         if hit := PLAY_FOR_ME.fullmatch(text.strip()):
             pc_actions.sight.start(f"Spiel für den Benutzer: {hit['game'] or 'das Spiel, das gerade offen ist'}. Das Spiel ist vielleicht schon offen.", pc_actions.PcHands(), patience=0.1)
-            return "Ich übernehme, Sir. Bewegen Sie die Maus oder sagen Sie stopp, dann höre ich auf."
+            return "Ich übernehme, Sir. Bewegen Sie die Maus, wechseln Sie das Fenster oder sagen Sie stopp, dann höre ich auf."
+        if held := held_keys(text):
+            try:
+                said = run_action(**pc_actions.prepare("pc_keys", {"keys": held[0], "seconds": str(held[1])}))
+            except ValueError:  # no window is open
+                said = "Failed"
+            return "Das ging nicht, Sir. Welches Fenster soll die Taste bekommen?" if said.startswith("Failed") else "Gedrückt, Sir." if held[1] < pc_actions.LONGEST_HOLD else "Ich halte, Sir, bis Sie stopp sagen, höchstens zehn Minuten."
         if WHAT_DO_YOU_SEE.fullmatch(text.strip()) and re.search(r"(?i)\bwas\b|\bbeschreib", text):
             return re.sub(r"(?s)^.*?</think>\s*", "", see("Was siehst du auf meinem Bildschirm? Sag das Wichtigste.", base64.b64encode(screenshot()).decode(), is_screen=True)).strip() or None
     if SHOULDER.search(text) and re.search(r"(?i)\b(?:pass|achte?|merk\w*|schau\w*|sieh|guck\w*|hör auf|beobacht\w*|sag)\b", text) and not text.strip().endswith("?"):
@@ -906,6 +919,9 @@ def obey(text: str) -> str | None:
     """Carry out an everyday command at once. None: a matter for the language model."""
     if answer := about_minds(text):
         return answer
+    if pc_windows.grip.keys and not pc_actions.sight.status() and (STOP.search(text.strip()) or re.search(r"(?i)\blass\b.*\blos\b|\bloslassen\b", text)):
+        pc_windows.grip.release()
+        return "Losgelassen, Sir."
     if pc_actions.sight.status() and STOP.search(text.strip()):
         pc_actions.sight.stop()
         return "Gut, Sir, ich lasse die Finger davon."

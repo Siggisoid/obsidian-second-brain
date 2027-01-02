@@ -2135,3 +2135,137 @@ def test_a_picture_file_from_pixels():
     Image = pytest.importorskip("PIL.Image")
     picture = Image.open(io.BytesIO(eyes.png(4, 2, bytes(range(24)))))
     assert picture.size == (4, 2) and picture.getpixel((1, 0)) == (3, 4, 5) and picture.getpixel((3, 1)) == (21, 22, 23)
+
+
+def test_keys_to_hold_are_understood():
+    for said, wanted in {"Halt W gedrückt.": ("w", 600), "Jarvis, halte bitte die Leertaste fünf Sekunden gedrückt": ("space", 5), "Halt W und Shift gedrückt für 2 Minuten": ("w+shift", 120),
+                         "Halt die Pfeiltaste nach links gedrückt": ("left", 600), "Halt die linke Maustaste 10 Sekunden lang gedrückt": ("mouseleft", 10), "Halte die Taste A gedrückt, bis ich stopp sage": ("a", 600)}.items():
+        assert commands.held_keys(said) == wanted, said
+    for said in ("Halt den Termin fest", "Halte das mal fest", "Halt mich auf dem Laufenden", "Halt W viele Sekunden gedrückt", "Stopp"):
+        assert commands.held_keys(said) is None, said
+
+
+@pytest.fixture
+def board(monkeypatch):
+    """A pretended keyboard: which keys are down, and which window is in front."""
+    state = types.SimpleNamespace(down=[], front=7)
+
+    def move(keys, up=False):
+        for key in keys:
+            if up:
+                state.down.remove(key)
+            elif key not in state.down:
+                state.down.append(key)
+
+    monkeypatch.setattr(pc_windows, "move", move)
+    monkeypatch.setattr(pc_windows, "front_window", lambda: state.front)
+    return state
+
+
+def until(what):
+    for _ in range(100):
+        if what():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_held_keys_always_come_up_again(board):
+    grip = pc_windows.Grip()
+    grip.hold([0x57, 0x10], 60, 7)
+    grip.hold([0x57, 0x41], 60, 7)
+    assert board.down == [0x57, 0x41] and grip.release() and board.down == [] and not grip.release()
+    grip.hold([0x57], 0.1, 7)
+    assert until(lambda: not board.down)  # the time is over
+    grip.hold([0x57], 60, 7)
+    board.front = 8
+    assert until(lambda: not board.down) and until(lambda: not grip.is_watched)
+
+
+def test_a_key_is_held_by_order_and_let_go_by_stop(board, monkeypatch):
+    window = {"handle": 7, "title": "Rennen", "class": "UnrealWindow"}
+    monkeypatch.setattr(pc_windows, "focus", lambda handle: None)
+    assert "held down in Rennen" in pc_actions.pc_keys("w+shift", window, seconds="60") and board.down == [0x57, 0x10]
+    monkeypatch.setattr(start, "about_minds", lambda text: None)
+    assert start.obey("Stopp!") == "Losgelassen, Sir." and board.down == []
+    assert pc_actions.is_harmless("pc_keys", {"keys": "w", "seconds": "5"}, window) and not pc_actions.is_harmless("pc_keys", {"keys": "mouseleft"}, window)
+    assert pc_actions.describe("pc_keys", {"keys": "w", "seconds": "5"}, window)["detail"].startswith("w")
+
+
+def test_a_line_of_a_live_game_is_read():
+    assert eyes.moves("me 20,70; it 31,72; gap comes > right+tap space") == {"end": "", "hold": ["right"], "tap": ["space"], "turn": (0, 0), "at": None}
+    assert eyes.moves("me 50,50; it 71,48; enemy > turnright+point+mouseleft\nmore") == {"end": "", "hold": ["mouseleft"], "tap": [], "turn": (1, 0), "at": (71, 48)}
+    assert eyes.moves("me 1,1; it 2,2; x > left+right+w")["hold"] == ["w"] and eyes.moves("me 1,1; it 2,2; clear > none")["hold"] == []
+    assert eyes.moves("end: people")["end"] == "people" and eyes.moves("me 1,1; it 400,2; x > point")["at"] is None
+    for line in ("", "I see a car", "me 1,1; it 2,2; x > win+r", "me 1,1; it 2,2 left"):
+        with pytest.raises(ValueError):
+            eyes.moves(line)
+
+
+class GameHands(Hands):
+    keys = eyes.PLAYABLE
+
+    def __init__(self, title="Rennen"):
+        super().__init__(title)
+        self.held, self.seen, self.away = [], [], False
+
+    def grab(self):
+        self.seen.append("grab")
+
+    def is_away(self):
+        return self.away
+
+    def glance(self):
+        return b"small"
+
+    def steer(self, hold, tap, turn, at):
+        self.held = hold
+        self.seen.append((hold, tap))
+
+    def let_go(self):
+        self.held = []
+
+
+def test_he_plays_live_and_lets_go():
+    def play(lines, *steps, hands=None):
+        hands, log, lines = hands or GameHands(), seeing(*steps), iter(lines)
+
+        def glance(messages):
+            line = next(lines)
+            if line == "away":
+                hands.away = True
+                line = "me 1,1; it 2,2; x > w"
+            if isinstance(line, Exception):
+                raise line
+            return line
+
+        log.eyes.glance = glance
+        said = log.eyes.start("Spiel das Rennen für mich", hands)
+        assert hands.held == []
+        return said, hands, log
+
+    live = {"action": "live", "text": "arrows steer the red car"}
+    said, hands, log = play(["me 40,80; it 41,30; rock > right", OSError("busy"), "nonsense", "me 50,80; it 20,30; free > up+tap space", "end over"], live, {"action": "done", "text": "Zweiter Platz, Sir."})
+    assert "Zweiter Platz" in said and hands.seen == ["grab", (["right"], []), (["up"], ["space"])] and "ended with: over" in log.asked[-1]
+    assert "gebe Ihnen das Spiel" in play(["me 1,1; it 2,2; x > w", "away", "never asked"], live)[0]
+    assert "Betrug" in play(["end people"], live)[0] and "Betrug" in play([], hands=GameHands("VALORANT"))[0]
+    assert "nicht in den Griff" in play(["end menu"] * 5, *[live] * 5)[0]
+    assert "ended with: lost" in play(["?"] * 5, live, {"action": "done"})[2].asked[-1]
+
+
+def test_stop_ends_a_live_game_at_once():
+    hands, log = GameHands(), seeing({"action": "live", "text": "w drives"}, {"action": "wait"})
+
+    def glance(messages):
+        time.sleep(0.02)
+        return "me 50,80; it 50,30; free > w"
+
+    log.eyes.glance = glance
+    assert log.eyes.start("Spiel das Rennen für mich", hands, patience=0.2).startswith("You are working") and hands.held == ["w"] and log.eyes.stop()
+    assert until(lambda: log.told) and log.told == [("Ich habe aufgehört, Sir.", False)] and hands.held == []
+
+
+def test_the_order_to_play_what_is_on_the_screen():
+    for said in ("Spiel Solitär für mich", "Spiel das Spiel auf dem Bildschirm", "Jarvis, spiel mal das Spiel weiter", "Übernimm das Spiel"):
+        assert start.PLAY_FOR_ME.fullmatch(said), said
+    assert not start.PLAY_FOR_ME.fullmatch("Spiel Blinding Lights") and not start.PLAY_FOR_ME.fullmatch("Spiel das neueste Video von Kurzgesagt")

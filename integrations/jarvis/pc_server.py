@@ -108,11 +108,11 @@ def pc_type(text: str) -> str:
 
 
 @mcp.tool()
-def pc_keys(keys: str, times: int = 1) -> str:
-    """Press one key or shortcut in the front window, `times` times. Everywhere: "enter", "ctrl+s" save, "ctrl+z" undo,
+def pc_keys(keys: str, times: int = 1, seconds: float = 0) -> str:
+    """Press one key or shortcut in the front window, `times` times, or hold it down for `seconds` (600 at most, "until I say stop": 600). Everywhere: "enter", "ctrl+s" save, "ctrl+z" undo,
     "ctrl+c", "ctrl+v", "ctrl+a". Browser: "ctrl+w" closes the tab, "ctrl+tab" next tab, "ctrl+f" find, "alt+left" back,
     "f5" reload, "pagedown" scroll. "Steuerung S" is "ctrl+s". Spotify: "ctrl+s" shuffle, "ctrl+r" repeat. YouTube: "k" pause and play, "f" full screen on and off, ">" faster, "<" slower, "l" 10 seconds forward (two minutes: times=12), "j" 10 seconds back, "m" mute."""
-    return propose("pc_keys", keys=keys, **({"times": str(times)} if times != 1 else {}))
+    return propose("pc_keys", keys=keys, **({"times": str(times)} if times != 1 else {}), **({"seconds": str(seconds)} if seconds else {}))
 
 
 @mcp.tool(description=(
