@@ -779,6 +779,7 @@ class Player:
                     if "nothing" not in result:
                         break
                 is_good = is_good and "nothing" not in result
+            print(f"quests:    learned: {step['do']} {step['what']} {step['key']}: {result}")
             if not deep:
                 self.went = steps[:n + is_good]
             if not is_good:
