@@ -83,7 +83,7 @@ class Cabin:
             if (f or r) and not s.menu:
                 x = s.x + (math.cos(s.a) * f - math.sin(s.a) * r) * 2.5 * d
                 y = s.y + (math.sin(s.a) * f + math.cos(s.a) * r) * 2.5 * d
-                ok = lambda x, y: all(s.free(x + i, y + j) for i in (-0.3, 0.3) for j in (-0.3, 0.3)) and all(n == "fire" or math.dist((x, y), at) > min(0.9, s.off(n)[1]) for n, at in s.things.items())
+                ok = lambda x, y: all(s.free(x + i, y + j) for i in (-0.3, 0.3) for j in (-0.3, 0.3)) and all(math.dist((x, y), at) > min(0.9, s.off(n)[1]) for n, at in s.things.items())
                 if ok(x, s.y):
                     s.x = x
                 if ok(s.x, y):
