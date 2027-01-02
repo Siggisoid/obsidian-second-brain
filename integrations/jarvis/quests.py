@@ -203,6 +203,11 @@ def quest(do: str, what: str, key: str = "", seconds: float = 0) -> dict:
     return {"do": do, "what": what, "key": key, "seconds": seconds, "x": 0, "y": 0}
 
 
+def around(box: games.Box) -> games.Box:
+    """A little more than the box, because the quick eyes often cut something off."""
+    return max(0, box[0] - 70), max(0, box[1] - 40), min(1000, box[2] + 70), min(1000, box[3] + 40)
+
+
 def alike(one: str, other: str) -> bool:
     """Whether two descriptions mean the same thing: "the red fire extinguisher" and "extinguisher", but not "fire"."""
     one, other = ([w for w in re.findall(r"\w+", text.casefold()) if w not in {"the", "a", "an", "of", "from"}] for text in (one, other))
@@ -328,9 +333,9 @@ class Player:
             if old and abs(asked) > 60 and 0.3 < (old[0] - x) / asked < 3:  # a turn that went further or less far than thought
                 steer["gain"] *= min(1.6, max(0.6, (old[0] - x) / asked)) ** 0.5
             fixed = fixed + 1 if old and abs(asked) > 60 and abs(old[0] - x) < abs(asked) * 0.35 else 0
-            if fixed >= 2:  # he turns and it stays where it is: his own hand, or the display
+            if fixed >= (1 if box[3] > 930 else 2):  # he turns and it stays where it is: his own hand, or the display
                 in_hand = True
-                self.hands.hidden = [*self.hands.hidden, (max(0, box[0] - 30), max(0, box[1] - 30), min(1000, box[2] + 30), min(1000, box[3] + 30))][-3:]
+                self.hands.hidden = [*self.hands.hidden, around(box)][-3:]
                 self.turn(0, -self.tilt * steer["gain"])
                 near, old, asked, fixed, walked, same, biggest = 0, None, 0.0, 0, 0, 0, 0.0
                 continue
@@ -634,7 +639,8 @@ class Player:
             with contextlib.suppress(OSError, ValueError):
                 box = self.eyes.measure({"me": "", "goal": f"{said} in the player's hand, at the edge of the picture", "danger": ""}, self.hands)["b"]
                 if box and box[3] > 900 and (box[2] - box[0]) * (box[3] - box[1]) < 300_000:
-                    self.hands.hidden = [box]
+                    self.hands.hidden = [around(box)]
+        print(f"quests:    in the hand: {said or 'nothing'}, hidden: {self.hands.hidden}")
         return said
 
     def worked(self, act: str, thing: str, before: bytes) -> dict:
@@ -690,6 +696,8 @@ class Player:
             key = next((k for what, k in self.memory.keys.items() if k in TAPS and what in thing.casefold()), "") or next((k for what, k in MOVES.items() if what in thing.casefold()), "w")
             step = quest("hold", thing, key, 0.2 if key == "space" else max(0.5, min(20.0, seconds)))
         else:
+            if act == "take" and self.hand and alike(thing, self.hand):
+                return "done, it is in the hand already", True
             if act == "take" and self.into and not self.hand:  # what was put in comes out there again
                 thing = self.into
             if act in {"use", HOLD} and self.hand and " on " in thing:  # "extinguisher on the fire"

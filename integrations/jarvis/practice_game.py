@@ -118,6 +118,7 @@ class Cabin:
                 s.door = True
             if n == "extinguisher":
                 s.hand = n
+                del s.things[n]
             if n == "fridge":
                 s.hand = "frozen meal"
             if n == "microwave" and s.hand == "frozen meal":
