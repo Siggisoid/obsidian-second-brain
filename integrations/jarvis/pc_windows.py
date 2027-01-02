@@ -501,19 +501,20 @@ def move(keys: list[int], up: bool = False) -> None:
 
 
 class Grip:
-    """Keys that stay down while other things go on. They come up by themselves when the time is over or another window comes to the front."""
+    """Keys that stay down while other things go on. They come up by themselves when their time is over or another window comes to the front."""
 
     def __init__(self):
-        self.keys, self.handle, self.until, self.since = [], 0, 0.0, 0.0
+        self.keys, self.handle, self.since = {}, 0, 0.0  # a key and when it comes up
         self.lock, self.is_watched = threading.Lock(), False
 
-    def hold(self, keys: list[int], seconds: float, handle: int) -> None:
+    def hold(self, keys: dict[int, float], handle: int) -> None:
+        """keys: how many seconds each one stays down. What is not named comes up."""
         with self.lock:
-            before, self.keys = self.keys, list(keys)
-            self.handle, self.until = handle, time.monotonic() + seconds
+            now, before, self.handle = time.monotonic(), self.keys, handle
+            self.keys = {key: now + seconds for key, seconds in keys.items()}
             move([k for k in before if k not in keys], up=True)
             if new := [k for k in keys if k not in before]:
-                self.since = time.monotonic()
+                self.since = now
                 move(new)
             if keys and not self.is_watched:
                 self.is_watched = True
@@ -521,23 +522,25 @@ class Grip:
 
     def release(self) -> bool:
         with self.lock:
-            held, self.keys = self.keys, []
+            held, self.keys = [*self.keys], {}
             move(held, up=True)
         return bool(held)
 
     def watch(self) -> None:
         while True:
-            time.sleep(0.05)
+            time.sleep(0.02)
             with self.lock:
-                now = time.monotonic()
-                if self.keys and (now > self.until or front_window() != self.handle):
-                    held, self.keys = self.keys, []
-                    move(held, up=True)
+                now, is_away = time.monotonic(), front_window() != self.handle
+                if over := [k for k, until in self.keys.items() if is_away or now > until]:
+                    self.keys = {k: until for k, until in self.keys.items() if k not in over}
+                    move(over, up=True)
                 if not self.keys:
                     self.is_watched = False
                     return
-                if now - self.since > 0.5 and self.keys[-1] not in MOUSE:
-                    move(self.keys[-1:])  # a keyboard repeats the last key, and some programs wait for that
+                last = [*self.keys][-1]
+                if now - self.since > 0.5 and last not in MOUSE:
+                    self.since = now - 0.46
+                    move([last])  # a keyboard repeats the last key, and some programs wait for that
 
 
 grip = Grip()
@@ -624,14 +627,6 @@ def click_there(x: int, y: int, kind: str) -> None:
     for _ in range(2 if kind == "double_click" else 1):
         api.mouse_event(down, 0, 0, 0, 0)
         api.mouse_event(up, 0, 0, 0, 0)
-
-
-def point(x: int, y: int) -> None:
-    import ctypes
-
-    api = user32()
-    api.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
-    api.SetCursorPos(x, y)
 
 
 def cursor() -> tuple[int, int]:

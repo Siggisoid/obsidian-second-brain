@@ -450,9 +450,9 @@ def think_seeing(messages: list[dict], shape: dict, most: int = 700) -> dict:
 
 
 def glance(messages: list[dict]) -> str:
-    """One line to one small picture, for a live game: under half a second on a graphics card, because nothing but that line is written."""
+    """One line to one small picture, for a live game: well under a second on a graphics card, because nothing but that line is written."""
     return ollama("chat", {"model": local_api("info")["model"], "messages": messages, "stream": False, "think": False,
-                           "options": {"num_ctx": int(CONTEXT), "temperature": 0, "num_predict": 48}}, seconds=20)["message"]["content"]
+                           "options": {"num_ctx": int(CONTEXT), "temperature": 0, "num_predict": 80}}, seconds=20)["message"]["content"]
 
 
 pc_actions.sight = eyes.Eyes(think_seeing, lambda text, asks: tell(text, ask=asks),

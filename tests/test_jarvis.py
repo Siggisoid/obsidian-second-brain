@@ -2159,7 +2159,9 @@ def board(monkeypatch):
 
     monkeypatch.setattr(pc_windows, "move", move)
     monkeypatch.setattr(pc_windows, "front_window", lambda: state.front)
-    return state
+    yield state
+    pc_windows.grip.release()
+    until(lambda: not pc_windows.grip.is_watched)
 
 
 def until(what):
@@ -2172,12 +2174,11 @@ def until(what):
 
 def test_held_keys_always_come_up_again(board):
     grip = pc_windows.Grip()
-    grip.hold([0x57, 0x10], 60, 7)
-    grip.hold([0x57, 0x41], 60, 7)
+    grip.hold({0x57: 60, 0x10: 60}, 7)
+    grip.hold({0x57: 60, 0x41: 60}, 7)
     assert board.down == [0x57, 0x41] and grip.release() and board.down == [] and not grip.release()
-    grip.hold([0x57], 0.1, 7)
-    assert until(lambda: not board.down)  # the time is over
-    grip.hold([0x57], 60, 7)
+    grip.hold({0x57: 60, 0x41: 0.1}, 7)
+    assert until(lambda: board.down == [0x57])  # each has its own time
     board.front = 8
     assert until(lambda: not board.down) and until(lambda: not grip.is_watched)
 
@@ -2192,14 +2193,71 @@ def test_a_key_is_held_by_order_and_let_go_by_stop(board, monkeypatch):
     assert pc_actions.describe("pc_keys", {"keys": "w", "seconds": "5"}, window)["detail"].startswith("w")
 
 
-def test_a_line_of_a_live_game_is_read():
-    assert eyes.moves("me 20,70; it 31,72; gap comes > right+tap space") == {"end": "", "hold": ["right"], "tap": ["space"], "turn": (0, 0), "at": None}
-    assert eyes.moves("me 50,50; it 71,48; enemy > turnright+point+mouseleft\nmore") == {"end": "", "hold": ["mouseleft"], "tap": [], "turn": (1, 0), "at": (71, 48)}
-    assert eyes.moves("me 1,1; it 2,2; x > left+right+w")["hold"] == ["w"] and eyes.moves("me 1,1; it 2,2; clear > none")["hold"] == []
-    assert eyes.moves("end: people")["end"] == "people" and eyes.moves("me 1,1; it 400,2; x > point")["at"] is None
-    for line in ("", "I see a car", "me 1,1; it 2,2; x > win+r", "me 1,1; it 2,2 left"):
+PLAN = {"me": "the red car", "goal": "", "danger": "", "left": "left", "right": "right", "up": "", "down": "", "dodge": "", "use": "", "always": []}
+
+
+def test_a_look_at_a_live_game_is_read():
+    assert eyes.boxes("A [100,800,160,900] B none C [500, 200, 560, 260]") == {"a": (100, 800, 160, 900), "b": None, "c": (500, 200, 560, 260)}
+    assert eyes.boxes("a: [1,2,3,4]")["b"] is None and eyes.boxes("A none B none C none")["a"] is None and eyes.boxes("A [5,5,5,9]")["a"] is None
+    for line in ("", "I see a car", "B [1,2,3,4]"):
         with pytest.raises(ValueError):
-            eyes.moves(line)
+            eyes.boxes(line)
+
+
+def test_the_pilot_presses_the_right_keys():
+    def keys(a, b=None, c=None, **more):
+        return eyes.Pilot({**PLAN, **more}).keys({"a": a, "b": b, "c": c}, 100, 0)
+
+    car = (450, 800, 510, 900)
+    assert [*keys(car, c=(450, 300, 520, 400))] == ["right"] and [*keys(car, c=(420, 300, 490, 400))] == ["right"] and [*keys(car, c=(480, 300, 550, 400))] == ["left"]
+    assert keys(car, c=(700, 300, 770, 400)) == {} and keys(car) == {} and keys(None) == {}
+    assert [*keys((40, 800, 100, 900), c=(70, 300, 140, 400))] == ["right"]  # away from it would be out of the picture
+    assert [*keys(car, b=(700, 300, 750, 350))] == ["right"] and [*keys(car, b=(100, 300, 150, 350), always=["w"])] == ["w", "left"]
+    far, near = (700, 800, 740, 900), (560, 800, 600, 900)
+    assert keys(car, c=far, dodge="space") == {} and [*keys(car, c=near, dodge="space")] == ["space"]
+    view = {"me": "", "left": "turnleft", "right": "turnright", "use": "mouseleft"}
+    assert [*keys(None, b=(700, 450, 760, 550), **view)] == ["turnright"] and "mouseleft" in keys(None, b=(480, 450, 540, 550), **view)
+    short, long = keys(car, b=(500, 300, 550, 350))["right"], keys(car, b=(800, 300, 850, 350))["right"]
+    assert short < 0.2 < long  # as long as the way is
+
+
+def rush(plan, things, seconds=40, late=0.7):
+    """A pretended game: things fall, the eyes are late and a little wrong. Returns how many were touched, of how many."""
+    import random
+
+    dice, pilot, me, wait, down, pictures = random.Random(4), eyes.Pilot(plan), 500.0, 0.0, {}, []
+    falling, touched, passed = [], 0, 0
+    for tick in range(int(seconds * 50)):
+        now = tick / 50
+        if tick % things == 0:
+            falling.append([dice.uniform(330, 670), 0.0])
+        for thing in falling:
+            thing[1] += 200 / 50  # five seconds from top to bottom
+        for thing in [t for t in falling if t[1] > 850]:
+            falling.remove(thing)
+            passed += 1
+            touched += abs(thing[0] - me) < 30 + 40
+        me += (down.get("right", 0) > now) * 9 - (down.get("left", 0) > now) * 9
+        me = min(700, max(300, me))
+        if now >= wait:
+            if pictures:
+                seen, taken = pictures.pop()
+                down = {key: now + s for key, s in pilot.keys(seen, taken, now - taken).items()}
+            nearest = max(falling, key=lambda t: t[1], default=None)
+
+            def box(x, y, w, h):
+                x, y = x + dice.uniform(-15, 15), y + dice.uniform(-15, 15)
+                return x - w / 2, y - h / 2, x + w / 2, y + h / 2
+
+            pictures.append(({"a": box(me, 850, 60, 120), "b": None, "c": None, plan["name"]: nearest and box(*nearest, 80, 100)}, now))
+            wait = now + late
+    return touched, passed
+
+
+def test_the_pilot_plays_although_he_sees_late():
+    hit, rocks = rush({**PLAN, "name": "c"}, 125)
+    caught, apples = rush({**PLAN, "name": "b"}, 125)
+    assert rocks == apples > 10 and hit <= rocks * 0.15 and caught >= apples * 0.85, (hit, caught, apples)
 
 
 class GameHands(Hands):
@@ -2207,7 +2265,7 @@ class GameHands(Hands):
 
     def __init__(self, title="Rennen"):
         super().__init__(title)
-        self.held, self.seen, self.away = [], [], False
+        self.held, self.seen, self.away = {}, [], False
 
     def grab(self):
         self.seen.append("grab")
@@ -2218,12 +2276,12 @@ class GameHands(Hands):
     def glance(self):
         return b"small"
 
-    def steer(self, hold, tap, turn, at):
-        self.held = hold
-        self.seen.append((hold, tap))
+    def steer(self, keys):
+        self.held = keys
+        self.seen.append([*keys])
 
     def let_go(self):
-        self.held = []
+        self.held = {}
 
 
 def test_he_plays_live_and_lets_go():
@@ -2234,35 +2292,37 @@ def test_he_plays_live_and_lets_go():
             line = next(lines)
             if line == "away":
                 hands.away = True
-                line = "me 1,1; it 2,2; x > w"
+                line = "A none"
             if isinstance(line, Exception):
                 raise line
             return line
 
         log.eyes.glance = glance
         said = log.eyes.start("Spiel das Rennen für mich", hands)
-        assert hands.held == []
+        assert hands.held == {}
         return said, hands, log
 
-    live = {"action": "live", "text": "arrows steer the red car"}
-    said, hands, log = play(["me 40,80; it 41,30; rock > right", OSError("busy"), "nonsense", "me 50,80; it 20,30; free > up+tap space", "end over"], live, {"action": "done", "text": "Zweiter Platz, Sir."})
-    assert "Zweiter Platz" in said and hands.seen == ["grab", (["right"], []), (["up"], ["space"])] and "ended with: over" in log.asked[-1]
-    assert "gebe Ihnen das Spiel" in play(["me 1,1; it 2,2; x > w", "away", "never asked"], live)[0]
-    assert "Betrug" in play(["end people"], live)[0] and "Betrug" in play([], hands=GameHands("VALORANT"))[0]
-    assert "nicht in den Griff" in play(["end menu"] * 5, *[live] * 5)[0]
-    assert "ended with: lost" in play(["?"] * 5, live, {"action": "done"})[2].asked[-1]
+    live = {"action": "live", "text": "arrows steer the red car"}, {**PLAN, "danger": "the blue rock"}
+    rock, gone = "A [450,800,510,900] C [440,300,510,400]", ["A none B none C none"] * 4
+    said, hands, log = play([rock, OSError("busy"), "nonsense", "A [450,800,510,900] C none", *gone], *live, {"action": "done", "text": "Zweiter Platz, Sir."})
+    assert "Zweiter Platz" in said and hands.seen[:5] == ["grab", ["right"], [], [], []] and "ended with: it is not running" in log.asked[-1]
+    assert "gebe Ihnen das Spiel" in play([rock, "away", "never asked"], *live)[0]
+    assert "Betrug" in play([], hands=GameHands("VALORANT"))[0]
+    assert "nicht in den Griff" in play(gone * 5, *live * 5)[0]
+    assert "not running" in play([rock] * 9, *live, {"action": "done"})[2].asked[-1]  # nothing moves any more
 
 
 def test_stop_ends_a_live_game_at_once():
-    hands, log = GameHands(), seeing({"action": "live", "text": "w drives"}, {"action": "wait"})
+    hands, log = GameHands(), seeing({"action": "live", "text": "w drives"}, {**PLAN, "always": ["w"]}, {"action": "wait"})
+    count = iter(range(1000))
 
     def glance(messages):
         time.sleep(0.02)
-        return "me 50,80; it 50,30; free > w"
+        return f"A [450,{next(count)},510,1000]"
 
     log.eyes.glance = glance
-    assert log.eyes.start("Spiel das Rennen für mich", hands, patience=0.2).startswith("You are working") and hands.held == ["w"] and log.eyes.stop()
-    assert until(lambda: log.told) and log.told == [("Ich habe aufgehört, Sir.", False)] and hands.held == []
+    assert log.eyes.start("Spiel das Rennen für mich", hands, patience=0.2).startswith("You are working") and [*hands.held] == ["w"] and log.eyes.stop()
+    assert until(lambda: log.told) and log.told == [("Ich habe aufgehört, Sir.", False)] and hands.held == {}
 
 
 def test_the_order_to_play_what_is_on_the_screen():

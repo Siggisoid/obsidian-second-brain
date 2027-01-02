@@ -450,21 +450,17 @@ class PcHands:
 
     def glance(self) -> bytes:
         """A small picture, for looks in quick succession."""
-        pixels, width, height, self.area = pc_windows.screen(self.game["handle"], 512, contextlib.nullcontext)
+        pixels, width, height, self.area = pc_windows.screen(self.game["handle"], 768, contextlib.nullcontext)
         return eyes.png(width, height, pixels)
 
-    def steer(self, hold: list[str], tap: list[str], turn: tuple[int, int], at: tuple[int, int] | None) -> None:
-        """hold stays down until the next call, three seconds at most: if no look follows, nobody steers any more."""
+    def steer(self, keys: dict[str, float]) -> None:
+        """These keys go down for their seconds, the others come up."""
         if self.is_away():
             return
-        if at:
-            left, top, width, height = self.area
-            pc_windows.point(left + at[0] * (width - 1) // 100, top + at[1] * (height - 1) // 100)
-        if any(turn):
-            pc_windows.user32().mouse_event(1, turn[0] * 150, turn[1] * 150, 0, 0)
-        pc_windows.grip.hold([c for k in hold if k in self.keys for c in pc_windows.key_codes(k)], 3, self.game["handle"])
-        if codes := [c for k in tap if k in self.keys for c in pc_windows.key_codes(k)]:
-            pc_windows.press(codes, 0.06)
+        for name in keys.keys() & eyes.TURNS.keys():
+            x, y = eyes.TURNS[name]
+            pc_windows.user32().mouse_event(1, round(x * keys[name] * 600), round(y * keys[name] * 600), 0, 0)
+        pc_windows.grip.hold({code: seconds for name, seconds in keys.items() if name in self.keys for code in pc_windows.key_codes(name)}, self.game["handle"])
         self.mouse = pc_windows.cursor()
 
     def let_go(self) -> None:
@@ -519,7 +515,7 @@ def pc_keys(keys: str, window: dict, times: str = "1", seconds: str = "") -> str
     how_long = max(0.1, min(LONGEST_HOLD, float(seconds.replace(",", ".")))) if seconds else 0
     pc_windows.focus(window["handle"])
     if how_long:
-        pc_windows.grip.hold(codes, how_long, window["handle"])
+        pc_windows.grip.hold(dict.fromkeys(codes, how_long), window["handle"])
         return f"{keys} is held down in {window['title']} now, for {how_long:g} seconds, or until the user says stop or changes the window."
     for _ in range(count):
         time.sleep(0.05 if count <= 50 else 0.01)
