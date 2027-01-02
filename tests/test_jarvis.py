@@ -2646,11 +2646,14 @@ def test_he_looks_up_how_others_do_it(kitchen, monkeypatch):
     assert guides.is_about("all passengers buckle up demo", "How to play All Passengers, Buckle Up!") and not guides.is_about("all passengers buckle up demo", "Buckle your belt")
 
 
-def test_orders_without_a_thing(kitchen):
-    kitchen.goals, kitchen.made = [("turn", "around"), ("move", "walk forward"), ("move", "jump")], 1
-    assert kitchen.eyes.run("Dreh dich um, lauf vor und spring", kitchen)[0].startswith("Erledigt")
-    steps = [*quests.Memory("Kitchen").ways.values()][0]["steps"]
-    assert [(s["key"], s["seconds"]) for s in steps] == [("turnright", 2), ("w", 2), ("space", 0.2)] and abs(kitchen.y) > 3
+def test_orders_without_a_thing(kitchen, monkeypatch):
+    """He does them at once, without thinking. He once went to a door instead of turning round, and said it was done."""
+    pressed, tap = [], quests.Player.tap
+    monkeypatch.setattr(quests.Player, "tap", lambda self, key, seconds=0.12: pressed.append(key) or tap(self, key, seconds))
+    assert kitchen.eyes.run("Jarvis, dreh dich um, lauf vor und spring", kitchen)[0].startswith("Erledigt")
+    assert pressed[-2:] == ["w", "space"] and abs(abs(kitchen.yaw) - math.pi) < 0.4 and not kitchen.asked
+    assert quests.simple("Dreh dich nach links.") == [("turn", "left")] and quests.simple("Geh mal zurück") == [("move", "back")]
+    assert not quests.simple("Dreh dich um und lösch das Feuer") and not quests.simple("Lauf zur Tür") and not quests.simple("")
     assert quests.key_of("LMB") == quests.key_of("Left click") == "mouseleft" and quests.key_of("E key") == "e" and quests.key_of("Leertaste") == "space"
 
 

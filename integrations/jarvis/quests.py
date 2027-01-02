@@ -204,6 +204,8 @@ def order(think, title: str, text: str) -> dict | None:
     memory = Memory(title)
     if name := memory.called(text):
         return {"name": name}
+    if simple(text):
+        return {"name": plain(text)}
     shape = {"type": "object", "required": ["in_game", "name", "known"], "properties": {"in_game": {"type": "boolean"}, "name": {"type": "string"}, "known": {"type": "string", "enum": ["", *memory.ways]}}}
     found = think([{"role": "user", "content": f"""The user is playing the game "{title}" and says to their assistant: "{text}"
 - in_game: true if they want the assistant to do something in the game itself: go somewhere, take, make, open, use, fight, build or finish something there. false for a question, talk, music, volume, windows, programs, websites, reminders, messages, the weather, lights, or anything else outside the game.
@@ -225,6 +227,28 @@ def quest(do: str, what: str, key: str = "", seconds: float = 0) -> dict:
 def around(box: games.Box) -> games.Box:
     """A little more than the box, because the quick eyes often cut something off."""
     return max(0, box[0] - 70), max(0, box[1] - 40), min(1000, box[2] + 70), min(1000, box[3] + 40)
+
+
+WAYS = {"links": "left", "rechts": "right", "oben": "up", "hoch": "up", "unten": "down", "runter": "down", "um": "around"}
+RUNS = {"vor": "walk", "vorwärts": "walk", "geradeaus": "walk", "los": "walk", "weiter": "walk", "zurück": "back", "rückwärts": "back", "links": "left", "rechts": "right"}
+
+
+def simple(text: str) -> list[tuple[str, str]]:
+    """Orders that name no thing, like "dreh dich um und spring": the act and its direction for each. Empty if there is anything else in it, then he has to think."""
+    found = []
+    for part in re.split(r"\s*(?:,|\bund\b|\bdann\b)[\s,]*", re.sub(r"\b(?:jarvis|bitte|mal|jetzt|ein stück|ein bisschen|nach)\b|[.!?]", " ", text.casefold())):
+        part = " ".join(re.sub(r"\bjarvis\b,?", "", part).split())
+        if not part:
+            continue
+        if hit := re.fullmatch(r"(?:dreh\w*|schau\w*|guck\w*|sieh) (?:dich )?(um|links|rechts|oben|hoch|unten|runter)(?: um)?|(um)drehen", part):
+            found.append(("turn", WAYS[hit[1] or hit[2]]))
+        elif hit := re.fullmatch(r"(?:geh|lauf|renn)e? (vor|vorwärts|geradeaus|los|weiter|zurück|rückwärts|links|rechts)", part):
+            found.append(("move", RUNS[hit[1]]))
+        elif hit := re.fullmatch(r"(spring|duck)e?(?: dich)?(?: hoch)?", part):
+            found.append(("move", {"spring": "jump", "duck": "crouch"}[hit[1]]))
+        else:
+            return []
+    return found
 
 
 def alike(one: str, other: str) -> bool:
@@ -759,7 +783,8 @@ class Player:
                 if act == "go" and after["act"] not in {"", "go", "wait", "turn", "move"}:
                     continue  # every act walks there anyway
                 if had is not None and bool(had) != bool(self.hand) and (act == "take" and self.hand and (did != "take" or alike(thing, self.hand)) or act in {PUT, GIVE} and had or act in {"open", "go"} and alike(thing, last)):
-                    continue  # that happened together with the step before
+                    done.append((act, thing))  # that happened together with the step before
+                    continue
                 had, last, did = self.hand, thing, act
                 steps, mark = [], {"for": f"{act} {thing}".casefold()}
                 result, is_good = self.part(act, thing, part["seconds"], steps)
@@ -804,7 +829,7 @@ class Player:
             if act in {"use", "open", HOLD, PUT, GIVE} and self.hand and alike(thing, self.hand):
                 return "that is what you have in the hand. Name the thing it is used on, also if you do not see it yet", False
             inside = re.split(r" (?:from|in|inside|out of) ", thing) if act in {"take", "open", PUT} else [thing]
-            thing = inside[-1]
+            thing = inside[0 if re.search(r"wall|floor|ground|table|counter|shelf|desk|hook|rack|stand|room|corner", inside[-1].casefold()) else -1]  # on those one sees it
             step = quest("go", thing)
             if act == HOLD:  # a tool reaches further than a hand, and nobody has to stand in the fire
                 step["near"] = NEAR
@@ -913,6 +938,10 @@ In the player's hand now: {self.holds() or "nothing"}
         self.hands.shot()  # brings the game to the front
         self.hands.grab()
         try:
+            if steps := simple(task):
+                for act, way in steps:
+                    self.part(act, way, 1.5, [])
+                return self.told(begin, before), False
             path = []
             if name in self.memory.ways:
                 is_good, result = self.again(name, task)
