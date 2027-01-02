@@ -23,6 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "jarvis"))
 
 import eyes  # noqa: E402
+import games  # noqa: E402
 import honest  # noqa: E402
 import meant  # noqa: E402
 import minds  # noqa: E402
@@ -2193,21 +2194,21 @@ def test_a_key_is_held_by_order_and_let_go_by_stop(board, monkeypatch):
     assert pc_actions.describe("pc_keys", {"keys": "w", "seconds": "5"}, window)["detail"].startswith("w")
 
 
-PLAN = {"me": "the red car", "goal": "", "danger": "", "left": "left", "right": "right", "up": "", "down": "", "dodge": "", "use": "", "always": []}
+PLAN = {"me": "the red car", "goal": "", "danger": "", "left": "left", "right": "right", "up": "", "down": "", "forward": "", "dodge": "", "use": "", "always": []}
 
 
 def test_a_look_at_a_live_game_is_read():
-    assert eyes.boxes("A [100,800,160,900] B none C [500, 200, 560, 260]") == {"a": (100, 800, 160, 900), "b": None, "c": (500, 200, 560, 260)}
-    assert eyes.boxes("a: [1,2,3,4]")["b"] is None and eyes.boxes("A none B none C none")["a"] is None and eyes.boxes("A [5,5,5,9]")["a"] is None
-    assert eyes.boxes("A [1,2,3,4] C [1,2,3,4]")["c"] is None  # one thing taken for two
+    assert games.boxes("A [100,800,160,900] B none C [500, 200, 560, 260]") == {"a": (100, 800, 160, 900), "b": None, "c": (500, 200, 560, 260)}
+    assert games.boxes("a: [1,2,3,4]")["b"] is None and games.boxes("A none B none C none")["a"] is None and games.boxes("A [5,5,5,9]")["a"] is None
+    assert games.boxes("A [1,2,3,4] C [1,2,3,4]")["c"] is None  # one thing taken for two
     for line in ("", "I see a car", "A is there"):
         with pytest.raises(ValueError):
-            eyes.boxes(line)
+            games.boxes(line)
 
 
 def test_the_pilot_presses_the_right_keys():
     def keys(a, b=None, c=None, **more):
-        return eyes.Pilot({**PLAN, **more}).keys({"a": a, "b": b, "c": c}, 100, 0)
+        return games.Pilot({**PLAN, **more}).keys({"a": a, "b": b, "c": c}, 100, 0)
 
     car = (450, 800, 510, 900)
     assert [*keys(car, c=(450, 300, 520, 400))] == ["right"] and [*keys(car, c=(420, 300, 490, 400))] == ["right"] and [*keys(car, c=(480, 300, 550, 400))] == ["left"]
@@ -2226,7 +2227,7 @@ def rush(plan, things, seconds=40, late=0.7):
     """A pretended game: things fall, the eyes are late and a little wrong. Returns how many were touched, of how many."""
     import random
 
-    dice, pilot, me, wait, down, pictures = random.Random(4), eyes.Pilot(plan), 500.0, 0.0, {}, []
+    dice, pilot, me, wait, down, pictures = random.Random(4), games.Pilot(plan), 500.0, 0.0, {}, []
     falling, touched, passed = [], 0, 0
     for tick in range(int(seconds * 50)):
         now = tick / 50
@@ -2262,7 +2263,7 @@ def test_the_pilot_plays_although_he_sees_late():
 
 
 class GameHands(Hands):
-    keys = eyes.PLAYABLE
+    keys = games.PLAYABLE
 
     def __init__(self, title="Rennen"):
         super().__init__(title)
@@ -2274,8 +2275,13 @@ class GameHands(Hands):
     def is_away(self):
         return self.away
 
+    small = None
+
     def glance(self):
         return b"small"
+
+    def movement(self):
+        return 0
 
     def steer(self, keys):
         self.held = keys
@@ -2285,7 +2291,14 @@ class GameHands(Hands):
         self.held = {}
 
 
-def test_he_plays_live_and_lets_go():
+@pytest.fixture
+def no_trying(monkeypatch, tmp_path):
+    monkeypatch.setattr(games, "try_keys", lambda hands, measure, stopped: {})
+    monkeypatch.setattr(games, "openjarvis_home", lambda: tmp_path)
+    return tmp_path / "games"
+
+
+def test_he_plays_live_and_lets_go(no_trying):
     def play(lines, *steps, hands=None):
         hands, log, lines = hands or GameHands(), seeing(*steps), iter(lines)
 
@@ -2303,22 +2316,107 @@ def test_he_plays_live_and_lets_go():
 
         log.eyes.glance = glance
         said = log.eyes.start("Spiel das Rennen für mich", hands)
+        for file in no_trying.glob("*"):
+            file.unlink()
         assert hands.held == {}
         return said, hands, log
 
     live = {"action": "live", "text": "arrows steer the red car"}, {**PLAN, "danger": "the blue rock"}
+    learned = {**PLAN, "danger": "the blue rock", "points": 0, "lesson": "Go aside sooner."}
     rock, gone = "A [450,800,510,900] C [440,300,510,400]", ["A none B none C none"] * 4
-    said, hands, log = play([rock, OSError("busy"), "nonsense", "A [450,800,510,900] C none", *gone], *live, {"action": "done", "text": "Zweiter Platz, Sir."})
+    said, hands, log = play([rock, OSError("busy"), "nonsense", "A [450,800,510,900] C none", *gone], *live, learned, {"action": "done", "text": "Zweiter Platz, Sir."})
     rules = log.rules[0]
     assert "C: the blue rock" in rules and "B:" not in rules and rules.endswith("A [x1,y1,x2,y2] C [x1,y1,x2,y2]")
-    assert "Zweiter Platz" in said and hands.seen[:5] == ["grab", ["right"], [], [], []] and "ended with: it is not running" in log.asked[-1]
+    assert "Zweiter Platz" in said and hands.seen[:5] == ["grab", ["right"], [], [], []] and "it is not running" in log.asked[-1] and "Lesson: Go aside sooner." in log.asked[-1]
     assert "gebe Ihnen das Spiel" in play([rock, "away", "never asked"], *live)[0]
     assert "Betrug" in play([], hands=GameHands("VALORANT"))[0]
-    assert "nicht in den Griff" in play(gone * 5, *live * 5)[0]
-    assert "not running" in play([rock] * 9, *live, {"action": "done"})[2].asked[-1]  # nothing moves any more
+    assert "nicht in den Griff" in play(gone * 5, *[*live, learned] * 5)[0]
+    assert "not running" in play([rock] * 9, *live, learned, {"action": "done"})[2].asked[-1]  # nothing moves any more
 
 
-def test_stop_ends_a_live_game_at_once():
+def scene(yaw=0.0, near=1.0):
+    """A pretended 3D view of pillars, turned and gone ahead."""
+    rows = [[600] * games.WIDE for _ in range(games.HIGH)]
+    for at, height, shade in ((-30, 20, 50), (-8, 12, 200), (12, 24, 120), (33, 15, 0)):
+        for x in range(games.WIDE):
+            if abs((x - games.WIDE / 2) / near - at + yaw) < 3:
+                for y in range(games.HIGH):
+                    if abs(y - games.HIGH / 2) < height * near / 2:
+                        rows[y][x] = shade
+    return rows
+
+
+def test_he_sees_what_a_key_does():
+    assert [games.drift(scene(), view) for view in (scene(8), scene(-8), scene(near=1.16), scene(near=1 / 1.16), scene())] == ["right", "left", "ahead", "back", ""]
+    assert games.changed(scene(), scene()) == 0 < games.changed(scene(), scene(8))
+    grey = games.small(bytes([10, 20, 30]) * (192 * 108), 192, 108)
+    assert len(grey) == games.HIGH and {n for row in grey for n in row} == {60}
+
+
+def test_he_tries_the_keys_of_a_new_game():
+    state = types.SimpleNamespace(yaw=0.0, near=1.0)
+
+    class Hands3D(GameHands):
+        def steer(self, keys):
+            state.yaw += 8 * (("d" in keys) - ("a" in keys))
+            state.near *= 1.16 if "w" in keys else 1
+
+    hands = Hands3D()
+
+    def measure():
+        hands.small = scene(state.yaw, state.near)
+        return {"a": None}
+
+    stopped = types.SimpleNamespace(is_set=lambda: False, wait=lambda seconds: None)
+    effects = games.try_keys(hands, measure, stopped)
+    assert {k: v for k, v in effects.items() if v != "nothing"} == {"a": "left", "d": "right", "w": "ahead"}
+    plan = games.with_effects({**PLAN, "forward": "up"}, effects)
+    assert (plan["left"], plan["right"], plan["forward"]) == ("a", "d", "w")
+
+
+def test_he_finds_his_way_in_three_dimensions():
+    import math
+    import random
+
+    dice, pilot = random.Random(3), games.Pilot({**PLAN, "me": "", "goal": "the red ball", "left": "a", "right": "d", "forward": "w"})
+    x = y = yaw = 0.0
+    ball, got, now, pressed = (6.0, 6.0), 0, 0.0, {}
+    while now < 180:  # a look every 0.9 seconds
+        way = math.atan2(ball[0] - x, ball[1] - y) - yaw
+        way, far = (way + math.pi) % (2 * math.pi) - math.pi, math.dist((x, y), ball)
+        box = None
+        if abs(way) < 0.7:
+            middle, size = 500 + math.tan(way) * 600 + dice.uniform(-15, 15), 600 / max(0.5, far)
+            box = middle - size / 2, 500 - size / 2, middle + size / 2, 500 + size / 2
+        coming = pilot.keys({"a": None, "b": box, "c": None}, now, 0.9)
+        for _ in range(45):  # the keys of the look before still work while he looks
+            yaw += 0.02 * 1.2 * ((pressed.get("d", 0) > 0) - (pressed.get("a", 0) > 0))
+            if pressed.get("w", 0) > 0:
+                x, y = x + math.sin(yaw) * 0.06, y + math.cos(yaw) * 0.06
+            pressed = {k: s - 0.02 for k, s in pressed.items()}
+            if math.dist((x, y), ball) < 0.8:
+                got, ball = got + 1, (dice.uniform(-8, 8), dice.uniform(-8, 8))
+        now, pressed = now + 0.9, coming
+    assert got >= 8, got
+
+
+def test_he_learns_from_every_round(tmp_path):
+    def think(answer):
+        return lambda messages, shape: asked.append(messages[0]["content"]) or {**PLAN, **answer}
+
+    asked, game = [], games.Experience("Rennen 3D - 60 FPS", tmp_path)
+    assert game.plan is None
+    game.effects = {"a": "left", "left": "nothing"}
+    good = {**PLAN, "danger": "the blue rock"}
+    assert game.learn(think({"points": 50, "lesson": "Good.", "danger": "the wall"}), "x", good, 30, "over", b"") == "Good."
+    again = games.Experience("Rennen 3D - 58 FPS", tmp_path)  # the next day
+    assert again.plan["danger"] == "the wall" and again.plan["left"] == "a" and again.rounds == 1
+    again.learn(think({"points": 3, "lesson": "Worse.", "danger": "the sky"}), "x", again.plan, 9, "over", b"")
+    again.learn(think({"points": 2, "lesson": "Worse again.", "danger": "the sun"}), "x", again.plan, 8, "over", b"")
+    assert "50 points: Good." in asked[-1] and again.plan == good  # back to what worked
+
+
+def test_stop_ends_a_live_game_at_once(no_trying):
     hands, log = GameHands(), seeing({"action": "live", "text": "w drives"}, {**PLAN, "always": ["w"]}, {"action": "wait"})
     count = iter(range(1000))
 

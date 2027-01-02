@@ -24,6 +24,7 @@ from pathlib import Path
 from urllib.parse import quote, quote_plus, unquote
 
 import eyes
+import games
 import mobile
 import pc_windows
 from app_match import best_app, norm
@@ -441,9 +442,9 @@ class PcHands:
 
     def grab(self) -> None:
         """From here on a game is played live, in the window that is in front."""
-        self.game = self.window()
+        self.game, self.small, self.earlier = self.window(), None, None
         # A browser takes ctrl as the first half of a shortcut: with w it closes the game.
-        self.keys = eyes.PLAYABLE - ({"ctrl"} if re.search(r"Chrome_WidgetWin|Mozilla", self.game["class"]) else set())
+        self.keys = games.PLAYABLE - ({"ctrl"} if re.search(r"Chrome_WidgetWin|Mozilla", self.game["class"]) else set())
 
     def is_away(self) -> bool:
         return pc_windows.front_window() != self.game["handle"]
@@ -451,14 +452,19 @@ class PcHands:
     def glance(self) -> bytes:
         """A small picture, for looks in quick succession."""
         pixels, width, height, self.area = pc_windows.screen(self.game["handle"], 768, contextlib.nullcontext)
+        self.earlier, self.small = self.small, games.small(pixels, width, height)
         return eyes.png(width, height, pixels)
+
+    def movement(self) -> float:
+        """How much of the picture changed between the last two looks, from 0 to 1."""
+        return games.changed(self.earlier, self.small) if self.earlier else 1
 
     def steer(self, keys: dict[str, float]) -> None:
         """These keys go down for their seconds, the others come up."""
         if self.is_away():
             return
-        for name in keys.keys() & eyes.TURNS.keys():
-            x, y = eyes.TURNS[name]
+        for name in keys.keys() & games.TURNS.keys():
+            x, y = games.TURNS[name]
             pc_windows.user32().mouse_event(1, round(x * keys[name] * 600), round(y * keys[name] * 600), 0, 0)
         pc_windows.grip.hold({code: seconds for name, seconds in keys.items() if name in self.keys for code in pc_windows.key_codes(name)}, self.game["handle"])
         self.mouse = pc_windows.cursor()
