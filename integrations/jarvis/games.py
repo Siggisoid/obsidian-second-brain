@@ -25,9 +25,10 @@ LIVE_STEP = """
 - live: a game is running that does not wait for the user (driving, jumping, flying, dodging, catching). You then see it again and again within a second and hold keys. text: in English the goal of the game and which key does what. \
 Look for the keys on the screen first. Start the game and go through its menus with the other actions, and take live as soon as it runs. Calm games that wait for a move: never live. Lost is not the end: start the next round and take live again, you learn from each one. done only when it is won or the order is fulfilled."""
 KEY = {"type": "string", "enum": ["", *sorted(PLAYABLE | TURNS.keys())]}
+PRESS = {"type": "string", "enum": ["", *sorted(PLAYABLE)]}  # turning the view is no step and no shot
 PLAN_SHAPE = {"type": "object", "required": ["me", "goal", "danger", "left", "right", "up", "down", "forward", "dodge", "use", "always"], "properties": {
-    "me": {"type": "string"}, "goal": {"type": "string"}, "danger": {"type": "string"}, "left": KEY, "right": KEY, "up": KEY, "down": KEY, "forward": KEY, "dodge": KEY, "use": KEY,
-    "always": {"type": "array", "maxItems": 2, "items": KEY}}}
+    "me": {"type": "string"}, "goal": {"type": "string"}, "danger": {"type": "string"}, "left": KEY, "right": KEY, "up": KEY, "down": KEY, "forward": {"type": "string", "enum": ["", "w", "up"]}, "dodge": PRESS, "use": PRESS,
+    "always": {"type": "array", "maxItems": 2, "items": PRESS}}}
 PLAN = """A game is running on this screenshot. You will play it with keys. Order of the user: {task}
 What is known about it: {how}
 Say once how it is steered, in English:
@@ -79,6 +80,7 @@ class Pilot:
         self.plan, self.before, self.at = plan, {}, 0.0
         self.speed = {"x": 600.0, "y": 600.0}  # thousandths of the picture in a second
         self.blind, self.side = 0, 1  # looks without a goal, and where he turns then
+        self.edge = {"x": [60.0, 940.0], "y": [60.0, 940.0]}  # how far it can go, as far as he has found out
         self.is_view = bool(plan["forward"]) or not plan["me"]  # the keys move the whole picture, not a thing on it
         self.pressed, self.done = {}, {}  # seconds, negative to the left and up: what began with this picture, and what lay between the last two
 
@@ -98,6 +100,11 @@ class Pilot:
     def learn(self, name: str, me: Box, past: float) -> None:
         old = self.before.get(name)
         for axis, i in (("x", 0), ("y", 1)):
+            place = (me[i] + me[i + 2]) / 2
+            low, high = self.edge[axis]
+            self.edge[axis] = [min(low, place), max(high, place)]
+            if old and not self.is_view and abs(push := self.done.get(axis, 0)) > 0.15 and abs(place - (old[i] + old[i + 2]) / 2) < 12:  # pressed, and it did not move
+                self.edge[axis][push > 0] = place
             if old and abs(self.done.get(axis, 0)) > 0.05 and (way := abs(me[i] + me[i + 2] - old[i] - old[i + 2]) / 2) > 15 and way < 400:
                 self.speed[axis] = min(4000, max(80, (self.speed[axis] + way / min(past, abs(self.done[axis]))) / 2))
 
@@ -118,6 +125,8 @@ class Pilot:
         goal, danger = (self.soon(n, seen[n], past, late) if seen[n] else None for n in "bc")
         self.before, self.at = {**seen, "a": me}, now
         x, y = (min(late, abs(s)) * self.speed[axis] * (1 if s > 0 else -1) for axis, s in (("x", self.pressed.get("x", 0)), ("y", self.pressed.get("y", 0))))
+        if not self.is_view:  # not beyond an edge
+            x, y = (min(max(low - p, way), high - p) for way, p, (low, high) in ((x, (me[0] + me[2]) / 2, self.edge["x"]), (y, (me[1] + me[3]) / 2, self.edge["y"])))
         me = me[0] + x, me[1] + y, me[2] + x, me[3] + y  # by now the last keys have moved it on
         self.done, self.pressed = self.pressed, {}
         found = {key: 3.0 for key in plan["always"] if key}
@@ -145,7 +154,7 @@ class Pilot:
                         side = -1 if off > 0 else 1  # away from it, unless there is no room
                         if abs(off) < room[axis] * 0.3:
                             side = 1 if place < 500 else -1
-                        if not 60 < place + side * (room[axis] - side * -off) < 940:
+                        if not self.edge[axis][0] - 15 < place + side * (room[axis] + side * off) < self.edge[axis][1] + 15:
                             side = -side
                         go(axis, side * (room[axis] + side * off))
                         return found
@@ -261,8 +270,8 @@ def try_keys(hands, measure, stopped) -> dict[str, str]:
         if key not in hands.keys | TURNS.keys():
             continue
         effect = press(key)
-        if effect != "nothing" and press(key) != effect:  # twice the same, or it was chance
-            effect = "nothing"
+        if effect != "nothing" and (again := press(key)) != effect:  # twice the same, or it was chance
+            effect = "nothing" if "nothing" in {effect, again} or me else "something"
         found[key] = effect
     hands.let_go()
     if not is_seen:
@@ -272,7 +281,7 @@ def try_keys(hands, measure, stopped) -> dict[str, str]:
 
 def with_effects(plan: dict, effects: dict[str, str]) -> dict:
     """The plan, with the keys that were seen to work instead of those that were only assumed."""
-    plan = dict(plan)
+    plan = {**plan, **{k: "" for k in ("me", "goal", "danger") if plan[k].strip(" .").casefold() in {"empty", "none", "nothing", "no", "-"}}}
     if "me" in effects:
         plan["me"] = ""
     kind = plan["me"].casefold().split()[-1:]
@@ -282,8 +291,11 @@ def with_effects(plan: dict, effects: dict[str, str]) -> dict:
         working = [key for key, effect in effects.items() if effect == way and key != "space"]
         if working and plan[slot] not in working:
             plan[slot] = working[0]
-    if effects.get(plan["forward"], "nothing") == "nothing":  # near things grow in many ways, so walking does not always look like it
-        plan["forward"] = next((key for key in ("w", "up") if effects.get(key) == "something" and plan["forward"]), plan["forward"])
+    if effects and not plan["me"] and effects.get(plan["forward"]) != "ahead":  # he sees through its eyes, so there is a way ahead. Far things hardly grow, so it does not always show
+        plan["forward"] = next((key for key in ("w", "up") if effects.get(key) == "something"), plan["forward"] or "w")
+    for slot in ("left", "right"):
+        if plan["forward"] and effects.get(plan[slot], "nothing") == "nothing":
+            plan[slot] = f"turn{slot}"
     if effects.get("space") == "up" and not plan["dodge"]:
         plan["dodge"] = "space"
     return plan

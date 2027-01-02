@@ -2305,6 +2305,8 @@ def test_he_plays_live_and_lets_go(no_trying):
         log.rules = []
 
         def glance(messages):
+            if "C:" not in messages[0]["content"]:  # where he himself is, once at the beginning
+                return "A [450,800,510,900]"
             log.rules.append(messages[0]["content"])
             line = next(lines)
             if line == "away":
@@ -2373,6 +2375,20 @@ def test_he_tries_the_keys_of_a_new_game():
     plan = games.with_effects({**PLAN, "forward": "up"}, effects)
     assert (plan["left"], plan["right"], plan["forward"]) == ("a", "d", "w")
     assert games.with_effects({**PLAN, "me": "a red ball", "goal": "red balls"}, {})["me"] == "" and games.with_effects({**PLAN, "goal": "red balls"}, {})["me"] == "the red car"
+
+
+def test_a_plan_is_put_right():
+    plan = games.with_effects({**PLAN, "me": "", "goal": "red balls", "danger": "empty", "left": "left", "forward": ""}, {"a": "left", "d": "right", "w": "nothing", "left": "nothing", "right": "nothing"})
+    assert (plan["danger"], plan["left"], plan["right"], plan["forward"]) == ("", "a", "d", "w")
+    assert games.with_effects({**PLAN, "me": ""}, {"w": "ahead", "left": "nothing", "right": "nothing"})["left"] == "turnleft"
+
+
+def test_he_turns_back_from_an_edge():
+    pilot, road = games.Pilot({**PLAN, "danger": "the rock"}), {"b": None}
+    edge = (710, 800, 770, 900)
+    assert [*pilot.keys({**road, "a": edge, "c": (655, 300, 725, 400)}, 1, 0)] == ["right"]
+    pilot.keys({**road, "a": edge, "c": (655, 350, 725, 450)}, 2, 0)
+    assert [*pilot.keys({**road, "a": edge, "c": (655, 400, 725, 500)}, 3, 0)] == ["left"]
 
 
 def test_chance_is_not_taken_for_a_key():

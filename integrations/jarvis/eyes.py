@@ -12,6 +12,7 @@ saved, and none goes to another AI.
 """
 
 import base64
+import contextlib
 import re
 import struct
 import threading
@@ -117,7 +118,7 @@ class Eyes:
             if not plan:
                 plan = self.think([{"role": "user", "content": games.PLAN.format(task=task, how=how[:600]), "images": [base64.b64encode(hands.glance()).decode()]}], games.PLAN_SHAPE)
                 self.now = {**(self.now or {"since": time.time()}), "step": "Ich probiere die Tasten aus"}
-                game.effects = games.try_keys(hands, lambda: self.measure(plan, hands), self.stopped)
+                game.effects = games.try_keys(hands, lambda: self.measure({**plan, "goal": "", "danger": ""}, hands), self.stopped)
                 plan = games.with_effects(plan, game.effects)
             print(f"eyes, live: {plan} {game.effects}")
             begin = time.time()
@@ -136,6 +137,9 @@ class Eyes:
 
     def fly(self, plan: dict, hands, until: float) -> str:
         pilot, before, lost, still = games.Pilot(plan), "", 0, 0
+        if plan["me"]:  # once alone, so that it is not mixed up with another thing later
+            with contextlib.suppress(OSError, ValueError):
+                pilot.before = {"a": self.measure({**plan, "goal": "", "danger": ""}, hands)["a"]}
         while not self.stopped.is_set() and time.time() < until:
             if hands.is_away() or hands.taken():
                 return "taken"
