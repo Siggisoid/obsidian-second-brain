@@ -219,7 +219,7 @@ class Reader:
         return True
 
     def ask(self, looks: list[list[Look | None]], picture) -> list[str] | None:
-        """Pieces he has never seen: equal ones are put together first, so that the model has several tries for each."""
+        """There are pieces he has never seen: equal ones are put together first, so that the model has several tries for each."""
         groups: list[list[tuple[int, int]]] = []
         for r, c in ((r, c) for r in range(8) for c in range(8) if looks[r][c]):
             near = min(groups, key=lambda g: distance(looks[r][c], looks[g[0][0]][g[0][1]]), default=None)
@@ -234,7 +234,13 @@ class Reader:
         light = [brightness(looks[g[0][0]][g[0][1]]) for g in groups]
         is_white = [(shade - min(light)) / max(1, max(light) - min(light)) + sum(said[r][c].startswith("white") for r, c in group) / len(group) > 1 for shade, group in zip(light, groups, strict=True)]
         for sort, members in ((str.lower, [g for g, white in zip(groups, is_white, strict=True) if not white]), (str.upper, [g for g, white in zip(groups, is_white, strict=True) if white])):
-            if not 0 < len(members) <= 6:
+            sure = {id(g): piece.lower() for g in members if (piece := self.name(looks[g[0][0]][g[0][1]])) != "?"}
+            for group in members:
+                for r, c in group:
+                    rows[r][c] = sort(sure.get(id(group), "?"))
+            left = [letter for letter in NAMES if letter not in sure.values()]
+            members = [g for g in members if id(g) not in sure]
+            if len(members) > len(left):
                 return None
             votes = []
             for group in members:
@@ -242,7 +248,7 @@ class Reader:
                 one = self.think([{"role": "user", "content": "One square of a chess board with one piece on it. Which piece is it?", "images": [picture(*group[0])]}], ONE)["piece"]
                 votes.append({letter: count[name] / len(group) + (one == name) * 0.7 - 9 * (letter == "k" and len(group) != 1 or letter == "p" and (len(group) > 8 or any(r in {0, 7} for r, _ in group)) or letter in "qrbn" and len(group) > 4)
                               for letter, name in NAMES.items()})
-            best = max(permutations(NAMES, len(members)), key=lambda letters: sum(vote[letter] for vote, letter in zip(votes, letters, strict=True)) + 9 * ("k" in letters))
+            best = max(permutations(left, len(members)), key=lambda letters: sum(vote[letter] for vote, letter in zip(votes, letters, strict=True)) + 9 * ("k" in letters))
             for group, letter in zip(members, best, strict=True):
                 for r, c in group:
                     rows[r][c] = sort(letter)
@@ -353,7 +359,7 @@ class Chess:
         self.size = self.hands.sharp()
         if not MACHINE.search(f"{title} {text}") and (self.about["opponent"] == "person" or SITES.search(title) and self.about["opponent"] != "computer"):
             return FAIR, False
-        moves, without, was, after, lost = [], [], [], None, 0
+        moves, without, was, after, lost, below = [], [], [], None, 0, ""
         since = time.monotonic()
         while time.monotonic() - since < 3600:
             if end := self.is_over():
@@ -371,7 +377,7 @@ class Chess:
                 self.rest(0.35)  # the piece may still be on its way
                 if self.see() != rows:
                     continue
-            below = self.side_below(rows)
+            below = below or self.side_below(rows)
             side = "w" if re.search(r"(?i)für weiß", text) else "b" if re.search(r"(?i)für schwarz", text) else below
             board = rows if below == "w" else turned(rows)
             if board == START and side == "b":
