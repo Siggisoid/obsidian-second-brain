@@ -103,7 +103,7 @@ class Pilot:
             place = (me[i] + me[i + 2]) / 2
             low, high = self.edge[axis]
             self.edge[axis] = [min(low, place), max(high, place)]
-            if old and not self.is_view and abs(push := self.done.get(axis, 0)) > 0.15 and abs(place - (old[i] + old[i + 2]) / 2) < 12:  # pressed, and it did not move
+            if old and not self.is_view and (way := abs(push := self.done.get(axis, 0)) * self.speed[axis]) > 25 and abs(place - (old[i] + old[i + 2]) / 2) < way / 4:  # pressed, and it did not move
                 self.edge[axis][push > 0] = place
             if old and abs(self.done.get(axis, 0)) > 0.05 and (way := abs(me[i] + me[i + 2] - old[i] - old[i + 2]) / 2) > 15 and way < 400:
                 self.speed[axis] = min(4000, max(80, (self.speed[axis] + way / min(past, abs(self.done[axis]))) / 2))
