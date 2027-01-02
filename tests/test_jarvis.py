@@ -2567,6 +2567,8 @@ def kitchen(monkeypatch, tmp_path):
     def think(messages, shape):
         game.run(1.5)
         game.asked.append(messages[-1]["content"])
+        if shape is quests.BOARD:
+            return {"bottom": game.bottom, "bbox_2d": [200, 0, 1000, 800]}
         if shape is quests.KIND:
             return {"sees": "", "kind": game.kinds.pop(0) if len(game.kinds) > 1 else game.kinds[0], "entry": "Continue"}
         if shape is quests.SURVEY:
@@ -2706,6 +2708,18 @@ def test_every_kind_of_game_is_played_its_own_way(kitchen, monkeypatch):
     kitchen.title, kitchen.kinds, kitchen.plan, played = "Dash", ["fast"], [[quest(do="press", key="space"), quest(do="stuck", what="Zu schwer.")]] + [[quest(do="stuck", what="Zu schwer.")]] * 3, []
     kitchen.eyes.live = lambda task, *more: played.append(task) or "it is over"
     assert kitchen.eyes.run("Schaff das Level", kitchen)[1] and played == ["Schaff das Level"] and quests.Memory("Dash").kind == "fast"
+
+
+def test_squares_of_a_board_are_worked_out(kitchen):
+    player = quests.Player(kitchen.eyes, kitchen)
+    player.memory.kind, kitchen.bottom = "turns", "white"
+    assert player.square("the white pawn on e2") == (650, 650) and player.square("the pawn") is None
+    kitchen.bottom = "black"
+    assert player.square("e2") == (550, 150)
+    player.memory.kind = "world"
+    assert player.square("e2") is None
+    kitchen.kinds, kitchen.movement, player.memory.kind = ["turns"], lambda: 0.2, ""
+    assert player.kind() == "fast"  # it does not wait
 
 
 def test_taking_the_tool_is_not_the_work(kitchen):

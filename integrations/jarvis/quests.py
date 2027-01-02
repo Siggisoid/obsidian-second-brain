@@ -65,8 +65,10 @@ Done so far, the newest last:
 The picture now:"""
 KINDS = {  # what is different from walking through a world, which has its own plan
     "fast": "This game runs on without waiting. Start it or the next round if it does not run, and then take live.",
-    "turns": "This game waits for your move. Look at the whole board or table first, think what each move leads to, and take the best one that the rules allow. Mostly by click: first on the piece or card, then, as a second step, on the place where it goes. Then wait for the other side.",
+    "turns": "This game waits for your move. Look at the whole board or table first, think what each move leads to, and take the best one that the rules allow. Mostly by click: first on the piece or card, then, as a second step, on the place where it goes. On a board with squares say in what which square it is, like e2 and e4. Then wait for the other side.",
 }
+SQUARE = re.compile(r"\b([a-h])([1-8])\b")
+BOARD = {"type": "object", "required": ["bottom", "bbox_2d"], "properties": {"bottom": {"type": "string", "enum": ["white", "black"]}, "bbox_2d": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4}}}
 KIND = {"type": "object", "required": ["sees", "kind", "entry"], "properties": {"sees": {"type": "string"}, "kind": {"type": "string", "enum": ["menu", "world", *KINDS]}, "entry": {"type": "string"}}}
 KIND_ASK = """A picture of the game "{title}". How is it played?
 - sees: in a few words what is on the picture.
@@ -494,8 +496,22 @@ class Player:
             return "x and y must be from 0 to 1000"
         if LEAVES.search(step["what"]) or not self.hands.may("click", step["what"], ""):
             return "you must not click that"
-        self.hands.do("click", step["x"], step["y"], "")
+        x, y = self.square(step["what"]) or (step["x"], step["y"])
+        self.hands.do("click", x, y, "")
         return ""
+
+    def square(self, what: str) -> tuple[int, int] | None:
+        """The middle of a square like e4. The model finds the board exactly, but single squares only nearly."""
+        if self.memory.kind != "turns" or not (found := SQUARE.findall(what.casefold())):
+            return None
+        seen = self.ask("bbox_2d: the bounding box of the whole board with its 8 by 8 squares on this picture, from 0 to 1000. bottom: whose side is at the bottom.", BOARD)
+        x1, y1, x2, y2 = seen["bbox_2d"]
+        if not (0 <= x1 < x2 <= 1000 and 0 <= y1 < y2 <= 1000):
+            return None
+        column, row = "abcdefgh".index(found[-1][0]), 8 - int(found[-1][1])
+        if seen["bottom"] == "black":
+            column, row = 7 - column, 7 - row
+        return round(x1 + (column + 0.5) * (x2 - x1) / 8), round(y1 + (row + 0.5) * (y2 - y1) / 8)
 
     def do(self, step: dict, deep: int = 0) -> tuple[str, bool]:
         """One step. Returns what came of it, and whether the way can go on."""
@@ -580,6 +596,15 @@ class Player:
             print(f"quests, kind: {seen}")
             if seen["kind"] != "menu":
                 self.memory.kind = seen["kind"]
+                if seen["kind"] == "turns":  # one picture does not show whether it waits
+                    moves = []
+                    for _ in range(3):
+                        self.hands.glance()
+                        self.rest(0.3)
+                        self.hands.glance()
+                        moves.append(self.hands.movement())
+                    if min(moves) > 0.05:
+                        self.memory.kind = "fast"
             elif not seen["entry"].strip() or not (at := self.eyes.where(f'the menu entry "{seen["entry"]}"', self.hands.glance(1280))):
                 break
             else:

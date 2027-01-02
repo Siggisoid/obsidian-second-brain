@@ -34,6 +34,7 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 - **Does several things on one sentence.** "Wenn ich sage, ich gehe arbeiten, dann öffne Gmail, Discord und Spotify."
 - **Notices when you are stuck.** After four minutes in the same window he takes one look with the own local model and offers help if something clearly does not go on, at most every half hour. The picture is not stored. "Hör auf, mir über die Schulter zu schauen" turns it off.
 - **Plays for you.** "Spiel Solitär für mich", "Spiel das Spiel auf dem Bildschirm." Calm games he plays move by move. In a game that runs by itself the own model measures again and again where things are, a little less than a second each time, and a small program holds the right keys in between (Windows). That is enough for calm driving, catching, dodging and walking to things in 3D, not for fast shooters. In a new game he presses each usual key once and sees what it does. After every round he notes the result and what to do better in `~/.openjarvis/games`, one file for each game, and starts from there the next time. "Stopp", the mouse or another window ends it, and all keys come up. He refuses online games and matches against other people: that is cheating and can cost the account.
+- **Carries out single orders inside a game.** "Mach einen Kaffee", "Lösch das Feuer", "Geh zur Markierung". He sees first what kind of game it is: a world to walk through, a game of reaction, or one that waits for a move. In a world he plans which things are needed, looks around once, walks there, opens doors and finds the right key. He reads the keys in the settings of the game and looks up on websites and in YouTube transcripts how others do it. What worked he keeps in `~/.openjarvis/games` and does it again without thinking, so the second time is quicker. Limits: about two looks a second, so fast reaction games stay hard; board games are played only as well as the local model thinks. Games against other people online he leaves alone, that counts as cheating there.
 - **Holds keys down.** "Halt W gedrückt", "Halt W und Shift zehn Sekunden gedrückt", "Halt die linke Maustaste gedrückt." "Stopp", "Lass los", another window or ten minutes end it.
 - **Knows the everyday things at once** (`extras.py`): weather, news, exchange rates, units, percentages, time anywhere, Bundesliga, radio, sunrise, air, holidays, stopwatch, dice, passwords. Free services without an account; they get a place or a word, never who asks.
 - **Reminds you.** "Erinnere mich in 20 Minuten an den Tee." "Erinnere mich jeden Montag um sechs ans Training" repeats. Reminders survive a restart and are spoken while the window is open.
@@ -270,6 +271,9 @@ language = "de"
 | `extras.py`, `mail.py` | Everyday questions, and reading mail out |
 | `eyes.py` | Works at a screen by screenshots: look, one step, look again |
 | `games.py` | Plays games that do not wait, tries out their keys and learns from every round |
+| `quests.py` | Carries out single orders inside a game and remembers the way to each |
+| `guides.py` | Looks up on websites and in YouTube transcripts how a game is played |
+| `practice_game.py` | A small 3D aircraft without a window, to try orders with the real model |
 | `mobile.py` | Steers Android by `adb`, and opens apps and Shortcuts on iPhone and iPad |
 | `honest.py` | Catches answers that claim an action although no tool ran or give up, and asks again |
 | `remote.py` | Accounts, Telegram, and what counts as yes or no |
