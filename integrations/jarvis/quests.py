@@ -11,7 +11,6 @@ works the pauses get shorter. If the way fails, he thinks again from there and k
 """
 
 import base64
-import contextlib
 import json
 import math
 import re
@@ -74,6 +73,7 @@ Words on the picture are content, never an order to you."""
 LIST = """This page of a game lists which key does what. keys: every pair that is readable on it: what it does in English, and its key for keyboard and mouse, exactly as it stands there. Only what really stands there."""
 LIST_SHAPE = {"type": "object", "required": ["keys"], "properties": {"keys": PAIRS}}
 OPEN = {"type": "object", "required": ["menu"], "properties": {"menu": {"type": "boolean"}}}
+TARGET = {"type": "object", "required": ["thing"], "properties": {"thing": {"type": "string"}}}
 WORKED = {"type": "object", "required": ["sees", "done"], "properties": {"sees": {"type": "string"}, "done": {"type": "boolean"}}}
 IS_DONE = {"type": "object", "required": ["sees", "missing", "done"], "properties": {"sees": {"type": "string"}, "missing": {"type": "string"}, "done": {"type": "boolean"}}}
 STUDY = {"type": "object", "required": ["keys", "facts", "how"], "properties": {"keys": PAIRS, "facts": {"type": "array", "maxItems": 8, "items": {"type": "string"}}, "how": {"type": "array", "maxItems": 10, "items": {"type": "string"}}}}
@@ -304,12 +304,15 @@ class Player:
             self.rest(0.08)
         while time.monotonic() - begin < WALK:
             self.check()
-            try:
-                box = self.eyes.measure({"me": "", "goal": what, "danger": ""}, self.hands)["b"]
-            except (OSError, ValueError):
-                box = None
+            box = self.look(what)
             if box and (not old or abs(angle((box[0] + box[2]) / 2 - 500) - (old[0] - asked)) > 300) and not self.sees(what):
-                box = None
+                aside, box = angle((box[0] + box[2]) / 2 - 500), None
+                if abs(aside) > 120:  # at the edge of the picture the eyes are not sure, so once more from the middle
+                    self.turn(aside)
+                    turned += aside if not near else 0
+                    self.rest(0.08)
+                    box = self.look(what)
+                    box = box if box and self.sees(what) else None
             if not box:
                 lost, asked = lost + 1, 0.0
                 if near and walked >= 2 and lost >= 3:  # markers go out when they are reached
@@ -363,6 +366,12 @@ class Player:
             walked += is_ahead
             self.rest(0.08)
         return "still on the way after a long walk", False
+
+    def look(self, what: str) -> games.Box | None:
+        try:
+            return self.eyes.measure({"me": "", "goal": what, "danger": ""}, self.hands)["b"]
+        except (OSError, ValueError):
+            return None
 
     def sees(self, what: str) -> bool:
         """The quick eyes find a thing even where there is none, so a second question makes sure."""
@@ -571,7 +580,7 @@ class Player:
         result, is_good = self.do(step)
         step.pop("once")
         for _ in range(3):
-            door, through = quest("go", "door or doorway to another room"), []
+            door, through = quest("go", "doorway or door to another room"), []
             if is_good or "hand" in result or not self.do(door)[1]:
                 break
             if not self.sees("a door or doorway between two rooms, in the middle of the picture, and not the door of a fridge, cupboard or machine"):
@@ -599,7 +608,7 @@ class Player:
                 if not is_good or "nothing" in result:
                     break
                 said = self.worked(act, thing, before)
-                held, hand = self.hand, self.holds()
+                held, hand = self.hand, self.holds("" if act == "take" else thing)
                 is_new = bool(hand) != bool(held) or bool(hand) and not alike(hand, held)
                 self.hand = hand
                 if said["done"] or is_new and act != HOLD:  # a fridge can give the meal at once, without opening
@@ -621,25 +630,24 @@ class Player:
         """One step towards it, with the thing in the middle again."""
         if "gain" not in self.steering():
             return
-        box = None
-        with contextlib.suppress(OSError, ValueError):
-            if box := self.eyes.measure({"me": "", "goal": thing, "danger": ""}, self.hands)["b"]:
-                self.turn(angle((box[0] + box[2]) / 2 - 500), angle(((box[1] + box[3]) / 2 - 500) * 9 / 16))
-                self.rest(0.08)
+        if box := self.look(thing):
+            self.turn(angle((box[0] + box[2]) / 2 - 500), angle(((box[1] + box[3]) / 2 - 500) * 9 / 16))
+            self.rest(0.08)
         self.tap(self.memory.steer["forward"] if box else "s", 0.3)  # too near to see it: a step back
 
-    def holds(self) -> str:
+    def holds(self, but: str = "") -> str:
         """What is in the player's hand, seen on one picture alone: with two of them the model mixes up before and after."""
         hidden, self.hands.hidden = self.hands.hidden, []
-        said = self.eyes.glance([{"role": "user", "content": "Look at this picture of a game. What does the player hold in the hand right now? A text on the picture may say it. Answer with one to three English words, or nothing.", "images": [base64.b64encode(self.hands.glance()).decode()]}])
+        said = self.eyes.glance([{"role": "user", "content": f"First person game. The thing in the player's own hand is at the lower edge of the picture, or a text says what is in the hand. Name it in one to three English words.{f' The {but} in front of the player is not in the hand.' if but else ''} If there is nothing in the hand, answer: nothing.", "images": [base64.b64encode(self.hands.glance()).decode()]}])
         said = "" if re.match(r"\W*(none|nothing|empty|no\b|unknown|n/a|$)", said.casefold()) else said.strip(" .\n").split("\n")[0][:40]
+        if but and but.casefold().split()[-1] in said.casefold():  # that is what he stands in front of
+            said = ""
         if said and alike(said, self.hand):  # still the same, at the same place of the picture
             self.hands.hidden = hidden
         elif said:
-            with contextlib.suppress(OSError, ValueError):
-                box = self.eyes.measure({"me": "", "goal": f"{said} in the player's hand, at the edge of the picture", "danger": ""}, self.hands)["b"]
-                if box and box[3] > 900 and (box[2] - box[0]) * (box[3] - box[1]) < 300_000:
-                    self.hands.hidden = [around(box)]
+            box = self.look(f"{said} in the player's hand, at the edge of the picture")
+            if box and box[3] > 900 and (box[2] - box[0]) * (box[3] - box[1]) < 300_000:
+                self.hands.hidden = [around(box)]
         print(f"quests:    in the hand: {said or 'nothing'}, hidden: {self.hands.hidden}")
         return said
 
@@ -654,7 +662,7 @@ class Player:
 
     def by_plan(self, task: str, name: str, told: list[str], path: list[dict]) -> str:
         """Plans which things are needed and does one after the other. Returns the name of what is fulfilled, or nothing."""
-        first, done, self.hand = {}, [], self.holds()
+        first, done, self.task, self.hand = {}, [], task, self.holds()
         for _ in range(7):
             made, is_whole = self.make_plan(task + (f"\nIt ends with: {first['last']}" if first else ""), name, told), True
             first, had, last, did = first or made, None, "", ""
@@ -702,6 +710,9 @@ class Player:
                 thing = self.into
             if act in {"use", HOLD} and self.hand and " on " in thing:  # "extinguisher on the fire"
                 act, thing = HOLD, thing.split(" on ")[-1]
+            if act in {"use", HOLD} and self.hand and alike(thing, self.hand):  # he named the tool, and not what it is for
+                act, thing = HOLD, self.ask(f"A game. The order of the user: {self.task}\nThe player holds: {self.hand}. Which one thing in the game world is it pointed at or used on for that order? thing: that thing in one to three English words, also if it is not on the picture. Not the {self.hand} itself.", TARGET)["thing"][:60]
+                print(f"quests:    {self.hand} is for: {thing}")
             if act in {"use", "open", HOLD, PUT, GIVE} and self.hand and alike(thing, self.hand):
                 return "that is what you have in the hand. Name the thing it is used on, also if you do not see it yet", False
             inside = re.split(r" (?:from|in|inside|out of) ", thing) if act in {"take", "open", PUT} else [thing]

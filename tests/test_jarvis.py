@@ -2591,7 +2591,7 @@ def kitchen(monkeypatch, tmp_path):
         hands.glance()
         return {"a": None, "b": game.box(plan["goal"]), "c": None, "line": "x"}
 
-    game.eyes = eyes.Eyes(think, lambda *said: None, lambda *step: None, lambda messages: "nothing" if "hold in the hand" in messages[-1]["content"] else "yes")
+    game.eyes = eyes.Eyes(think, lambda *said: None, lambda *step: None, lambda messages: "nothing" if "player's own hand" in messages[-1]["content"] else "yes")
     game.eyes.where = lambda name, picture: (5, 5)
     game.eyes.measure, game.eyes.stopped, game.wanted, game.needed = measure, game.stopped, 0, [1, 2, 4, 5]
     return game
@@ -2674,7 +2674,7 @@ def test_a_fridge_that_gives_the_meal_at_once(kitchen):
         return {"sees": "", "done": False}
 
     kitchen.eyes.think = cooking
-    kitchen.eyes.glance = lambda messages: hand[0] or "Nothing." if "hold in the hand" in messages[-1]["content"] else "yes"
+    kitchen.eyes.glance = lambda messages: hand[0] or "Nothing." if "player's own hand" in messages[-1]["content"] else "yes"
     assert kitchen.eyes.run("Mach eine warme Mahlzeit", kitchen)[0].startswith("Erledigt")
     assert acts == ["open the shelf", "open the machine"]
 
