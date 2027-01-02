@@ -2380,6 +2380,9 @@ def test_he_tries_the_keys_of_a_new_game():
 def test_a_plan_is_put_right():
     plan = games.with_effects({**PLAN, "me": "", "goal": "red balls", "danger": "empty", "left": "left", "forward": ""}, {"a": "left", "d": "right", "w": "nothing", "left": "nothing", "right": "nothing"})
     assert (plan["danger"], plan["left"], plan["right"], plan["forward"]) == ("", "a", "d", "w")
+    plan = games.with_effects({**PLAN, "me": "view", "left": "a", "right": "d", "forward": "up"}, {"a": "left", "d": "right", "w": "nothing", "up": "nothing"})
+    assert (plan["me"], plan["forward"]) == ("", "w")
+    assert games.with_effects({**PLAN, "me": ""}, {"left": "left", "right": "right", "up": "nothing"})["forward"] == "up"
     assert games.with_effects({**PLAN, "left": "a"}, {"right": "right", "left": "nothing", "a": "nothing"})["left"] == "left"
     assert games.with_effects({**PLAN, "me": ""}, {"w": "ahead", "left": "nothing", "right": "nothing"})["left"] == "turnleft"
 
