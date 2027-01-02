@@ -631,6 +631,7 @@ class Player:
             before = self.hands.glance()
             step = quest("hold", thing, key, min(6.0, max(2.5, seconds))) if act == HOLD else quest("press", f"{act} {thing}", key)
             result, is_good = self.do(step)
+            print(f"quests:      {act} {thing}, {key} for {step['seconds']}: {result}")
             for _ in range(4 if act == HOLD else 1):
                 if not is_good or "nothing" in result:
                     break
@@ -768,7 +769,9 @@ class Player:
     def walk_way(self, steps: list[dict], deep: int = 0) -> tuple[str, bool]:
         """The learned steps one after the other, without thinking."""
         for n, step in enumerate(steps):
-            result, is_good = self.do(step, deep)
+            result, is_good = self.find(step, []) if step["do"] == "go" and not step.get("jumps") and not deep else self.do(step, deep)
+            if step["do"] == "go" and step.get("jumps"):
+                is_good = True  # a door that is open already is no reason to give up: the thing behind it decides
             if step.get("must") and "nothing" in result:  # the last time it did something
                 for _ in range(3):
                     self.nearer(next((s["what"] for s in reversed(steps[:n]) if s["do"] == "go"), step["what"]))
