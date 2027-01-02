@@ -166,7 +166,7 @@ class Cabin:
                 g.rectangle((360, 222 + i * 90, 920, 282 + i * 90), outline="white", fill=(40, 42, 50))
                 g.text((380, 234 + i * 90), r, fill="white", font=FONT)
             return im
-        m = H / 2 - s.p * 700
+        m = max(2, min(H - 2, H / 2 - s.p * 700))
         g.rectangle((0, m, W, H), fill=(92, 84, 76))
         F = W / 2
         depth = []
