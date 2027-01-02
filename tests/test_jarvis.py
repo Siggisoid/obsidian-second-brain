@@ -2560,13 +2560,15 @@ def kitchen(monkeypatch, tmp_path):
     game = Kitchen()
     monkeypatch.setattr(games, "openjarvis_home", lambda: tmp_path)
     monkeypatch.setattr(quests.time, "monotonic", lambda: game.now)
-    game.plan, game.asked, game.looked_up = [], [], []
+    game.plan, game.asked, game.looked_up, game.kinds = [], [], [], ["world"]
     game.goals, game.pages = [("take", "the shelf"), ("wait", "a moment"), ("use", "the machine")], ["menu", "list of keys"]
     monkeypatch.setattr(guides, "find", lambda title, what: (game.looked_up.append((title, what)), "")[1])
 
     def think(messages, shape):
         game.run(1.5)
         game.asked.append(messages[-1]["content"])
+        if shape is quests.KIND:
+            return {"sees": "", "kind": game.kinds.pop(0) if len(game.kinds) > 1 else game.kinds[0], "entry": "Continue"}
         if shape is quests.SURVEY:
             name, now, seen = messages[-1]["content"].split("shows this best: ")[1].split(". 0 if")[0], game.yaw, []
             for game.yaw in game.views:
@@ -2691,6 +2693,19 @@ def test_a_learned_way_knows_where_the_hand_is(kitchen):
     player = quests.Player(kitchen.eyes, kitchen)
     hand = [(600, 700, 1000, 1000)]
     assert player.walk_way([quest(do="go", what="the shelf"), quest(do="press", what="take", key="f", hidden=hand), quest(do="wait")])[1] and kitchen.hidden == hand
+
+
+def test_every_kind_of_game_is_played_its_own_way(kitchen, monkeypatch):
+    """A board game waits for a move, a jumping game does not, and neither is a room to walk through."""
+    clicks, kitchen.points, kitchen.made = [], lambda: True, 1
+    kitchen.do = lambda what, x, y, text: clicks.append((what, x, y))
+    kitchen.kinds = ["menu", "turns"]
+    kitchen.plan = [[quest(do="click", what="white pawn", x=500, y=700), quest(do="click", what="the square before it", x=500, y=600)], [quest(do="done")]]
+    assert kitchen.eyes.run("Mach einen Zug", kitchen)[0].startswith("Erledigt") and clicks == [("click", 5, 5), ("click", 500, 700), ("click", 500, 600)]
+    assert quests.Memory("Kitchen").kind == "turns" and not any("You plan what" in asked for asked in kitchen.asked) and "waits for your move" in kitchen.asked[-1]
+    kitchen.title, kitchen.kinds, kitchen.plan, played = "Dash", ["fast"], [[quest(do="press", key="space"), quest(do="stuck", what="Zu schwer.")]] + [[quest(do="stuck", what="Zu schwer.")]] * 3, []
+    kitchen.eyes.live = lambda task, *more: played.append(task) or "it is over"
+    assert kitchen.eyes.run("Schaff das Level", kitchen)[1] and played == ["Schaff das Level"] and quests.Memory("Dash").kind == "fast"
 
 
 def test_taking_the_tool_is_not_the_work(kitchen):
