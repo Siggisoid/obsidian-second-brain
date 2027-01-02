@@ -2640,6 +2640,21 @@ def test_orders_without_a_thing(kitchen):
     assert quests.key_of("LMB") == quests.key_of("Left click") == "mouseleft" and quests.key_of("E key") == "e" and quests.key_of("Leertaste") == "space"
 
 
+def test_taking_the_tool_is_not_the_work(kitchen):
+    """The plan that is made later forgets the end, and the judge is too kind: the first plan counts."""
+    plans = iter([[("take", "the shelf"), ("use", "the fridge")], [("take", "the shelf")], [("use", "the machine")]])
+    think = kitchen.eyes.think
+
+    def forgetful(messages, shape):
+        if shape is quests.PLAN_SHAPE:
+            kitchen.goals = next(plans, [("go", "the shelf")])
+        return {"sees": "", "missing": "", "done": True} if shape is quests.IS_DONE and "strict judge" in messages[-1]["content"] else think(messages, shape)
+
+    kitchen.eyes.think, kitchen.plan = forgetful, [[quest(do="stuck", what="Nein.")]] * 3
+    assert kitchen.eyes.run("Mach einen Kaffee", kitchen) == ("Nein.", True) and any("still to do: use the fridge" in asked for asked in kitchen.asked)
+    assert quests.alike("the red fire extinguisher", "extinguisher") and not quests.alike("red fire extinguisher", "fire") and quests.alike("hot meal from microwave", "microwave")
+
+
 def test_he_opens_what_stands_in_his_way(kitchen):
     door, free = {"open": False}, kitchen.run
 

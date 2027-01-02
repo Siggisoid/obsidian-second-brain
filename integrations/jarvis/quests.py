@@ -11,6 +11,7 @@ works the pauses get shorter. If the way fails, he thinks again from there and k
 """
 
 import base64
+import contextlib
 import json
 import math
 import re
@@ -197,6 +198,12 @@ def what_at(step: dict) -> str:
 
 def quest(do: str, what: str, key: str = "", seconds: float = 0) -> dict:
     return {"do": do, "what": what, "key": key, "seconds": seconds, "x": 0, "y": 0}
+
+
+def alike(one: str, other: str) -> bool:
+    """Whether two descriptions mean the same thing: "the red fire extinguisher" and "extinguisher", but not "fire"."""
+    one, other = ([w for w in re.findall(r"\w+", text.casefold()) if w not in {"the", "a", "an", "of", "from"}] for text in (one, other))
+    return bool(one and other) and (one[-1] == other[-1] or " ".join(one) in " ".join(other) and len(one) > 1 or len(other) > 1 and " ".join(other) in " ".join(one))
 
 
 class Ended(Exception):
@@ -560,78 +567,103 @@ class Player:
             path += through
         return result, is_good
 
-    def act(self, act: str, thing: str, seconds: float) -> dict | None:
-        """Does it with the key for that. Which key it is he finds out once, by trying, and then knows it."""
-        known = [key for what, key in self.memory.keys.items() if key in TAPS and re.search(ACTS[act], what)]
-        keys = [*dict.fromkeys([*([self.memory.acts[act]] if act in self.memory.acts else []), *known, *USUAL.get(act, ["e", "f", "mouseleft"])])][:5]
-        for key in keys:
+    def act(self, act: str, thing: str, seconds: float, path: list[dict]) -> tuple[str, bool]:
+        """Does it with the key for that, and a step nearer each time it has no effect. Which key it is he finds out once, by trying."""
+        sure = [*dict.fromkeys([*([self.memory.acts[act]] if act in self.memory.acts else []), *(key for what, key in self.memory.keys.items() if key in TAPS and re.search(ACTS[act], what))])][:2]
+        usual = [key for key in USUAL.get(act, ["e", "f", "mouseleft"]) if key not in sure]
+        for key in [*(sure * 4 if len(sure) == 1 else sure * 2), *usual, *usual]:
             before = self.hands.glance()
             step = quest("hold", thing, key, min(6.0, max(2.5, seconds))) if act == HOLD else quest("press", f"{act} {thing}", key)
             result, is_good = self.do(step)
-            if not is_good or "nothing" in result:
-                continue
             for _ in range(4 if act == HOLD else 1):
-                if self.worked(act, thing, before):
+                if not is_good or "nothing" in result:
+                    break
+                said = self.worked(act, thing, before)
+                if said["done"]:
                     self.memory.acts[act] = key
-                    return {**step, "must": True}
+                    path.append({**step, "must": True})
+                    return f"done. {said['sees'][:150]}", True
                 if act == HOLD:  # a fire takes a while
                     self.do(step)
                     step["seconds"] = min(20.0, step["seconds"] * 2)
-        return None
+                elif key in sure:  # something else happened, so the plan has to follow that
+                    path.append({**step, "must": True})
+                    return f"this happened: {said['sees'][:200]}", False
+            self.nearer(thing)
+        return "you stood in front of it, but no key did that", False
 
-    def worked(self, act: str, thing: str, before: bytes) -> bool:
+    def nearer(self, thing: str) -> None:
+        """One step towards it, with the thing in the middle again."""
+        if "gain" not in self.steering():
+            return
+        with contextlib.suppress(OSError, ValueError):
+            if box := self.eyes.measure({"me": "", "goal": thing, "danger": ""}, self.hands)["b"]:
+                self.turn(angle((box[0] + box[2]) / 2 - 500), angle(((box[1] + box[3]) / 2 - 500) * 9 / 16))
+                self.rest(0.08)
+        self.tap(self.memory.steer["forward"], 0.3)
+
+    def worked(self, act: str, thing: str, before: bytes) -> dict:
         """Compares the picture before with the one after."""
-        sign = {"take": "it is in the player's hand now, or gone from its place, or a text says so", HOLD: f"the {thing} is gone or finished", "open": "it stands open now"}.get(act, "something about it is different now, or a text or the hand shows it")
+        sign = {"take": "it is in the player's hand now, or gone from its place, or a text says so", HOLD: f"the {thing} is gone or finished", "open": "it stands open now, or something is in the player's hand that was in it"}.get(act, "something about it is different now, or a text or the hand shows it")
         self.check()
         said = self.eyes.think([{"role": "user", "content": f"Two pictures of a game, the first from before and the second from after. Did this work: {act} {thing}? It worked if {sign}.\n- sees: what is different on the second picture.\n- missing: empty.\n- done: whether it worked.",
                                  "images": [base64.b64encode(p).decode() for p in (before, self.hands.glance())]}], IS_DONE)
         print(f"quests:    {act} {thing}: {said}")
-        return said["done"]
+        return said
 
     def by_plan(self, task: str, name: str, told: list[str], path: list[dict]) -> str:
         """Plans which things are needed and does one after the other. Returns the name of what is fulfilled, or nothing."""
-        for _ in range(4):
-            made, is_whole = self.make_plan(task, name, told), True
+        first, done = {}, []
+        for _ in range(7):
+            made, is_whole = self.make_plan(task + (f"\nIt ends with: {first['last']}" if first else ""), name, told), True
+            first = first or made
             for part, after in zip(made["plan"], [*made["plan"][1:], {"act": "", "thing": ""}], strict=True):
-                if part["act"] == "go" and after["thing"] == part["thing"] and after["act"] not in {"wait", "turn", "move"}:
-                    continue  # every act walks there anyway
                 act, thing = part["act"], part["thing"].strip()[:60]
-                mark = {"for": f"{act} {thing}".casefold()}
-                if act == "wait":
-                    step = quest("wait", thing, "", max(1.0, min(20.0, part["seconds"])))
-                    self.do(step)
-                elif act == "turn":
-                    way = next((w for w in ("left", "up", "down") if w in thing.casefold()), "right")
-                    step = quest("turn", thing, f"turn{way}", 2 if re.search("around|behind", thing) else 1)
-                    self.do(step)
-                elif act == "move":
-                    key = next((k for what, k in self.memory.keys.items() if k in TAPS and what in thing.casefold()), "") or next((k for what, k in MOVES.items() if what in thing.casefold()), "w")
-                    step = quest("hold", thing, key, 0.2 if key == "space" else max(0.5, min(20.0, part["seconds"])))
-                    self.do(step)
-                else:
-                    step, way = quest("go", thing), []
-                    result, is_good = self.find(step, way)
-                    path += [{**s, **mark} for s in way]
-                    print(f"quests:    go {thing}: {result}")
-                    if not is_good:
-                        told.append(f"{thing}: {result}")
-                        is_whole = False
-                        break
-                    path.append({**step, **mark})
-                    step = None
-                    if act != "go" and not (step := self.act(act, thing, part["seconds"]) or self.do(quest("go", thing))[1] and self.act(act, thing, part["seconds"])):  # the second time from nearer
-                        told.append(f"{act} {thing}: you stood in front of it, but no key did that")
-                        is_whole = False
-                        break
-                if step:
-                    path.append({**step, **mark})
-                told.append(f"{act} {thing}: done")
-            if is_whole and self.is_done(task if name else made["objective"], "; ".join(told[-8:]), made["proof"]):
-                self.proof = made["proof"]
-                return name or made["objective"]
-            if is_whole:
+                if act == "go" and after["act"] not in {"", "go", "wait", "turn", "move"} and alike(after["thing"], thing):
+                    continue  # every act walks there anyway
+                steps, mark = [], {"for": f"{act} {thing}".casefold()}
+                result, is_good = self.part(act, thing, part["seconds"], steps)
+                path += [{**step, **mark} for step in steps]
+                told.append(f"{act} {thing}: {result}")
+                print(f"quests:    {told[-1]}")
+                if not is_good:
+                    is_whole = False
+                    break
+                done.append((act, thing))
+            end = first["plan"][-1]
+            if is_whole and not any(alike(thing, end["thing"]) and (act != "go" or end["act"] == "go") for act, thing in done):
+                told.append(f"still to do: {end['act']} {end['thing']}")
+            elif is_whole and self.is_done(task if name else first["objective"], "; ".join(told[-8:]), first["proof"]):
+                self.proof = first["proof"]
+                return name or first["objective"]
+            elif is_whole:
                 told.append(f"but the order is not fulfilled yet, missing: {self.missing}")
         return ""
+
+    def part(self, act: str, thing: str, seconds: float, path: list[dict]) -> tuple[str, bool]:
+        """One act of a plan, with the way there."""
+        if act == "wait":
+            step = quest("wait", thing, "", max(1.0, min(20.0, seconds)))
+        elif act == "turn":
+            way = next((w for w in ("left", "up", "down") if w in thing.casefold()), "right")
+            step = quest("turn", thing, f"turn{way}", 2 if re.search("around|behind", thing) else 1)
+        elif act == "move":
+            key = next((k for what, k in self.memory.keys.items() if k in TAPS and what in thing.casefold()), "") or next((k for what, k in MOVES.items() if what in thing.casefold()), "w")
+            step = quest("hold", thing, key, 0.2 if key == "space" else max(0.5, min(20.0, seconds)))
+        else:
+            step = quest("go", thing)
+            result, is_good = self.find(step, path)
+            if not is_good:
+                return ("done, it is in the hand", True) if act == "take" and "hand" in result else (result, False)
+            path.append(step)
+            if act == "go":
+                return result, True
+            result, is_good = self.act(act, thing, seconds, path)
+            if not is_good and act == "use" and "no key" in result:  # with what he has in the hand
+                result, is_good = self.act(HOLD, thing, seconds, path)
+            return result, is_good
+        path.append(step)
+        return self.do(step)
 
     # Whole orders
 
@@ -640,8 +672,11 @@ class Player:
         for n, step in enumerate(steps):
             result, is_good = self.do(step, deep)
             if step.get("must") and "nothing" in result:  # the last time it did something
-                self.rest(0.4)
-                result, is_good = self.do(step, deep)
+                for _ in range(3):
+                    self.nearer(next((s["what"] for s in reversed(steps[:n]) if s["do"] == "go"), step["what"]))
+                    result, is_good = self.do(step, deep)
+                    if "nothing" not in result:
+                        break
                 is_good = is_good and "nothing" not in result
             if not deep:
                 self.went = steps[:n + is_good]
