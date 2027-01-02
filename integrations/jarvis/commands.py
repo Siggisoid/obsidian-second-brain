@@ -254,7 +254,9 @@ HELD = re.compile(r"(?:jarvis,? )?(?:bitte )?(?:halte?|drücke?) (?P<keys>.+?) (
 SPOKEN_KEYS = [(r"pfeil(?:taste)?(?: nach)? (?:hoch|oben)|nach oben", "up"), (r"pfeil(?:taste)?(?: nach)? (?:runter|unten)|nach unten", "down"), (r"(?:pfeil(?:taste)?|nach)(?: nach)? links", "left"),
                (r"(?:pfeil(?:taste)?|nach)(?: nach)? rechts", "right"), (r"linke maus(?:taste)?", "mouseleft"), (r"rechte maus(?:taste)?", "mouseright"), (r"leer(?:taste)?|space(?:taste)?", "space"),
                (r"umschalt(?:taste)?|shift(?:taste)?", "shift"), (r"steuerung|strg|ctrl", "ctrl"), (r"eingabe(?:taste)?|enter(?:taste)?", "enter")]
-KEY = re.compile(r"[a-z0-9]|up|down|left|right|mouseleft|mouseright|space|shift|ctrl|alt|tab|enter|f\d{1,2}")
+TAPPED = re.compile(r"(?:(?:jarvis|bitte|kannst du|könntest du|du sollst|ich will dass du|ich möchte dass du|dann|und|jetzt) )*(?:drücke?|tippe?|betätige?) (?P<keys>.+)|(?:(?:jarvis|bitte|kannst du|könntest du|du sollst|ich will dass du|ich möchte dass du|dann|und|jetzt) )*(?P<last>.+?) (?:drücken|drückst|tippen|betätigen)|(?P<bare>leertaste|linke maustaste|rechte maustaste|entertaste)")
+COUNTS = {"einmal": 1, "zweimal": 2, "doppelt": 2, "dreimal": 3, "viermal": 4, "fünfmal": 5, "sechsmal": 6, "siebenmal": 7, "achtmal": 8, "neunmal": 9, "zehnmal": 10}
+KEY = re.compile(r"[a-z0-9]|esc|up|down|left|right|mouseleft|mouseright|space|shift|ctrl|alt|tab|enter|f\d{1,2}")
 
 
 def held_keys(text: str) -> tuple[str, int] | None:
@@ -273,6 +275,53 @@ def held_keys(text: str) -> tuple[str, int] | None:
         keys = re.sub(rf"\b(?:{spoken})\b", key, keys)
     names = re.sub(r"\b(?:mal|bitte|jetzt|die|den|das|tasten?|lange?|dauerhaft|und|plus)\b|[-+]", " ", keys).split()
     return ("+".join(names), seconds) if names and all(KEY.fullmatch(name) for name in names) else None
+
+
+def tapped(text: str) -> tuple[str, int] | None:
+    """"Drück zweimal die Leertaste": the key, and how often. None: it is about something else, or about several keys at once."""
+    hit = TAPPED.fullmatch(" ".join(re.sub(r"[,.!?]+(?=\s|$)", " ", text.casefold()).split()))
+    if not hit or re.search(r"\b(?:gedrückt|fest|alt|strg|steuerung|windows)\b", text.casefold()):
+        return None
+    keys, count = hit["keys"] or hit["last"] or hit["bare"], 1
+    if often := re.search(rf"\b(?:({'|'.join(COUNTS)})|(\d+) ?mal)\b", keys):
+        count, keys = COUNTS.get(often[1]) or min(50, max(1, int(often[2]))), keys.replace(often[0], " ")
+    for spoken, key in [*SPOKEN_KEYS, (r"esc(?:ape)?(?:taste)?", "esc")]:
+        keys = re.sub(rf"\b(?:{spoken})\b", key, keys)
+    names = re.sub(r"\b(?:im spiel|noch|ein(?:fach|e|en)?|nur|kurz|mal|bitte|jetzt|dort|hier|auf|die|den|das|tasten?|immer|wieder|einfach)\b", " ", keys).split()
+    return (names[0], count) if len(names) == 1 and KEY.fullmatch(names[0]) else None
+
+
+PLACE = (r"ganz|so|richtig|ein(?:fach|e|en|em|er)?|bisschen|etwas|dann|hin|rüber|dort|da|immer|im vordergrund|in|die|der|dem|den|das|auf|an|am|nach|zur|von|vom|des|meine[nmrs]?|und|bitte|mal|"
+         r"klein\w*|winzig\w*|mini|gro(?:ss|ß)\w*|mittelgro(?:ss|ß)\w*|halb\w*|oben|unten|links|rechts|ober\w*|unter\w*|link\w*|recht\w*|mitte|ecken?|seite|hälfte|rand|bildschirm\w*|monitor\w*|viertel|drittel|\d+ ?(?:%|prozent)|ander\w*|zweite\w*")
+PLACING = re.compile(rf"(?P<verb>mache?|schiebe?|verschiebe?|packe?|lege?|setze?|stelle?|ziehe?|tue?|bringe?|hänge?|platziere?|verkleinere?|spiele?|öffne|starte|zeige?) (?:mir |uns )?(?P<name>.+?) (?P<where>(?:(?:{PLACE})(?: |$))+)")
+PLACING_LAST = re.compile(rf"(?P<name>.+?) (?P<where>(?:(?:{PLACE}) )+)(?P<verb>machen|machst|schieben|packen|legen|setzen|stellen|ziehen|tun|bringen|platzieren|haben|verschieben|spielen|öffnen|abspielen|anzeigen)")
+SPOTS = [("top", r"oben|ober\w*"), ("bottom", r"unten|unter\w*"), ("left", r"links|link\w*"), ("right", r"rechts|recht\w*"), ("middle", r"mitte")]
+
+
+def placing(text: str) -> tuple[str, str, str] | None:
+    """"Mach das YouTube-Video klein oben rechts in die Ecke": what (german), where (as pc_windows.spot knows it), and the order without the place if something is to be opened first."""
+    said = " ".join(re.sub(r"[^\w%+.& ]", " ", text.casefold()).split()).strip(" .")
+    before = None
+    while said != before:
+        before, said = said, POLITE.sub("", said).strip()
+    said = re.sub(r"^ich (?:will|möchte|hätte gern\w*) ", "", said)
+    hit = PLACING.fullmatch(said) or PLACING_LAST.fullmatch(said)
+    if not hit:
+        return None
+    where = hit["where"]
+    spots = [word for word, stem in SPOTS if re.search(rf"\b(?:{stem})\b", where)]
+    screen = re.search(r"\b(?:ander\w*|zweite\w*) (?:bildschirm|monitor)", where)
+    if not spots and not screen:
+        return None
+    if number := re.search(r"(\d+) ?(?:%|prozent)", where):
+        size = number[1]
+    else:
+        size = next((size for size, stem in (("tiny", r"winzig\w*|mini|ganz klein\w*"), ("medium", r"mittelgro\w*"), ("small", r"klein\w*|ecke"), ("large", r"gro(?:ss|ß)\w*"), ("third", "drittel")) if re.search(rf"\b(?:{stem})\b", where)), "")
+    if hit["verb"].startswith("verkleiner") and not size:
+        size = "small"
+    opens = re.match(r"spiel|öffn|start|zeig|abspiel|anzeig", hit["verb"])
+    verb = {"spielen": "spiele", "abspielen": "spiele", "öffnen": "öffne", "anzeigen": "zeige"}.get(hit["verb"], hit["verb"])
+    return hit["name"], " ".join(filter(None, (size, *spots, "other screen" if screen else ""))), f"{verb} {hit['name']}" if opens else ""
 
 
 def understand(text: str) -> tuple[str, dict, str] | None:

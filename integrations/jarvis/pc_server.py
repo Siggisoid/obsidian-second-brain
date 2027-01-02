@@ -72,8 +72,11 @@ def pc_play(what: str, app: str = "", which: int = 1) -> str:
 
 @mcp.tool()
 def pc_window(action: str, name: str, but: str = "") -> str:
-    """Control open windows. action: "show" (bring to the front), "minimize", "restore", "maximize", "close", "left" or
-    "right" (half of the screen), "middle", "side by side" (all of them next to each other), "other screen".
+    """Control open windows. action: "show" (bring to the front), "minimize", "restore", "maximize", "close", "side by side"
+    (all of them next to each other), "other screen", or a place: "left", "right", "top", "bottom" (half of the screen), "top right"
+    (a quarter), "middle". For a small window say how large: "tiny", "small", "medium", "large" or a number, like
+    "small top right" or "25% bottom left". A small one stays above everything else, also above a game: take that for
+    "klein in die Ecke". Never take half of the screen when the user says small or corner.
     name: part of the title or the program ("Chrome"), several with commas ("Chrome,Editor"), or "all".
     but: with name="all", what stays as it is ("Discord,Spotify"). Show the desktop: action="minimize", name="all"."""
     return propose("pc_window", action=action, name=name, **({"but": but} if but else {}))

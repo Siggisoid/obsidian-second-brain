@@ -365,10 +365,11 @@ def pc_window(action: str, name: str, but: str = "") -> str:
     elif action in WINDOW_SIZES:
         for window in chosen:
             pc_windows.user32().ShowWindow(window["handle"], WINDOW_SIZES[action])
-    elif action in PLACINGS:
+            pc_windows.no_longer_above(window["handle"])
+    elif action in {"side by side", "other screen"} or pc_windows.spot(action, (0, 0, 100, 100)):
         pc_windows.place(chosen, action)
     else:
-        raise ValueError(f"Unknown action {action!r}. Use show, {', '.join([*WINDOW_SIZES, *PLACINGS])} or close.")
+        raise ValueError(f"Unknown action {action!r}. Use show, {', '.join(WINDOW_SIZES)}, close, side by side, other screen, or a place like left, small top right, 25% bottom left.")
     return f"Done: {action} {'; '.join(w['title'] for w in chosen)}."
 
 
@@ -380,7 +381,11 @@ def pc_look(window: dict) -> str:
             + "It shows:\n" + "\n".join(names))
 
 
-GAME_WINDOW = re.compile(r"UnrealWindow|UnityWndClass|SDL_app|GLFW\d*|LWJGL|Valve001|CryENGINE|YYGameMakerYY|Godot Engine|Engine")  # what the usual engines call theirs
+BROWSER = re.compile(r"chrome|msedge|firefox|opera|brave|vivaldi|duckduckgo|librewolf|waterfox|zen", re.I)
+GAME_PLACE = re.compile(r"(?i)[\\/](?:steamapps[\\/]common|XboxGames|Epic Games|GOG Games|Riot Games|Rockstar Games|EA Games|Ubisoft Game Launcher[\\/]games)[\\/]([^\\/]+)[\\/]")  # where the shops put them
+NO_GAME = re.compile(r"(?i)steamwebhelper|^steam\.exe|launcher|UnityHub|Editor|crashreport|^(?:Battle\.net|EADesktop|GalaxyClient|upc)\b")
+GAME_PAGE = re.compile(r"(?i)\b(?:games?|spiele?|poki|crazygames|coolmath|itch\.io|kongregate|newgrounds|geometry dash|solit[äa]r|sudoku|tetris|2048|minesweeper|schach|chess|lichess)\b")
+GAME_WINDOW = re.compile(r"UnrealWindow|grcWindow|sgaWindow|Cocos2dxWin32|UnityWndClass|SDL_app|GLFW\d*|LWJGL|Valve001|CryENGINE|YYGameMakerYY|Godot Engine|Engine")  # what the usual engines call theirs
 
 
 class PcHands:
@@ -399,7 +404,10 @@ class PcHands:
         return found[0]
 
     def front(self) -> str:
-        return self.window()["title"]
+        """The title. A game is called like its folder in the shop: in its window some programmers leave the name they work with."""
+        window = self.window()
+        found = GAME_PLACE.search(window["program"])
+        return re.sub(r"(?i)[ _-]*(?:demo|playtest)$", "", found[1]) if found and found[1].casefold() != "launcher" else window["title"]
 
     def taken(self) -> bool:
         now = pc_windows.cursor()
@@ -410,6 +418,16 @@ class PcHands:
         pc_windows.focus(window["handle"])
         self.pixels, width, height, self.area = pc_windows.screen(window["handle"])
         return eyes.png(width, height, self.pixels)
+
+    def sharp(self) -> tuple[bytes, int, int]:
+        """The screen in all its points: red, green and blue, width and height."""
+        pixels, width, height, self.area = pc_windows.screen(self.window()["handle"], 100_000)
+        return pixels, width, height
+
+    def drag(self, start: tuple[int, int], end: tuple[int, int]) -> None:
+        left, top, width, height = self.area
+        pc_windows.drag(*((left + x * (width - 1) // 1000, top + y * (height - 1) // 1000) for x, y in (start, end)))
+        self.mouse = pc_windows.cursor()
 
     def same(self, _) -> bool:
         """Whether the last step changed next to nothing. A clock or a blinking cursor does not count."""
@@ -448,13 +466,16 @@ class PcHands:
         """From here on a game is played live, in the window that is in front."""
         self.game, self.small, self.earlier, self.mouse = self.window(), None, None, pc_windows.cursor()
         # A browser takes ctrl as the first half of a shortcut: with w it closes the game.
-        self.keys = {*quests.TAPS} - ({"ctrl"} if re.search(r"Chrome_WidgetWin|Mozilla", self.game["class"]) else set())
+        self.keys = {*quests.TAPS} - ({"ctrl"} if re.search(r"Chrome_WidgetWin|Mozilla|DuckDuckGo", self.game["class"]) else set())
 
     def is_game(self) -> bool:
         window = self.window()
-        if re.search(r"Editor|UnityHub|chrome|msedge|firefox|opera|brave", window["program"].replace("\\", "/").rsplit("/", 1)[-1], re.I):
+        program = window["program"].replace("\\", "/").rsplit("/", 1)[-1]
+        if BROWSER.search(program):
+            return bool(GAME_PAGE.search(window["title"])) and "youtube" not in window["title"].casefold()
+        if NO_GAME.search(program):
             return False
-        return bool(GAME_WINDOW.fullmatch(window["class"])) or not pc_windows.cursor_is_shown() and pc_windows.is_full_screen(window["handle"])
+        return bool(GAME_PLACE.search(window["program"]) or GAME_WINDOW.fullmatch(window["class"])) or not pc_windows.cursor_is_shown() and pc_windows.is_full_screen(window["handle"])
 
     def points(self) -> bool:
         """Whether there is a mouse pointer to click with."""
@@ -539,7 +560,7 @@ def pc_keys(keys: str, window: dict, times: str = "1", seconds: str = "") -> str
         return f"{keys} is held down in {window['title']} now, for {how_long:g} seconds, or until the user says stop or changes the window."
     for _ in range(count):
         time.sleep(0.05 if count <= 50 else 0.01)
-        pc_windows.press(codes)
+        pc_windows.press(codes, 0.06 if count <= 20 else 0)
     return f"Pressed {keys} {f'{count} times ' if count > 1 else ''}in {window['title']}."
 
 
@@ -640,7 +661,6 @@ RISKY_WINDOW = re.compile(  # typing here runs programs
 RISKY_LABEL = pc_windows.RISKY_LABEL
 OPTIONAL = {"pc_open": {"browser"}, "pc_media": {"app"}, "pc_window": {"but"}, "pc_keys": {"times", "seconds"}, "pc_see": {"allowed"}, "pc_play": {"app", "which"}}
 WINDOW_SIZES = {"minimize": 6, "maximize": 3, "restore": 9}
-PLACINGS = ["left", "right", "middle", "side by side", "other screen"]
 # These act on the window in front. It is fixed when Jarvis asks, so that what the
 # user approves is also where it happens.
 IN_WINDOW = {"pc_look", "pc_click", "pc_type", "pc_keys"}

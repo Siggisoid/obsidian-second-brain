@@ -23,6 +23,8 @@ pytest.importorskip("tomllib")
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "integrations" / "jarvis"))
 
+import ball  # noqa: E402
+import chessboard  # noqa: E402
 import eyes  # noqa: E402
 import games  # noqa: E402
 import guides  # noqa: E402
@@ -712,6 +714,7 @@ def test_all_windows_but_some(monkeypatch):
     sized = []
     api = type("Api", (), {"ShowWindow": lambda self, handle, size: sized.append((handle, size))})
     monkeypatch.setattr(pc_windows, "windows", lambda: open_now)
+    monkeypatch.setattr(pc_windows, "no_longer_above", lambda handle: None)
     monkeypatch.setattr(pc_windows, "user32", api)
     pc_actions.pc_window("minimize", "all", but="Spotify")
     pc_actions.pc_window("maximize", "discord")
@@ -726,7 +729,7 @@ def test_a_message_goes_only_to_its_receiver(monkeypatch):
     monkeypatch.setattr(pc_actions.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(pc_windows, "windows", lambda: [front])
     monkeypatch.setattr(pc_windows, "focus", lambda handle: None)
-    monkeypatch.setattr(pc_windows, "press", lambda codes: None)
+    monkeypatch.setattr(pc_windows, "press", lambda codes, seconds=0: None)
     monkeypatch.setattr(pc_windows, "look", lambda handle: [{"name": "Lukas", "type": "ListItem"}])
     monkeypatch.setattr(pc_windows, "type_text", typed.append)
     message = {"app": "Discord", "to": "Lukas", "text": "Hi"}
@@ -2792,3 +2795,119 @@ def test_a_known_way_has_to_fit_the_order(monkeypatch, tmp_path):
     think = lambda name, known: lambda messages, shape: {"in_game": True, "name": name, "known": known}  # noqa: E731
     assert quests.order(think("put out the fire", "open microwave"), "Cabin", "Lösch das Feuer") == {"name": "put out the fire"}
     assert quests.order(think("make coffee", "brew coffee"), "Cabin", "Mach einen Kaffee") == {"name": "brew coffee"}
+
+
+def test_keys_by_name():
+    for said, wanted in {"Drück die Leertaste": ("space", 1), "Du sollst einfach nur Leertaste drücken!": ("space", 1), "Drück zweimal E": ("e", 2), "Drück Leertaste 5 mal": ("space", 5), "Leertaste": ("space", 1),
+                         "Drück mir die Daumen": None, "Drück auf Start": None, "Drück Alt F4": None, "Halte W gedrückt": None}.items():
+        assert commands.tapped(said) == wanted, said
+
+
+def test_windows_go_anywhere():
+    for said, wanted in {"Mach das YouTube-Video klein oben rechts in die Ecke": ("das youtube video", "small top right", ""), "Pack Spotify auf die linke Hälfte": ("spotify", "left", ""),
+                         "Mach das Fenster auf 25 Prozent unten rechts": ("das fenster", "25 bottom right", ""), "Mach das Licht aus": None, "Dreh dich nach links": None,
+                         "Spiel Blinding Lights auf YouTube klein oben rechts": ("blinding lights auf youtube", "small top right", "spiel blinding lights auf youtube")}.items():
+        assert commands.placing(said) == wanted, said
+    screen = (0, 0, 2560, 1400)
+    assert pc_windows.spot("left", screen) == (0, 0, 1280, 1400) and pc_windows.spot("middle", screen) == (512, 140, 1536, 1120)
+    x, y, wide, high = pc_windows.spot("small top right", screen)
+    assert (x + wide, y, wide) == (2560, 0, 768) and high < 500 and pc_windows.is_small("small top right") and not pc_windows.is_small("right")
+    assert pc_windows.spot("nowhere", screen) is None
+
+
+def test_a_game_is_called_like_its_folder(monkeypatch):
+    hands = pc_actions.PcHands.__new__(pc_actions.PcHands)
+    window = {"handle": 1, "title": "TrashJet  ", "class": "UnrealWindow", "program": r"D:\Steam\steamapps\common\ALL PASSENGERS BUCKLE UP Demo\TrashJet\Binaries\Win64\TrashJet.exe"}
+    monkeypatch.setattr(pc_windows, "windows", lambda: [window])
+    monkeypatch.setattr(pc_windows, "cursor_is_shown", lambda: True)
+    assert hands.front() == "ALL PASSENGERS BUCKLE UP" and hands.is_game()
+    for title, program, wanted in (("Steam", r"D:\Steam\bin\cef\cef.win64\steamwebhelper.exe", False), ("Schach gegen den Computer", r"C:\x\DuckDuckGo.exe", True), ("Nachrichten", r"C:\x\firefox.exe", False)):
+        window |= {"title": title, "program": program, "class": "SDL_app" if title == "Steam" else "x"}
+        assert hands.is_game() == wanted, title
+
+
+def test_chess_orders():
+    for said in ("Mach den nächsten Zug", "Spiel Schach für mich", "Jarvis, mach den besten Zug", "Spiel Schach gegen den Computer"):
+        assert chessboard.is_order(said), said
+    for said in ("Wann fährt der nächste Zug nach Berlin?", "Erklär mir die Regeln von Schach", "Mach das Licht an", "Öffne Schach"):
+        assert not chessboard.is_order(said), said
+
+
+class ChessHands:
+    """A board drawn with plain shapes, the user's own pieces below. A click on a piece and one on a square make a move."""
+
+    SHAPES = {"k": (30, 10), "q": (24, 22), "r": (14, 24), "b": (18, 8), "n": (10, 16), "p": (12, 4)}
+
+    def __init__(self, rows):
+        self.rows, self.chosen, self.clicks = [list(row) for row in rows], None, []
+
+    def sharp(self):
+        pixels = bytearray(b"\x20" * (600 * 500 * 3))
+        for y in range(480):
+            for x in range(480):
+                row, column = y // 60, x // 60
+                piece, dx, dy = self.rows[row][column], abs(x % 60 - 30), y % 60
+                color = (181, 136, 99) if (row + column) % 2 else (240, 217, 181)
+                if piece != "." and 8 < dy < 54 and dx < (self.SHAPES[piece.lower()][0] if dy < 30 else self.SHAPES[piece.lower()][1]) * 0.8:
+                    color = (250, 250, 250) if piece.isupper() else (25, 25, 25)
+                at = ((y + 10) * 600 + x + 50) * 3
+                pixels[at:at + 3] = bytes(color)
+        return bytes(pixels), 600, 500
+
+    def shot(self):
+        return b""
+
+    def front(self):
+        return "Schach gegen den Computer"
+
+    def taken(self):
+        return False
+
+    def do(self, action, x, y, text):
+        square = int((y / 2 - 10) // 60), int((x * 0.6 - 50) // 60)
+        self.clicks.append(square)
+        if self.chosen:
+            (row, column), self.chosen = self.chosen, None
+            self.rows[square[0]][square[1]], self.rows[row][column] = self.rows[row][column], "."
+        else:
+            self.chosen = square
+
+
+def test_he_makes_a_chess_move_on_the_screen(tmp_path):
+    seen = {"bbox_2d": [80, 24, 886, 984], "bottom": "white", "opponent": "computer"}
+    sight = type("Eyes", (), {"now": None, "stopped": threading.Event(), "think": lambda self, messages, shape: seen})()
+
+    def calculate(rows, side, without, was):
+        assert rows == chessboard.START and side == "w"
+        return {"state": "play", "move": "e2e4", "piece": "p", "takes": False, "castles": False, "after": "play", "rows": []}
+
+    hands = ChessHands(chessboard.START)
+    reader = chessboard.Reader(sight.think, tmp_path / "chess.json")
+    assert chessboard.Chess(sight, hands, lambda *_: b"", reader, calculate, lambda seconds: None).play("Mach den nächsten Zug") == ("Bauer nach e4, Sir.", False)
+    assert hands.clicks == [(6, 4), (4, 4)] and hands.rows[4][4] == "P"
+    # He knows these pieces from now on, wherever they stand and without the model.
+    hands.rows = [list(row) for row in ("....k...", "........", ".q......", "........", "...N....", "........", "....P...", "R...K...")]
+    player = chessboard.Chess(sight, hands, lambda *_: b"", chessboard.Reader(None, tmp_path / "chess.json"))
+    player.grid = chessboard.find_grid(chessboard.Picture(*hands.sharp()), seen["bbox_2d"])
+    assert player.see() == ["".join(row) for row in hands.rows]
+    seen["opponent"] = "person"  # never against a human being
+    hands.front = lambda: "Play Chess Online"
+    clicks = len(hands.clicks)
+    assert chessboard.Chess(sight, hands, lambda *_: b"", reader, calculate).play("Mach den nächsten Zug") == (chessboard.FAIR, False) and len(hands.clicks) == clicks
+
+
+def test_words_on_the_screen(tmp_path):
+    for said, wanted in {"Mach den Text weg": "unwrite", "Lösch den Text vom Bildschirm": "unwrite", "Schreib mit, was du sagst": "says", "Deine Untertitel aus": "says", "Mach die Schrift größer": "letters"}.items():
+        assert (ball.wish(said) or [None])[0] == wanted, said
+    for said, wanted in {"Schreib mir das Rezept auf den Bildschirm": True, "Schreib oben links auf den Bildschirm Hallo": True, "Was siehst du auf dem Bildschirm?": False, "Schreib Lukas eine Nachricht": False}.items():
+        assert bool(start.ON_SCREEN.search(said)) == wanted, said
+    sheets = ball.Ball(tmp_path / "ball.json")
+    sheets.write(" Milch, Eier ", "oben rechts")
+    assert sheets.news(-1)["note"] == "Milch, Eier" and sheets.kept["note_at"] == [1.0, 0.0]
+    sheets.sheet("note", 2, b"\0" * 16)
+    assert sheets.sheets["note"][:2] == (2, 2)
+    sheets.write("")
+    assert sheets.sheets["note"] is None
+    with pytest.raises(ValueError):
+        sheets.sheet("note", 3, b"\0" * 16)
+    assert ball.beside((0, 0, 1000, 800), 100, (880, 700), 300, 90) == (570, 705) and ball.beside((0, 0, 1000, 800), 100, (10, 0), 300, 200) == (120, 0)

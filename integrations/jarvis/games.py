@@ -17,7 +17,7 @@ from pathlib import Path
 from setup_jarvis import openjarvis_home
 
 # They throw out or ban whoever lets a program play, even against the computer.
-ONLINE = re.compile(r"valorant|counter-?\s?strike|\bcs ?(?:2|go)\b|fortnite|league of legends|\blol\b|apex legends|call of duty|warzone|overwatch|pubg|rainbow six|rocket league|roblox|\bdota|\brust\b|escape from tarkov|destiny 2|battlefield|marvel rivals|world of warcraft|(?:gta|grand theft auto)\b.*\bonline|fivem", re.I)
+ONLINE = re.compile(r"valorant|counter-?\s?strike|\bcs ?(?:2|go)\b|fortnite|league of legends|\blol\b|apex legends|call of duty|warzone|overwatch|pubg|rainbow six|rocket league|roblox|\bdota|\brust\b|escape from tarkov|destiny 2|battlefield|marvel rivals|world of warcraft|the finals|war thunder|dayz|delta force|dead by daylight|quake ?champions|stalzone|(?:gta|grand theft auto)\b.*\bonline|fivem", re.I)
 NOT_ONLINE = "Da spiele ich nicht mit, Sir: In Online-Spielen gilt das als Betrug und kann Ihr Konto kosten. Spiele für einen allein übernehme ich gern."
 PLAYABLE = {*"wasdeqrfcxz1234", "up", "down", "left", "right", "space", "shift", "ctrl", "mouseleft", "mouseright"}
 TURNS = {"turnleft": (-1, 0), "turnright": (1, 0), "turnup": (0, -1), "turndown": (0, 1)}

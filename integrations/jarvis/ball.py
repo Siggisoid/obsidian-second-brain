@@ -6,6 +6,8 @@
 
 His big window is minimised then. The page (ui/index.html) goes on listening and speaking, draws the core and sends
 the pictures here, and a small window of its own shows them: round, with a soft rim, and never larger than the ball.
+Beside it stands what he says, and a second sheet holds what the user wants to have written on the screen. The page
+draws both too. Clicks go through them.
 Windows only.
 """
 
@@ -59,6 +61,11 @@ WISHES = [(re.compile(pattern), kind, args, answer) for pattern, kind, args, ans
     (r"(?:mach |mache )?(?:dich|die kugel) (?:so groß wie (?:es geht|möglich)|(?:ganz|richtig|riesen) ?groß|riesig|maximal(?: groß)?)", "size", "biggest", "Nicht zu übersehen, Sir."),
     (r"(?:mach |mache )?(?:dich|die kugel) (?:so klein wie (?:es geht|möglich)|(?:ganz|richtig) klein|winzig|minimal)", "size", "smallest", "Kaum noch da, Sir."),
     (r"(?:mach |mache )?(?:dich|die kugel) (?:wieder )?(?:normal(?: groß)?|(?:auf |in )?normale(?:r)? größe)|(?:kugel )?normale größe", "size", "usual", "Wie gewohnt, Sir."),
+    (r"(?:mach |nimm |lösche? |entfern\w* |blende? )?(?:den |die |das )?(?:text|schrift|notiz|zettel|geschriebene)(?: (?:auf|von|vom|an) (?:dem )?(?:bildschirm|monitor))?(?: wieder)? (?:weg|aus|ausblenden|löschen|entfernen)|lösche? (?:den |die |das )?(?:text|schrift|notiz|zettel)(?: (?:auf|von|vom) (?:dem )?(?:bildschirm|monitor))?|(?:mach |räum )?(?:den )?bildschirm (?:wieder )?(?:frei|leer)", "unwrite", "", "Ist weg, Sir."),
+    (r"(?:mach |schalte? )?(?:deine )?untertitel (?:von dir )?(?:aus|weg)|(?:schreib|zeig)\w* (?:nicht mehr|nicht) (?:mit|an|auf)?,? ?was du sagst|(?:hör auf|nicht mehr) mitzuschreiben", "says", "", "Gut, Sir, dann nur noch meine Stimme."),
+    (r"(?:mach |schalte? )?deine untertitel (?:wieder )?(?:an|ein)|(?:schreib|zeig|blend)\w* (?:mir )?(?:wieder |immer |bitte )*(?:(?:auf|an) (?:den|dem) (?:bildschirm|monitor) |mit |an |als text )?was du sagst(?: (?:auf|an) (?:den|dem) (?:bildschirm|monitor))?(?: mit)?", "says", "on", "Ab jetzt zum Mitlesen, Sir."),
+    (r"(?:mach |stell )?(?:den |die )?(?:text|schrift|untertitel|buchstaben) (?:etwas |viel |noch |ein bisschen )*größer(?: machen)?", "letters", "bigger", "Besser lesbar, Sir?"),
+    (r"(?:mach |stell )?(?:den |die )?(?:text|schrift|untertitel|buchstaben) (?:etwas |viel |noch |ein bisschen )*kleiner(?: machen)?", "letters", "smaller", "Sehr wohl, Sir."),
     (r"(?:bleib|du sollst) (?:nicht mehr|nicht) (?:als kugel|zur kugel).*|(?:schalt\w* )?(?:die )?automatische kugel aus", "keep_big", "", "Dann bleibe ich, wie ich bin, Sir."),
     (r"(?:schalt\w* )?(?:die )?automatische kugel (?:wieder )?(?:an|ein)|werde? (?:wieder )?immer zur kugel", "keep_ball", "", "Sehr gern, Sir."),
 ]]
@@ -93,7 +100,8 @@ class Ball:
         self.file, self.state, self.number = file, "big", 0
         self.changed, self.hold = threading.Condition(), threading.RLock()
         self.pressed: list[str] = []  # what was picked in the menu of the ball, for the page
-        self.kept = {"size": USUAL, "at": [0.97, 0.93], "is_on": True}
+        self.kept = {"size": USUAL, "at": [0.97, 0.93], "is_on": True, "says": True, "letters": 1.0, "note_at": [0.02, 0.04]}
+        self.note, self.sheets, self.windows, self.until = "", {}, {}, 0.0  # sheets: the pictures of "says" and "note", windows: where they are shown
         try:
             self.kept |= json.loads(file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -120,7 +128,8 @@ class Ball:
         with self.changed:
             self.changed.wait_for(lambda: self.number != seen, wait if seen == self.number else 0)
             pressed, self.pressed = self.pressed, []
-            return {"number": self.number, "state": self.state, "side": round(self.kept["size"] * self.scale), "pressed": pressed}
+            return {"number": self.number, "state": self.state, "side": round(self.kept["size"] * self.scale), "pressed": pressed,
+                    "says": self.kept["says"], "letters": self.kept["letters"] * self.scale, "note": self.note}
 
     def frame(self, pixels: bytes) -> None:
         """A picture of the core from the page: a square, four bytes for every point, blue first, already multiplied with the last one."""
@@ -129,6 +138,36 @@ class Ball:
             raise ValueError("not a square picture")
         self.shot = side, pixels
         self.repaint()
+
+    def sheet(self, kind: str, wide: int, pixels: bytes, seconds: float = 0) -> None:
+        """A picture with words from the page, like frame(). Empty: nothing is there any more. seconds: it goes away by itself after that, a minimised page has no clock for it."""
+        if kind not in {"says", "note"} or pixels and not (0 < wide <= 4000 and len(pixels) % (wide * 4) == 0 and len(pixels) <= 40_000_000):
+            raise ValueError("not a sheet")
+        picture = (wide, len(pixels) // 4 // wide, pixels) if pixels else None
+        self.sheets[kind] = picture
+        if picture and seconds:
+            def over():
+                if self.sheets.get(kind) is picture:
+                    self.sheets[kind] = None
+                    self.repaint()
+
+            clock = threading.Timer(seconds, over)
+            clock.daemon = True
+            clock.start()
+        self.repaint()
+
+    def write(self, text: str, where: str = "") -> None:
+        """Something the user wants to read on the screen until he sends it away. Empty: away with it."""
+        if where:
+            self.keep(note_at=list(moved((0.02, 0.04), where)))
+        self.note = text.strip()[:3000]
+        if not self.note:
+            self.sheets["note"] = None
+        self.tell()
+
+    def letters(self, how: str) -> None:
+        self.keep(letters=min(2.5, max(0.6, self.kept["letters"] * (1.25 if how == "bigger" else 0.8))))
+        self.tell()
 
     # What the user can say.
 
@@ -167,7 +206,7 @@ class Ball:
     @contextmanager
     def aside(self):
         """Out of the way for a moment, so that the ball is on no screenshot and catches no click of his own."""
-        if not self.small or self.state != "ball":
+        if not self.small or self.state != "ball" and not any(self.sheets.values()):
             yield
             return
         self.is_aside = True
@@ -260,6 +299,8 @@ class Ball:
         if not api.RegisterClassW(ctypes.byref(kind)):
             return print("ball: Windows does not give it a window")
         self.small = api.CreateWindowExW(0x08080088, "JarvisBall", "Jarvis Kugel", 0x80000000, 0, 0, 1, 1, None, None, None, None)  # layered, topmost, not in the taskbar, never takes the keyboard
+        for name in ("says", "note"):  # transparent for the mouse too
+            self.windows[name] = api.CreateWindowExW(0x080800A8, "JarvisBall", "Jarvis Text", 0x80000000, 0, 0, 1, 1, None, None, None, None)
         self.repaint()
         message = wintypes.MSG()
         while api.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
@@ -326,10 +367,8 @@ class Ball:
             self.tell()
 
     def paint(self) -> None:
-        import ctypes
-        from ctypes import wintypes
-
-        api, gdi = self.api, self.gdi
+        api = self.api
+        self.paint_sheets()
         if self.state != "ball" or self.is_aside or not self.shot:
             api.ShowWindow(self.small, 0)
             return
@@ -340,7 +379,32 @@ class Ball:
         if not self.area:
             self.area = pc_windows.free_area(self.small)
         x, y = rectangle(self.small)[:2] if self.grabbed else corner(self.area, side, self.kept["at"])
-        about = (ctypes.c_int32 * 10)(40, side, -side, 1 | 32 << 16)  # 32 bits for every point, the first row on top
+        self.put(self.small, x, y, side, side, pixels)
+
+    def paint_sheets(self) -> None:
+        for kind, handle in self.windows.items():
+            picture = self.sheets.get(kind)
+            if not picture or self.is_aside or kind == "says" and self.state == "big":
+                self.api.ShowWindow(handle, 0)
+                continue
+            if not self.area:
+                self.area = pc_windows.free_area(self.small)
+            wide, high, pixels = picture
+            if kind == "note":
+                left, top, width, height = self.area
+                x, y = left + round(max(0, width - wide) * self.kept["note_at"][0]), top + round(max(0, height - high) * self.kept["note_at"][1])
+            else:
+                side = self.shot[0] if self.shot else round(self.kept["size"] * self.scale)
+                x, y = beside(self.area, side, corner(self.area, side, self.kept["at"]), wide, high)
+            self.put(handle, x, y, wide, high, pixels)
+
+    def put(self, handle: int, x: int, y: int, wide: int, high: int, pixels: bytes) -> None:
+        """Show a picture in one of his small windows."""
+        import ctypes
+        from ctypes import wintypes
+
+        api, gdi = self.api, self.gdi
+        about = (ctypes.c_int32 * 10)(40, wide, -high, 1 | 32 << 16)  # 32 bits for every point, the first row on top
         screen, bits = api.GetDC(None), ctypes.c_void_p()
         canvas = gdi.CreateCompatibleDC(screen)
         picture = gdi.CreateDIBSection(canvas, about, 0, ctypes.byref(bits), None, 0)
@@ -349,14 +413,14 @@ class Ball:
                 raise OSError("no picture for the ball")
             ctypes.memmove(bits, pixels, len(pixels))
             old = gdi.SelectObject(canvas, picture)
-            api.UpdateLayeredWindow(self.small, screen, ctypes.byref(wintypes.POINT(x, y)), ctypes.byref(wintypes.SIZE(side, side)), canvas, ctypes.byref(wintypes.POINT(0, 0)), 0, (ctypes.c_ubyte * 4)(0, 0, 255, 1), 2)
+            api.UpdateLayeredWindow(handle, screen, ctypes.byref(wintypes.POINT(x, y)), ctypes.byref(wintypes.SIZE(wide, high)), canvas, ctypes.byref(wintypes.POINT(0, 0)), 0, (ctypes.c_ubyte * 4)(0, 0, 255, 1), 2)
             gdi.SelectObject(canvas, old)
         finally:
             gdi.DeleteObject(picture)
             gdi.DeleteDC(canvas)
             api.ReleaseDC(None, screen)
-        if not api.IsWindowVisible(self.small):
-            api.SetWindowPos(self.small, -1, 0, 0, 0, 0, 0x0053)  # on top of everything, without taking the keyboard
+        if not api.IsWindowVisible(handle):
+            api.SetWindowPos(handle, -1, 0, 0, 0, 0, 0x0053)  # on top of everything, without taking the keyboard
 
 
 REPAINT = 0x8001
@@ -368,6 +432,13 @@ def corner(area: tuple[int, int, int, int], side: int, at: list[float]) -> tuple
     """Where the ball begins. It is always whole on the screen."""
     left, top, wide, high = area
     return left + round(max(0, wide - side) * at[0]), top + round(max(0, high - side) * at[1])
+
+
+def beside(area: tuple[int, int, int, int], side: int, ball: tuple[int, int], wide: int, high: int) -> tuple[int, int]:
+    """Where his words stand: next to the ball, on the side with more room, and whole on the screen."""
+    left, top, width, height = area
+    x = ball[0] - wide - 10 if ball[0] + side / 2 > left + width / 2 else ball[0] + side + 10
+    return min(max(left, x), left + max(0, width - wide)), min(max(top, ball[1] + (side - high) // 2), top + max(0, height - high))
 
 
 def share(area: tuple[int, int, int, int], side: int, x: int, y: int) -> list[float]:

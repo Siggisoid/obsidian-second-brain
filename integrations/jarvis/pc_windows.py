@@ -255,8 +255,34 @@ print(f"Done: the screen was at {now} percent, now {min(100, max(5, level))} per
 """, action)
 
 
+SIZES = {"tiny": 20, "small": 30, "medium": 45, "large": 70, "third": 33, "quarter": 50}  # percent of the screen
+
+
+def spot(where: str, area: tuple[int, int, int, int]) -> tuple[int, int, int, int] | None:
+    """A part of the screen in words: "left" is the left half, "top right" the quarter there, "small top right" and "25% bottom left" a window in that corner."""
+    words = re.findall(r"[a-z]+|\d+", where.casefold())
+    sides, sizes = {"left", "right", "top", "bottom", "middle"} & {*words}, [int(w) if w.isdecimal() else SIZES[w] for w in words if w.isdecimal() or w in SIZES]
+    if {*words} - sides - SIZES.keys() - {w for w in words if w.isdecimal()} - {"other", "screen"} or not sides and not sizes:
+        return None
+    x, y, wide, high = area
+    if sizes:
+        share = min(100, max(10, sizes[0])) / 100
+        w, h = round(wide * share), round(high * min(1, share * 1.15))  # the bar of a browser needs some of it
+    elif sides == {"middle"}:
+        w, h = wide * 3 // 5, high * 4 // 5
+    else:
+        w, h = wide // 2 if sides & {"left", "right"} else wide, high // 2 if sides & {"top", "bottom"} else high
+    return (x if "left" in sides else x + wide - w if "right" in sides else x + (wide - w) // 2,
+            y if "top" in sides else y + high - h if "bottom" in sides else y + (high - h) // 2, w, h)
+
+
+def is_small(where: str) -> bool:
+    return any(int(w) < 60 if w.isdecimal() else w in {"tiny", "small", "medium", "third"} for w in re.findall(r"[a-z]+|\d+", where.casefold()))
+
+
 def place(chosen: list[dict], where: str) -> None:
-    """Put windows in a part of the screen: "left", "right", "middle", "side by side", or on the "other screen"."""
+    """Put windows in a part of the screen: "side by side", on the "other screen", or anything spot() knows.
+    A small one stays above all others, so that a video can run over a game, and the game keeps the keyboard."""
     import ctypes
     from ctypes import wintypes
 
@@ -281,22 +307,35 @@ def place(chosen: list[dict], where: str) -> None:
     for i, window in enumerate(chosen):
         handle = wintypes.HWND(window["handle"])
         x, y, wide, high = here = area(api.MonitorFromWindow(handle, 2))
-        if where == "other screen":
+        if "other screen" in where:
             if len(areas) < 2:
                 raise ValueError("There is only one screen.")
             x, y, wide, high = areas[(areas.index(here) + 1) % len(areas)]
+            if (rest := where.replace("other screen", "").strip()) and not (found := spot(rest, (x, y, wide, high))):
+                raise ValueError(f"No such place: {where}")
+            elif rest:
+                x, y, wide, high = found
         elif where == "side by side":
             x, wide = x + i * (wide // len(chosen)), wide // len(chosen)
-        elif where == "middle":
-            x, y, wide, high = x + wide // 5, y + high // 10, wide * 3 // 5, high * 4 // 5
+        elif found := spot(where, here):
+            x, y, wide, high = found
         else:
-            x, wide = x + (wide // 2 if where == "right" else 0), wide // 2
-        api.ShowWindow(handle, 9)
+            raise ValueError(f"No such place: {where}")
+        stays_above = is_small(where)
+        api.ShowWindow(handle, 4 if stays_above else 9)  # 4: without taking the keyboard
         # Windows 10 and 11 draw an invisible frame of about 7 pixels on three sides.
-        api.SetWindowPos(handle, None, x - 7, y, wide + 14, high + 7, 0x0040)
+        api.SetWindowPos(handle, wintypes.HWND(-1 if stays_above else -2), x - 7, y, wide + 14, high + 7, 0x0050 if stays_above else 0x0040)
+        if stays_above:
+            continue
         if where == "other screen":
             api.ShowWindow(handle, 3)
         focus(window["handle"])
+
+
+def no_longer_above(handle: int) -> None:
+    from ctypes import wintypes
+
+    user32().SetWindowPos(wintypes.HWND(handle), wintypes.HWND(-2), 0, 0, 0, 0, 0x0013)
 
 
 def hung() -> list[str]:
@@ -476,7 +515,7 @@ def press(keys: list[int], seconds: float = 0) -> None:
         return key, 0, (1 if key in EXTENDED else 0) | up
 
     if not seconds and not MOUSE.keys() & set(keys):
-        return send([event(k, 0) for k in keys] + [event(k, KEY_UP) for k in reversed(keys)])
+        return send([event(k, 0) for k in keys] + [event(k, KEY_UP) for k in reversed(keys)])  # as fast as it goes: no game sees that
     try:
         move(keys)
         time.sleep(seconds or 0.05)
@@ -626,7 +665,28 @@ def click_there(x: int, y: int, kind: str) -> None:
     down, up = (8, 16) if kind == "right_click" else (2, 4)
     for _ in range(2 if kind == "double_click" else 1):
         api.mouse_event(down, 0, 0, 0, 0)
+        time.sleep(0.05)  # a game looks at the mouse once in every picture, what is shorter never happened
         api.mouse_event(up, 0, 0, 0, 0)
+        time.sleep(0.03)
+
+
+def drag(start: tuple[int, int], end: tuple[int, int]) -> None:
+    """Take something with the mouse, pull it over and let go."""
+    import ctypes
+
+    api = user32()
+    with aside():
+        api.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+        api.SetCursorPos(*start)
+        time.sleep(0.05)
+        api.mouse_event(2, 0, 0, 0, 0)
+        try:
+            for i in range(1, 13):
+                time.sleep(0.02)
+                api.SetCursorPos(*(round(a + (b - a) * i / 12) for a, b in zip(start, end, strict=True)))
+            time.sleep(0.05)
+        finally:
+            api.mouse_event(4, 0, 0, 0, 0)
 
 
 def cursor() -> tuple[int, int]:

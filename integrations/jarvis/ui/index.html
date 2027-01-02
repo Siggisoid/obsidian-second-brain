@@ -521,6 +521,7 @@ async function speak(text, talk = false) {
         loudness.getFloatTimeDomainData(samples);
         orb.setLevel(Math.min(1, 4.5 * Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length)));
       }, 33);
+      subtitle(parts[i], buffer.duration + 1.5);
       await play(buffer);
       if (mine !== speech) return;
     }
@@ -535,6 +536,7 @@ async function speak(text, talk = false) {
 
 // The fallback. Only voices that run on this computer: others send every answer to a cloud.
 function browserVoice(text, done) {
+  subtitle(text, Math.min(30, 3 + text.length * 0.07));
   orb.setLevel(null);
   const voice = speechSynthesis.getVoices().find((v) => v.localService && v.lang.slice(0, 2) === lang.slice(0, 2));
   if (!voice) { // stay in motion for about as long as reading takes
@@ -777,15 +779,51 @@ async function drawBall(mine) {
     catch { await new Promise((r) => setTimeout(r, 1000)); }
   }
 }
+// What he says stands beside the ball, and what the user wants written stays on the screen. Drawn here, shown by ball.py.
+let says = true, letters = 1, note = "";
+function sheet(kind, text, seconds = 0) {
+  const post = (wide, body) => fetch("/ball/sheet", { method: "POST", headers: { "X-Kind": kind, "X-Wide": `${wide}`, "X-Seconds": `${seconds}` }, body }).catch(() => {});
+  const plain = text.replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2").replace(/[*_`#]/g, "").trim();
+  if (!plain) return post(0, new Uint8Array(0));
+  const size = Math.round((kind === "note" ? 19 : 21) * letters), gap = Math.round(size * 0.8), most = (kind === "note" ? 27 : 21) * size, line = Math.round(size * 1.4);
+  const canvas = new OffscreenCanvas(1, 1), pen = canvas.getContext("2d", { willReadFrequently: true }), font = `600 ${size}px "Segoe UI", system-ui, sans-serif`;
+  pen.font = font;
+  const lines = plain.split("\n").flatMap((row) => {
+    const found = [""];
+    for (let word of row.split(/\s+/)) {
+      while (pen.measureText(word).width > most) { // a long address
+        let n = word.length;
+        while (n > 1 && pen.measureText(word.slice(0, n)).width > most) n--;
+        found.push(word.slice(0, n)); word = word.slice(n);
+      }
+      const longer = found.at(-1) ? `${found.at(-1)} ${word}` : word;
+      pen.measureText(longer).width > most ? found.push(word) : found[found.length - 1] = longer;
+    }
+    return found[0] || found.length === 1 ? found : found.slice(1);
+  }).slice(0, kind === "note" ? 34 : 8);
+  canvas.width = Math.ceil(Math.max(...lines.map((row) => pen.measureText(row).width)) + gap * 2); canvas.height = lines.length * line + gap * 1.4 | 0;
+  pen.font = font; pen.textBaseline = "middle"; // a new size forgets the font
+  pen.fillStyle = "rgba(10, 10, 12, 0.8)"; pen.beginPath(); pen.roundRect(0, 0, canvas.width, canvas.height, gap * 0.9); pen.fill();
+  pen.fillStyle = "#fff"; lines.forEach((row, i) => pen.fillText(row, gap, gap * 0.7 + line * (i + 0.5)));
+  const { data } = pen.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < data.length; i += 4) { // Windows wants blue first, multiplied with how solid the point is
+    const solid = data[i + 3] / 255, red = data[i];
+    data[i] = data[i + 2] * solid; data[i + 1] *= solid; data[i + 2] = red * solid;
+  }
+  return post(canvas.width, data);
+}
+const subtitle = (text, seconds) => { if (isBall && says) sheet("says", text, seconds); };
 async function followBall() {
   let seen = -1;
   for (;;) {
     try {
-      const { number, state: next, side, pressed } = await (await fetch(`/ball?seen=${seen}`)).json();
+      const { number, state: next, side, pressed, ...words } = await (await fetch(`/ball?seen=${seen}`)).json();
       if (next === "none") return;
       $("#overlay").hidden = false;
       seen = number;
       setBall(next, side);
+      says = words.says;
+      if (words.note !== note || words.letters !== letters) { ({ note, letters } = words); sheet("note", note); }
       for (const what of pressed) what === "talk" ? tapCore() : what === "quit" ? toBall(what) : $(`#${what}`).click(); // from the menu of the ball
     } catch { await new Promise((r) => setTimeout(r, 2000)); }
   }

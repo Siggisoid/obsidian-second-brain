@@ -19,6 +19,7 @@ import threading
 import time
 import zlib
 
+import chessboard
 import games
 import quests
 
@@ -75,16 +76,20 @@ class Eyes:
         self.stopped.set()
         return bool(self.now)
 
-    def order(self, text: str, hands) -> bool:
-        """Whether this is an order for the game in front. Then he carries it out, and lets go of what he did before."""
-        found = quests.order(self.think, hands.front(), text)
-        if not found:
-            return False
+    def drop(self) -> None:
+        """Let go of what he is doing, and wait until he has."""
         if self.stop():
             for _ in range(60):
                 if not self.now:
                     break
                 time.sleep(0.1)
+
+    def order(self, text: str, hands) -> bool:
+        """Whether this is an order for the game in front. Then he carries it out, and lets go of what he did before."""
+        found = quests.order(self.think, hands.front(), text)
+        if not found:
+            return False
+        self.drop()
         self.meant = {text: found["name"]}
         return not self.start(text, hands, patience=0.1).startswith("Failed")
 
@@ -180,6 +185,8 @@ class Eyes:
 
     def run(self, task: str, hands, allowed: str = "") -> tuple[str, bool]:
         """Until it is done. Returns what to say, and whether that waits for an answer."""
+        if hasattr(hands, "sharp") and chessboard.is_order(task) and not games.ONLINE.search(hands.front()) and (played := chessboard.Chess(self, hands, png).play(task)):
+            return played
         if self.glance and hasattr(hands, "is_game") and hands.is_game():
             if games.ONLINE.search(f"{task} {hands.front()}"):
                 return games.NOT_ONLINE, False

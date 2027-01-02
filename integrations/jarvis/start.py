@@ -45,6 +45,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 import ball
+import chessboard
 import extras
 import eyes
 import games
@@ -92,7 +93,9 @@ from commands import (
     dates_in,
     held_keys,
     minutes_from_now,
+    placing,
     politely,
+    tapped,
     understand,
 )
 
@@ -572,6 +575,14 @@ def about_ball(kind: str, how: str) -> None:
         the_ball.open()
     elif kind in {"keep_big", "keep_ball"}:
         the_ball.keep(is_on=kind == "keep_ball")
+    elif kind == "unwrite":
+        the_ball.write("")
+    elif kind == "says":
+        the_ball.keep(says=bool(how))
+        the_ball.sheet("says", 0, b"")
+        the_ball.tell()
+    elif kind == "letters":
+        the_ball.letters(how)
     else:
         if kind == "size":
             the_ball.resize(how)
@@ -884,9 +895,9 @@ def about_himself(text: str) -> str | None:
         if hit := PLAY_FOR_ME.fullmatch(text.strip()):
             pc_actions.sight.start(f"Spiel für den Benutzer: {hit['game'] or 'das Spiel, das gerade offen ist'}. Das Spiel ist vielleicht schon offen.", pc_actions.PcHands(), patience=0.1)
             return "Ich übernehme, Sir. Bewegen Sie die Maus, wechseln Sie das Fenster oder sagen Sie stopp, dann höre ich auf."
-        if held := held_keys(text):
+        if (held := held_keys(text)) or (tap := tapped(text)):
             try:
-                said = run_action(**pc_actions.prepare("pc_keys", {"keys": held[0], "seconds": str(held[1])}))
+                said = run_action(**pc_actions.prepare("pc_keys", {"keys": held[0], "seconds": str(held[1])} if held else {"keys": tap[0], "times": str(tap[1])}))
             except ValueError:  # no window is open
                 said = "Failed"
             return "Das ging nicht, Sir. Welches Fenster soll die Taste bekommen?" if said.startswith("Failed") else "Gedrückt, Sir." if held[1] < pc_actions.LONGEST_HOLD else "Ich halte, Sir, bis Sie stopp sagen, höchstens zehn Minuten."
@@ -927,6 +938,60 @@ def in_game(text: str) -> str | None:
     return None
 
 
+ON_SCREEN = re.compile(r"(?i)\b(?:schreib\w*|notier\w*|blende?\w*|aufschreiben|schreiben)\b(?!.*\b(?:code|programm|mail|nachricht|brief)\b).*\b(?:auf|an) (?:den|dem|meinen|meinem|mein) (?:bild\w*|monitor|screen)|\b(?:auf|an) (?:den|dem|meinen|meinem) (?:bildschirm|monitor)\b.*\b(?:schreib\w*|einblend\w*|notier\w*)")
+VIDEO = re.compile(r"(?i)youtube|netflix|twitch|prime video|disney|\bvideo\b")
+
+
+def place_window(text: str) -> str | None:
+    """"Mach das Video klein oben rechts in die Ecke". None: that is about no window."""
+    if not (order := placing(text)) or re.search(r"\b(?:dich|kugel|text|schrift|notiz|untertitel)\b", order[0]):
+        return None
+    name, where, before = order
+    topic = re.fullmatch(r"(?:ein |das )?(?:youtube )?video (?:von|über|mit|zu) (.+)", name)
+    try:
+        if before or topic:  # first open or play it
+            first = ("pc_play", {"what": topic[1], "app": "youtube"}, "") if topic else understand(before)
+            if not first or first[0] not in {"pc_play", "pc_open"}:
+                return None
+            tool, args = first[0], first[1]
+            if tool == "pc_open":
+                args, _ = name_target(args["target"], "", args.get("browser", ""))
+            known = {w["handle"]: w["title"] for w in pc_windows.windows()}
+            if run_action(**pc_actions.prepare(tool, args)).startswith("Failed"):
+                return None
+            for _ in range(40):  # until its window is there
+                time.sleep(0.25)
+                new = [w for w in pc_windows.windows() if known.get(w["handle"]) != w["title"]]
+                if new:
+                    break
+            window = new[0] if new else pc_windows.windows()[0]
+        else:
+            window = meant_window(name)
+        pc_windows.place([window], where)
+    except (OSError, ValueError, RuntimeError, IndexError) as exc:
+        print(f"place: {type(exc).__name__}: {exc}")
+        return "Welches Video soll ich nehmen, Sir? Es ist gerade keins offen." if VIDEO.search(name) and not before and not topic else None
+    did(text, honest.tool_messages("pc_window", {"action": where, "name": window["title"]}, f"Done: {where}."))
+    return politely("Bitte sehr, Sir.")
+
+
+def meant_window(name: str) -> dict:
+    """The window for "das Video", "das Fenster", "es" or a name."""
+    name = re.sub(r"^(?:das|den|die|dem|ein|einen|eine|mein|meine|meinen|dieses?|diesen) ", "", name)
+    shown = pc_windows.windows()
+    browsers = [w for w in shown if pc_actions.BROWSER.search(w["program"].replace("\\", "/").rsplit("/", 1)[-1])]
+    if VIDEO.search(name) or re.fullmatch(r"film|clip|stream", name):
+        found = [w for w in browsers if VIDEO.search(w["title"])] or browsers  # some browsers show only the name of the video
+        if not found:
+            raise ValueError("no video is open")
+        return found[0]
+    if name in {"es", "das", "ihn", "sie", "fenster", "fenster hier"}:
+        return next((w for w in shown if name == "fenster" or not pc_actions.GAME_PLACE.search(w["program"])), shown[0])  # "es" is what lies on the game, not the game
+    if name in {"browser", "internet"} and browsers:
+        return browsers[0]
+    return pc_windows.find_window(name, shown)
+
+
 def obey(text: str) -> str | None:
     """Carry out an everyday command at once. None: a matter for the language model."""
     if answer := about_minds(text):
@@ -939,6 +1004,14 @@ def obey(text: str) -> str | None:
         return "Gut, Sir, ich lasse die Finger davon."
     if (answer := about_himself(text)) is not None:
         return answer
+    if ON_SCREEN.search(text):  # the model writes it, think() puts it there
+        return None
+    if os.name == "nt" and (answer := place_window(text)):
+        return answer
+    if os.name == "nt" and chessboard.is_order(text):
+        pc_actions.sight.drop()
+        pc_actions.sight.start(text, pc_actions.PcHands(), patience=0.1)
+        return "Ich sehe mir das Brett an, Sir."
     command = understand(text)
     if os.name == "nt" and len(text) < 300 and (command is None or command[0] not in {"pc_media", "say"}) and (answer := in_game(text)):
         return answer
@@ -1182,6 +1255,8 @@ def think(complete, body: bytes, hint: str = "", channel: str = "Fenster") -> by
         data = accounts.load()
         given = with_windows(with_work(with_facts(with_notes(order), order, before))) if not GREETING.fullmatch(order.strip()) else \
             f"{order}\n\n[Only a greeting: greet back in at most six words and say nothing else.]"
+        if writes := bool(ON_SCREEN.search(order)) and os.name == "nt":
+            given += "\n\n[Your whole answer will be written on my screen and stays there. Use no tool for that. Write exactly what I want to read there, nothing before and nothing after it, no Markdown.]"
         given += misheard.pop(order, "") + hint + manners.hint(data.get("manners") or {})
         if name := data.get("looks", {}).get(minds.active(data), {}).get("name"):
             given += f"\n\n[Your name is {name} now. The rest of you stays as it is.]"
@@ -1205,6 +1280,8 @@ def think(complete, body: bytes, hint: str = "", channel: str = "Fenster") -> by
     answer, used = honest.checked(ask, request, openjarvis_home() / "traces.db", order)
     did(order, used)
     keep(channel, order, answer["choices"][0]["message"]["content"] or "")
+    if writes:
+        the_ball.write(re.sub(r"<think>.*?</think>", "", answer["choices"][0]["message"]["content"] or "", flags=re.S), " ".join(re.findall(r"\b(?:oben|unten|links|rechts|mitte)\b", order.casefold())))
     return json.dumps(answer).encode()
 
 
@@ -1627,7 +1704,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
             allowed = ORIGINS if from_window else {None}
         if self.path == "/ball":  # None: a second click on the icon
             allowed = LOCAL_ORIGINS | {None}
-        if self.path == "/ball/frame":
+        if self.path.startswith("/ball/"):
             allowed = LOCAL_ORIGINS
         if self.path == "/here":
             allowed = ORIGINS | {None}  # a Shortcut on the iPhone sends it too. Browsers always name their site, so no foreign one gets in.
@@ -1644,6 +1721,9 @@ class Face(http.server.SimpleHTTPRequestHandler):
             if self.path == "/ball/frame":  # the core as it looks now. The answer comes when the next picture is due.
                 the_ball.frame(body)
                 time.sleep(min(500, max(10, int(self.headers.get("X-Pause", 80)))) / 1000)
+                return self.send_json({"ok": True})
+            if self.path == "/ball/sheet":  # his words, drawn by the page
+                the_ball.sheet(self.headers.get("X-Kind", ""), int(self.headers.get("X-Wide", 0)), body, min(60.0, float(self.headers.get("X-Seconds", 0))))
                 return self.send_json({"ok": True})
             data = json.loads(body)
             if self.path == "/connect" and origin not in LOCAL_ORIGINS and set(data) != {"mind"}:
