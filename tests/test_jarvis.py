@@ -2734,3 +2734,15 @@ def test_another_order_gets_another_goal(no_trying):
     log.eyes.glance = lambda messages: (log.eyes.stop(), "A none")[1]
     log.eyes.live("Geh zur Tür", "", hands, time.time() + 1)
     assert "Geh zur Tür" in log.asked[0]
+
+
+def test_a_known_way_has_to_fit_the_order(monkeypatch, tmp_path):
+    """The model once took "open microwave" for "put out the fire", because it was on the list."""
+    monkeypatch.setattr(games, "openjarvis_home", lambda: tmp_path)
+    memory = quests.Memory("Cabin")
+    memory.learn("open microwave", "", [], 0)
+    memory.learn("brew coffee", "", [], 0)
+    memory.save()
+    think = lambda name, known: lambda messages, shape: {"in_game": True, "name": name, "known": known}  # noqa: E731
+    assert quests.order(think("put out the fire", "open microwave"), "Cabin", "Lösch das Feuer") == {"name": "put out the fire"}
+    assert quests.order(think("make coffee", "brew coffee"), "Cabin", "Mach einen Kaffee") == {"name": "brew coffee"}

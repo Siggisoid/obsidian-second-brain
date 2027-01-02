@@ -187,12 +187,14 @@ def order(think, title: str, text: str) -> dict | None:
     memory = Memory(title)
     if name := memory.called(text):
         return {"name": name}
-    shape = {"type": "object", "required": ["in_game", "known", "name"], "properties": {"in_game": {"type": "boolean"}, "known": {"type": "string", "enum": ["", *memory.ways]}, "name": {"type": "string"}}}
+    shape = {"type": "object", "required": ["in_game", "name", "known"], "properties": {"in_game": {"type": "boolean"}, "name": {"type": "string"}, "known": {"type": "string", "enum": ["", *memory.ways]}}}
     found = think([{"role": "user", "content": f"""The user is playing the game "{title}" and says to their assistant: "{text}"
 - in_game: true if they want the assistant to do something in the game itself: go somewhere, take, make, open, use, fight, build or finish something there. false for a question, talk, music, volume, windows, programs, websites, reminders, messages, the weather, lights, or anything else outside the game.
-- known: the name of the same order, if it is in the list, else empty. Another thing or another place is another order.
-- name: two to five English words for the order, like "open the gate"."""}], shape)
-    return {"name": found["known"] or found["name"].strip().casefold()[:60] or plain(text)} if found["in_game"] else None
+- name: two to five English words for the order, like "open the gate".
+- known: the name of the same order, if it is in the list, else empty. Another thing or another place is another order."""}], shape)
+    words = [{word for word in re.findall(r"\w{3,}", found[key].casefold()) if word not in {"the", "and", "from", "into", "with"}} for key in ("name", "known")]
+    known = found["known"] if words[0] & words[1] else ""  # he likes to take one from the list, whatever it is
+    return {"name": known or found["name"].strip().casefold()[:60] or plain(text)} if found["in_game"] else None
 
 
 def what_at(step: dict) -> str:
@@ -596,11 +598,11 @@ class Player:
             path += [door, *through, on]
         return result, is_good
 
-    def act(self, act: str, thing: str, seconds: float, path: list[dict]) -> tuple[str, bool]:
+    def act(self, act: str, thing: str, seconds: float, path: list[dict], most: int = 20) -> tuple[str, bool]:
         """Does it with the key for that, and a step nearer each time it has no effect. Which key it is he finds out once, by trying."""
         sure = [*dict.fromkeys([*([self.memory.acts[act]] if act in self.memory.acts else []), *(key for what, key in self.memory.keys.items() if key in TAPS and re.search(ACTS[act], what) and (act in {HOLD, PUT, GIVE} or not re.search(r"\bhand\b|\bheld\b", what)))])][:2]
         usual = [key for key in USUAL.get(act, ["e", "f", "mouseleft"]) if key not in sure]
-        for key in [*(sure * 4 if len(sure) == 1 else sure * 2), *usual, *usual]:
+        for key in [*(sure * 4 if len(sure) == 1 else sure * 2), *usual, *usual][:most]:
             before = self.hands.glance()
             step = quest("hold", thing, key, min(6.0, max(2.5, seconds))) if act == HOLD else quest("press", f"{act} {thing}", key)
             result, is_good = self.do(step)
@@ -724,10 +726,12 @@ class Player:
             path.append(step)
             if act == "go":
                 return result, True
-            result, is_good = self.act(act, thing, seconds, path)
-            if not is_good and act == "use" and "no key" in result:  # with what he has in the hand
-                result, is_good = self.act(HOLD, thing, seconds, path)
-            return result, is_good
+            if act == "use" and self.hand:  # by itself, or with what he has in the hand? He tries both
+                result, is_good = self.act(act, thing, seconds, path, 1)
+                if is_good or "no key" not in result:
+                    return result, is_good
+                act = HOLD
+            return self.act(act, thing, seconds, path)
         path.append(step)
         return self.do(step)
 
@@ -794,7 +798,7 @@ In the player's hand now: {self.holds() or "nothing"}
         way["steps"] = path
         parts = {part: [s for s in path if s.get("for") == part] for part in dict.fromkeys(s.get("for") for s in path)}
         for part, steps in parts.items():  # "take the fire extinguisher" helps with other orders too
-            if part and len(parts) > 1 and part not in self.memory.ways:
+            if part and not part.startswith("wait") and len(parts) > 1 and part not in self.memory.ways:
                 self.memory.learn(part, "", steps, 0)
         if len(path) > 2:
             listed = "\n".join(f"{n}: {s['do']} {s['what'] or s['key']} ({s.get('result', '')})" for n, s in enumerate(path, 1))
