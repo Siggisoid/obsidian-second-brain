@@ -308,7 +308,7 @@ class Player:
                 lost, asked = lost + 1, 0.0
                 if near and walked >= 2 and lost >= 3:  # markers go out when they are reached
                     return "it is gone, you are probably there", True
-                if in_hand and lost > AROUND:
+                if in_hand and lost > AROUND and (not self.hand or alike(what, self.hand)):
                     return "that is already in the player's hand. Name the thing it is used on instead", False
                 if lost > 2 * AROUND:
                     return "not found, you looked all around. It may be behind a door or in another room", False
@@ -566,6 +566,9 @@ class Player:
             door, through = quest("go", "door or doorway to another room"), []
             if is_good or "hand" in result or not self.do(door)[1]:
                 break
+            if not self.sees("a door or doorway between two rooms, in the middle of the picture, and not the door of a fridge, cupboard or machine"):
+                self.turn(700)  # the next one
+                continue
             if not self.sees("a door or doorway that stands open") and not self.act("open", "door", 0, through)[1]:
                 continue
             on = quest("hold", "through the door", self.memory.steer.get("forward") or "w", 1.5)
@@ -577,7 +580,7 @@ class Player:
 
     def act(self, act: str, thing: str, seconds: float, path: list[dict]) -> tuple[str, bool]:
         """Does it with the key for that, and a step nearer each time it has no effect. Which key it is he finds out once, by trying."""
-        sure = [*dict.fromkeys([*([self.memory.acts[act]] if act in self.memory.acts else []), *(key for what, key in self.memory.keys.items() if key in TAPS and re.search(ACTS[act], what))])][:2]
+        sure = [*dict.fromkeys([*([self.memory.acts[act]] if act in self.memory.acts else []), *(key for what, key in self.memory.keys.items() if key in TAPS and re.search(ACTS[act], what) and (act in {HOLD, PUT, GIVE} or not re.search(r"\bhand\b|\bheld\b", what)))])][:2]
         usual = [key for key in USUAL.get(act, ["e", "f", "mouseleft"]) if key not in sure]
         for key in [*(sure * 4 if len(sure) == 1 else sure * 2), *usual, *usual]:
             before = self.hands.glance()
@@ -618,9 +621,12 @@ class Player:
 
     def holds(self) -> str:
         """What is in the player's hand, seen on one picture alone: with two of them the model mixes up before and after."""
-        self.hands.hidden = []
+        hidden, self.hands.hidden = self.hands.hidden, []
         said = self.eyes.glance([{"role": "user", "content": "Look at this picture of a game. What does the player hold in the hand right now? A text on the picture may say it. Answer with one to three English words, or nothing.", "images": [base64.b64encode(self.hands.glance()).decode()]}])
-        return "" if re.match(r"\W*(none|nothing|empty|no\b|unknown|n/a|$)", said.casefold()) else said.strip(" .\n").split("\n")[0][:40]
+        said = "" if re.match(r"\W*(none|nothing|empty|no\b|unknown|n/a|$)", said.casefold()) else said.strip(" .\n").split("\n")[0][:40]
+        if said and alike(said, self.hand):  # still the same, at the same place of the picture
+            self.hands.hidden = hidden
+        return said
 
     def worked(self, act: str, thing: str, before: bytes) -> dict:
         """Compares the picture before with the one after."""
@@ -719,6 +725,7 @@ class Player:
     def is_done(self, task: str, steps: str, proof: str = "") -> bool:
         said = self.ask(f"""Check like a strict judge whether an order in a game is fulfilled. The order: {task}
 The player has just done: {steps}
+In the player's hand now: {self.holds() or "nothing"}
 {f'It is fulfilled when: {proof}' if proof else ''}
 - sees: what the picture of this moment shows about it.
 - missing: what the player still has to do for the order. Having a tool or going somewhere is not yet the work itself. Empty if nothing is missing.
