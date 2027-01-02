@@ -2544,6 +2544,9 @@ class Kitchen:
     def let_go(self):
         self.keys = {}
 
+    def do(self, *step):
+        self.log.append(step[0])
+
 
 def quest(**fields):
     return {"do": "done", "what": "", "key": "", "seconds": 0, "x": 0, "y": 0, **fields}
@@ -2556,15 +2559,16 @@ def kitchen(monkeypatch, tmp_path):
     monkeypatch.setattr(games, "openjarvis_home", lambda: tmp_path)
     monkeypatch.setattr(quests.time, "monotonic", lambda: game.now)
     game.plan, game.asked, game.looked_up = [], [], []
+    game.goals, game.pages = [("take", "the shelf"), ("wait", "a moment"), ("use", "the machine")], ["menu", "list of keys"]
     monkeypatch.setattr(guides, "find", lambda title, what: (game.looked_up.append((title, what)), "")[1])
 
     def think(messages, shape):
         game.run(1.5)
         game.asked.append(messages[-1]["content"])
         if shape is quests.IS_DONE:
-            return {"sees": "", "done": game.made > game.wanted}
+            return {"sees": "", "done": game.has or game.made > game.wanted if "Did this work" in messages[-1]["content"] else game.made > game.wanted}
         if shape is quests.PLAN_SHAPE:
-            return {"plan": ["take a cup", "fill it"]}
+            return {"objective": "make coffee", "plan": [{"act": act, "thing": thing, "seconds": 2} for act, thing in game.goals]}
         if shape is quests.STUDY:
             return {"keys": [{"what": "sprint", "key": "shift"}], "facts": ["Cups break."], "how": ["Take a cup from the shelf."]}
         if shape is quests.NEEDED:
@@ -2572,23 +2576,25 @@ def kitchen(monkeypatch, tmp_path):
         if shape is quests.OPEN:
             return {"menu": game.menu}
         if shape is quests.MENU_SHAPE:
-            return {"sees": "", "keys": [{"what": "Use", "key": "F"}], "do": "finished", "what": "", "key": "", "x": 0, "y": 0}
+            return {"entries": ["Resume", "Controls"], "page": game.pages.pop(0), "entry": "Controls"}
+        if shape is quests.LIST_SHAPE:
+            return {"keys": [{"what": "Use", "key": "F"}, {"what": "Attack", "key": "Left Mouse Button"}]}
         if "in_game" in shape["properties"]:
             return {"in_game": "Kaffee" in messages[-1]["content"], "known": "", "name": "make coffee"}
-        return {"sees": "a kitchen", "objective": "make coffee", "steps": game.plan.pop(0), "keys": [], "note": "The cups are on the shelf."}
+        return {"sees": "a kitchen", "objective": "make coffee", "steps": game.plan.pop(0)}
 
     def measure(plan, hands):
         game.run(0.3)
         hands.glance()
         return {"a": None, "b": game.box(plan["goal"]), "c": None, "line": "x"}
 
-    game.eyes = eyes.Eyes(think, lambda *said: None, lambda *step: None, lambda messages: "")
+    game.eyes = eyes.Eyes(think, lambda *said: None, lambda *step: None, lambda messages: "yes")
+    game.eyes.where = lambda name, picture: (5, 5)
     game.eyes.measure, game.eyes.stopped, game.wanted, game.needed = measure, game.stopped, 0, [1, 2, 4, 5]
     return game
 
 
 def test_he_learns_an_order_in_a_game_and_gets_quicker(kitchen):
-    kitchen.plan = [[quest(do="go", what="the shelf"), quest(do="press", key="f")], [quest(do="wait", seconds=2)], [quest(do="go", what="the machine"), quest(do="press", key="f")], [quest()]]
     took = []
     for n in range(5):
         begin, kitchen.wanted = kitchen.now, n
@@ -2596,9 +2602,9 @@ def test_he_learns_an_order_in_a_game_and_gets_quicker(kitchen):
         assert said.startswith("Erledigt") and not asks and kitchen.made == n + 1, (n, said)
         took.append(kitchen.now - begin)
     assert took[1] < took[0] - 4 and took[4] < took[1], took  # without thinking, then with shorter pauses
-    assert not kitchen.plan and sum("Your plan:" in asked for asked in kitchen.asked) == 4  # he thought only the first time
+    assert sum("You plan what" in asked for asked in kitchen.asked) == 1  # he thought only the first time
     way = quests.Memory("Kitchen").ways["make coffee"]
-    assert [s["do"] for s in way["steps"]] == ["go", "press", "go", "press"] and way["pace"] < 0.3 and len(way["times"]) == 5
+    assert [s["do"] for s in way["steps"]] == ["go", "press", "go", "press"] and way["pace"] < 0.3 and len(way["times"]) == 5 and {s["key"] for s in way["steps"]} == {"", "f"}
     assert "statt" in said or took[4] > took[3] - 1
 
 
@@ -2606,26 +2612,32 @@ def test_a_way_that_fails_is_mended(kitchen):
     memory = quests.Memory("Kitchen")
     memory.learn("make coffee", "Mach einen Kaffee", [quest(do="go", what="the fridge"), quest(do="press", key="f")], 9)
     memory.save()
-    kitchen.plan = [[quest(do="go", what="the shelf"), quest(do="press", key="f"), quest(do="go", what="the machine"), quest(do="press", key="f")], [quest()]]
     assert kitchen.eyes.run("Mach einen Kaffee", kitchen)[0].startswith("Erledigt") and kitchen.made == 1
     assert "did not work this time: step 1 (go the fridge): not found" in "".join(kitchen.asked)
     assert quests.Memory("Kitchen").ways["make coffee"]["steps"][0]["what"] == "the shelf"
 
 
-def test_he_reads_the_keys_in_the_settings_when_his_own_do_nothing(kitchen):
-    kitchen.plan = [[quest(do="press", key="e")]] * 3 + [[quest(do="stuck", what="Ich finde nichts.")]] * 3
+def test_he_reads_the_keys_in_the_settings_and_tries_his_own_ways(kitchen):
+    kitchen.goals, kitchen.plan = [("take", "the fridge")], [[quest(do="press", key="e")]] + [[quest(do="stuck", what="Ich finde nichts.")]] * 3
     assert kitchen.eyes.run("Mach einen Kaffee", kitchen) == ("Ich finde nichts.", True)
-    assert quests.Memory("Kitchen").keys == {"use": "f"} and not kitchen.menu and "use: f" in kitchen.asked[-1] and "The cups are on the shelf." in kitchen.asked[-1]
+    assert quests.Memory("Kitchen").keys == {"use": "f", "attack": "mouseleft"} and not kitchen.menu and "use: f" in kitchen.asked[-1] and "the fridge: not found" in kitchen.asked[-1]
 
 
 def test_he_looks_up_how_others_do_it(kitchen, monkeypatch):
     monkeypatch.setattr(guides, "find", lambda title, what: f"PAGE {title} {what}: take a cup")
-    kitchen.plan = [[quest(do="press", key="e")]] * 3 + [[quest(do="stuck", what="Nein.")]] * 3
     kitchen.eyes.run("Mach einen Kaffee", kitchen)
     memory = quests.Memory("Kitchen")
-    assert memory.how["make coffee"] == ["Take a cup from the shelf."] and "Cups break." in memory.notes and memory.keys == {"sprint": "shift", "use": "f"}
+    assert memory.how["make coffee"] == ["Take a cup from the shelf."] and "Cups break." in memory.notes and memory.keys == {"sprint": "shift", "use": "f", "attack": "mouseleft"}
     assert {*memory.studied} == {"", "make coffee"} and any("How others do it: Take a cup" in asked for asked in kitchen.asked)
     assert guides.is_about("all passengers buckle up demo", "How to play All Passengers, Buckle Up!") and not guides.is_about("all passengers buckle up demo", "Buckle your belt")
+
+
+def test_orders_without_a_thing(kitchen):
+    kitchen.goals, kitchen.made = [("turn", "around"), ("move", "walk forward"), ("move", "jump")], 1
+    assert kitchen.eyes.run("Dreh dich um, lauf vor und spring", kitchen)[0].startswith("Erledigt")
+    steps = [*quests.Memory("Kitchen").ways.values()][0]["steps"]
+    assert [(s["key"], s["seconds"]) for s in steps] == [("turnright", 2), ("w", 2), ("space", 0.2)] and abs(kitchen.y) > 3
+    assert quests.key_of("LMB") == quests.key_of("Left click") == "mouseleft" and quests.key_of("E key") == "e" and quests.key_of("Leertaste") == "space"
 
 
 def test_he_opens_what_stands_in_his_way(kitchen):
