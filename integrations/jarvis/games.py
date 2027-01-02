@@ -295,9 +295,15 @@ def try_keys(hands, measure, stopped) -> dict[str, str]:
     return found
 
 
+MATE = {one: other for pair in (("left", "right"), ("a", "d"), ("up", "down"), ("w", "s"), ("turnleft", "turnright")) for one, other in (pair, pair[::-1])}
+
+
 def with_effects(plan: dict, effects: dict[str, str]) -> dict:
     """The plan, with the keys that were seen to work instead of those that were only assumed."""
     plan = {**plan, **{k: "" for k in ("me", "goal", "danger") if plan[k].strip(" .").casefold() in {"empty", "none", "nothing", "no", "-"}}}
+    for one, other in (("left", "right"), ("right", "left"), ("up", "down"), ("down", "up")):  # if d goes to the right, a goes to the left, even if he missed it
+        if effects.get(plan[one]) == one and effects.get(plan[other]) != other and plan[one] in MATE:
+            plan[other] = MATE[plan[one]]
     if effects.get("me") == "moves":  # it crosses the picture, so the game is flat
         plan["forward"] = ""
     if effects.get("me") == "never seen":
