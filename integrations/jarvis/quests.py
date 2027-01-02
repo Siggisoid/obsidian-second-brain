@@ -567,7 +567,8 @@ class Player:
             if is_good or "hand" in result or not self.do(door)[1]:
                 break
             if not self.sees("a door or doorway between two rooms, in the middle of the picture, and not the door of a fridge, cupboard or machine"):
-                self.turn(700)  # the next one
+                if "gain" in self.steering():
+                    self.turn(700)  # the next one
                 continue
             if not self.sees("a door or doorway that stands open") and not self.act("open", "door", 0, through)[1]:
                 continue
