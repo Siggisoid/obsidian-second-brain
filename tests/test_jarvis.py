@@ -2199,7 +2199,8 @@ PLAN = {"me": "the red car", "goal": "", "danger": "", "left": "left", "right": 
 def test_a_look_at_a_live_game_is_read():
     assert eyes.boxes("A [100,800,160,900] B none C [500, 200, 560, 260]") == {"a": (100, 800, 160, 900), "b": None, "c": (500, 200, 560, 260)}
     assert eyes.boxes("a: [1,2,3,4]")["b"] is None and eyes.boxes("A none B none C none")["a"] is None and eyes.boxes("A [5,5,5,9]")["a"] is None
-    for line in ("", "I see a car", "B [1,2,3,4]"):
+    assert eyes.boxes("A [1,2,3,4] C [1,2,3,4]")["c"] is None  # one thing taken for two
+    for line in ("", "I see a car", "A is there"):
         with pytest.raises(ValueError):
             eyes.boxes(line)
 
@@ -2288,7 +2289,10 @@ def test_he_plays_live_and_lets_go():
     def play(lines, *steps, hands=None):
         hands, log, lines = hands or GameHands(), seeing(*steps), iter(lines)
 
+        log.rules = []
+
         def glance(messages):
+            log.rules.append(messages[0]["content"])
             line = next(lines)
             if line == "away":
                 hands.away = True
@@ -2305,6 +2309,8 @@ def test_he_plays_live_and_lets_go():
     live = {"action": "live", "text": "arrows steer the red car"}, {**PLAN, "danger": "the blue rock"}
     rock, gone = "A [450,800,510,900] C [440,300,510,400]", ["A none B none C none"] * 4
     said, hands, log = play([rock, OSError("busy"), "nonsense", "A [450,800,510,900] C none", *gone], *live, {"action": "done", "text": "Zweiter Platz, Sir."})
+    rules = log.rules[0]
+    assert "C: the blue rock" in rules and "B:" not in rules and rules.endswith("A [x1,y1,x2,y2] C [x1,y1,x2,y2]")
     assert "Zweiter Platz" in said and hands.seen[:5] == ["grab", ["right"], [], [], []] and "ended with: it is not running" in log.asked[-1]
     assert "gebe Ihnen das Spiel" in play([rock, "away", "never asked"], *live)[0]
     assert "Betrug" in play([], hands=GameHands("VALORANT"))[0]
