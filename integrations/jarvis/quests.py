@@ -39,7 +39,7 @@ RULES = """You play a game for the user and carry out their order inside it. You
 - objective: two to five English words for what you are doing now, like "open the gate".
 - steps: one to four steps that follow each other without a new look. Take several when you are sure, that is faster. One step has:
   do: go: walk to a thing and stop in front of it. what: the thing by its look, in English, two to eight words, like "the yellow marker" or "the wooden door". Your program turns and walks by itself, also when the thing is not on the picture yet. Never walk with single keys when there is a thing to go to.
-      press: one short press of key, for example to use or take what is in front. mouseleft and mouseright are keys too.
+      press: one short press of key, for example to use or take what is in front. key must be filled, what says what for. mouseleft and mouseright are keys too.
       hold: key stays down for seconds, for everything that needs a long press, or to walk without a goal.
       turn: key turnleft, turnright, turnup or turndown. seconds: how far, 0.3 is a little, 1 is a quarter turn, 2 is around to what is behind you.
       click: only in menus and on things when a mouse pointer is visible. x and y from 0 to 1000 across the width and height of the picture, what: the words on it.
@@ -100,6 +100,15 @@ def plain(text: str) -> str:
     return " ".join(w for w in words if w not in {"jarvis", "bitte", "mal", "mir", "jetzt", "doch", "für", "mich", "einen", "eine", "ein", "den", "die", "das", "noch"})
 
 
+def key_of(name: str) -> str:
+    """"Left Mouse Button", "LMB" and "E key" as the program calls them."""
+    name = re.sub(r"[^\w ]", " ", name.casefold()).strip()
+    if hit := re.search(r"\b(left|right|l|r)[ -]?(?:mouse|click|mb|maus)|\b(linke|rechte|links|rechts) ?(?:maus|klick)|\b([lr])mb\b", name):
+        return "mouseleft" if (hit[1] or hit[2] or hit[3])[0] == "l" else "mouseright"
+    name = re.sub(r"\b(?:key|taste|button|hold|press|halten)\b", "", name).strip()
+    return {"escape": "esc", "space bar": "space", "spacebar": "space", "leertaste": "space", "control": "ctrl", "strg": "ctrl", "umschalt": "shift", "return": "enter"}.get(name, name)
+
+
 def angle(off: float) -> float:
     """Something at the edge of the picture is nearer in turning than in the picture: 500 is a turn of one radian."""
     return 500 * math.atan(off / 500)
@@ -138,7 +147,7 @@ class Memory:
     def read(self, pairs: list[dict]) -> None:
         for pair in pairs:
             if pair["what"].strip() and 0 < len(pair["key"].strip()) <= 20:
-                self.keys[pair["what"].strip().casefold()[:40]] = pair["key"].strip().casefold()
+                self.keys[pair["what"].strip().casefold()[:40]] = key_of(pair["key"])
         self.keys = dict([*self.keys.items()][-60:])
 
     def note(self, text: str) -> None:
@@ -167,6 +176,10 @@ def order(think, title: str, text: str) -> dict | None:
 - known: the name of the same order, if it is in the list, else empty. Another thing or another place is another order.
 - name: two to five English words for the order, like "open the gate"."""}], shape)
     return {"name": found["known"] or found["name"].strip().casefold()[:60] or plain(text)} if found["in_game"] else None
+
+
+def what_at(step: dict) -> str:
+    return plain(step["what"]).removeprefix("the ")
 
 
 class Ended(Exception):
@@ -209,15 +222,16 @@ class Player:
         if self.memory.steer:
             return self.memory.steer
         ahead = next((key for what, key in self.memory.keys.items() if re.search(r"forward|vorwärts", what) and key in {"w", "z", "up"}), "w")
-        for amount in (0.1, 0.3, 1.0):
+        for amount in (0.1, 0.3, 1.0, 0.1, 0.3):
             self.hands.glance()
             before = self.hands.small
             self.hands.steer({"turnright": amount})
             self.rest(0.15)
             self.hands.glance()
             moved = shift(before, self.hands.small)
-            self.hands.steer({"turnleft": amount})
-            self.rest(0.15)
+            if amount < 1 or moved > 30:  # a bare wall shows nothing: then he looks at another side
+                self.hands.steer({"turnleft": amount})
+                self.rest(0.15)
             if moved > 30:
                 self.memory.steer = {"gain": moved / amount, "forward": ahead}
                 return self.memory.steer
@@ -382,6 +396,8 @@ class Player:
     def do(self, step: dict, deep: int = 0) -> tuple[str, bool]:
         """One step. Returns what came of it, and whether the way can go on."""
         self.check()
+        if step["do"] in {"press", "hold"} and not step["key"]:  # it says what, but not with which key
+            step["key"] = next((key for name, key in self.memory.keys.items() if key in TAPS and name in step["what"].casefold()), "") or self.use_key()
         kind, what, seconds = step["do"], step["what"], max(0.0, min(20.0, float(step["seconds"] or 0)))
         if kind == "go":
             return self.go(step)
@@ -439,7 +455,7 @@ class Player:
             self.tap("esc")
             self.rest(0.7)
         found = len(self.memory.keys) - before
-        self.memory.steer = self.memory.steer if not found else None
+        self.memory.steer = self.memory.steer if not found or "gain" in (self.memory.steer or {}) else None
         self.memory.save()
         return (f"you know {found} more keys now", True) if found else ("the settings show no keys, try e, f, space, mouseleft", False)
 
@@ -573,6 +589,11 @@ class Player:
     def think_on(self, task: str, name: str, is_endless: bool, begin: float, told: list[str], path: list[dict], before: list[float]) -> tuple[str, bool]:
         memory, since, bad, learned, stuck = self.memory, begin, 0, [], 0
         self.study("" if is_endless else name)
+        self.say("Ich sehe nach, wie das Spiel geht")
+        self.take_in(20 if not memory.keys else 6)
+        if not memory.looked and not any(re.search(r"use|interact|open|take|grab|pick", what) for what in memory.keys):
+            told.append(f"controls: {self.controls()[0]}")
+        at = ""
         plan = [] if is_endless else self.make_plan(task, name)
         for _ in range(LOOKS * (4 if is_endless else 1)):
             if time.monotonic() - begin > (LONG if is_endless else SECONDS):
@@ -588,7 +609,7 @@ class Player:
             memory.read(answer["keys"])
             memory.note(answer["note"])
             self.say(answer["sees"])
-            print(f"quests: {answer['sees'][:100]} -> {[(s['do'], s['what'] or s['key']) for s in answer['steps']]}")
+            print(f"quests: {answer['sees'][:100]} -> {[' '.join(filter(None, (s['do'], s['key'], s['what'], str(s['seconds'] or '')))) for s in answer['steps']]}")
             for n, step in enumerate(answer["steps"]):
                 kind = step["do"]
                 if kind in {"done", "stuck"} and n:
@@ -618,9 +639,17 @@ class Player:
                     told.append(f"live: ended with: {why}")
                     break
                 result, is_good = self.do(step)
-                named = f"{kind} {step['what'] or step['key']}".strip()
+                named = " ".join(filter(None, (kind, step["key"] if kind in {"press", "hold", "turn"} else "", step["what"])))
                 told.append(f"{named}: {result}")
-                bad = 0 if is_good and "nothing" not in result else bad + 1
+                print(f"quests:    {told[-1]}")
+                if kind == "go" and is_good and what_at(step) == at:
+                    told[-1] += ". You were already there. Use it now with a key, or do something else"
+                    bad += 1
+                elif not is_good or "nothing" in result:
+                    bad += 1
+                elif kind != "go":
+                    bad = 0
+                at = what_at(step) if kind == "go" else at if kind in {"press", "hold", "wait"} else ""
                 if is_good and kind != "controls":
                     path.append({**step, "result": result, "for": answer["objective"].strip().casefold()[:60]})
                 if not is_good or "nothing" in result:

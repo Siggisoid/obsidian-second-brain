@@ -2523,7 +2523,7 @@ class Kitchen:
 
     def glance(self, wide=768):
         self.before, self.last = getattr(self, "last", None), (round(self.x, 2), round(self.y, 2), round(self.yaw, 2), self.has, self.made, self.menu)
-        self.small = scene(self.yaw * 48)
+        self.small = scene((self.yaw * 48 + 20) % 40 - 20)
         return b"picture"
 
     def movement(self):
@@ -2596,7 +2596,7 @@ def test_he_learns_an_order_in_a_game_and_gets_quicker(kitchen):
         assert said.startswith("Erledigt") and not asks and kitchen.made == n + 1, (n, said)
         took.append(kitchen.now - begin)
     assert took[1] < took[0] - 4 and took[4] < took[1], took  # without thinking, then with shorter pauses
-    assert not kitchen.plan and sum("Done so far" in asked for asked in kitchen.asked) == 4  # he thought only the first time
+    assert not kitchen.plan and sum("Your plan:" in asked for asked in kitchen.asked) == 4  # he thought only the first time
     way = quests.Memory("Kitchen").ways["make coffee"]
     assert [s["do"] for s in way["steps"]] == ["go", "press", "go", "press"] and way["pace"] < 0.3 and len(way["times"]) == 5
     assert "statt" in said or took[4] > took[3] - 1

@@ -257,7 +257,7 @@ if __name__ == "__main__":
         except Exception as x:
             said = repr(x)
         print(
-            f"== {order} | {time.time() - t:.0f} s | {said} | {k.log} | hand: {k.hand} | thoughts {len(n['denken'])}x{sum(n['denken']) / max(1, len(n['denken'])):.1f}s looks {len(n['blick'])}x{sum(n['blick']) / max(1, len(n['blick'])):.2f}s",
+            f"== {order} | {time.time() - t:.0f} s | {said} | {k.log} | hand: {k.hand} | thoughts {len(n['thought'])}x{sum(n['thought']) / max(1, len(n['thought'])):.1f}s looks {len(n['look'])}x{sum(n['look']) / max(1, len(n['look'])):.2f}s",
             flush=True,
         )
         k.last.save(folder / "last.png")
