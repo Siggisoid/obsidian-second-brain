@@ -38,7 +38,7 @@ class Cabin:
         s.door, s.menu, s.hand, s.fire, s.meal, s.hot = False, "", "", 1.0, False, 0
         s.things = {"extinguisher": (1.4, 1.4), "fridge": (5.6, 1.5), "microwave": (1.5, 5.5), "fire": (14.5, 4.0)}
         s.down, s.t, s.small, s.before, s.title, s.keys = {}, time.time(), None, None, "Cabin test game", set(quests.TAPS)
-        s.log = []
+        s.log, s.hidden = [], []
 
     def front(s):
         return s.title
@@ -83,7 +83,7 @@ class Cabin:
             if (f or r) and not s.menu:
                 x = s.x + (math.cos(s.a) * f - math.sin(s.a) * r) * 2.5 * d
                 y = s.y + (math.sin(s.a) * f + math.cos(s.a) * r) * 2.5 * d
-                ok = lambda x, y: all(s.free(x + i, y + j) for i in (-0.3, 0.3) for j in (-0.3, 0.3))
+                ok = lambda x, y: all(s.free(x + i, y + j) for i in (-0.3, 0.3) for j in (-0.3, 0.3)) and all(n == "fire" or math.dist((x, y), at) > min(0.9, s.off(n)[1]) for n, at in s.things.items())
                 if ok(x, s.y):
                     s.x = x
                 if ok(s.x, y):
@@ -149,7 +149,7 @@ class Cabin:
             im = im.resize((wide, wide * 9 // 16 // 4 * 4))
         s.before, s.small = s.small, games.small(im.tobytes(), *im.size)
         s.last = im
-        return eyes.png(*im.size, im.tobytes())
+        return eyes.png(*im.size, games.hide(im.tobytes(), *im.size, s.hidden) if wide == 768 else im.tobytes())
 
     def draw(s):
         im = Image.new("RGB", (W, H), (70, 72, 80))

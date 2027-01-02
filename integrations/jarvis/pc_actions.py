@@ -390,7 +390,7 @@ class PcHands:
     pause = {"open": 2.5, "wait": 2, "click": 0.8, "double_click": 1.5, "scroll_down": 0.4, "scroll_up": 0.4}
 
     def __init__(self):
-        self.mouse = pc_windows.cursor()
+        self.mouse, self.hidden = pc_windows.cursor(), []
 
     def window(self) -> dict:
         found = pc_windows.windows()
@@ -467,7 +467,7 @@ class PcHands:
         """A small picture, for looks in quick succession."""
         pixels, width, height, self.area = pc_windows.screen(self.game["handle"], wide, contextlib.nullcontext)
         self.earlier, self.small = self.small, games.small(pixels, width, height)
-        return eyes.png(width, height, pixels)
+        return eyes.png(width, height, games.hide(pixels, width, height, self.hidden) if wide == 768 else pixels)
 
     def movement(self) -> float:
         """How much of the picture changed between the last two looks, from 0 to 1."""

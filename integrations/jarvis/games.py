@@ -226,6 +226,16 @@ def small(pixels: bytes, width: int, height: int) -> Grey:
     return [[sum(pixels[i:i + 3]) for x in range(WIDE) for i in [((y * 2 + 1) * height // (HIGH * 2) * width + (x * 2 + 1) * width // (WIDE * 2)) * 3]] for y in range(HIGH)]
 
 
+def hide(pixels: bytes, width: int, height: int, places: list[Box]) -> bytes:
+    """The picture without what always stays in the same place on it, like the thing in the player's hand: the eyes would take it for one in the room."""
+    shown = bytearray(pixels)
+    for x1, y1, x2, y2 in places:
+        left, right = int(x1 * width / 1000), int(x2 * width / 1000)
+        for y in range(int(y1 * height / 1000), int(y2 * height / 1000)):
+            shown[(y * width + left) * 3:(y * width + right) * 3] = b"\x60" * ((right - left) * 3)
+    return bytes(shown)
+
+
 def changed(before: Grey, after: Grey) -> float:
     """The share of the picture that is not the same any more."""
     return sum(abs(a - b) > 40 for old, new in zip(before, after, strict=True) for a, b in zip(old, new, strict=True)) / (WIDE * HIGH)

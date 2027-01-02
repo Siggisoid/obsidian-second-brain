@@ -2493,6 +2493,7 @@ class Kitchen:
     def __init__(self):
         self.x = self.y = self.yaw = 0.0
         self.things = {"the shelf": (6.0, 2.0), "the machine": (-5.0, 5.0)}
+        self.hidden = []
         self.has, self.made, self.now, self.keys, self.menu, self.log = False, 0, 0.0, {}, False, []
         self.title, self.held, self.before, self.mouse = "Kitchen", {}, None, False
         self.stopped = types.SimpleNamespace(is_set=lambda: False, set=lambda: None, wait=self.run)
@@ -2638,6 +2639,23 @@ def test_orders_without_a_thing(kitchen):
     steps = [*quests.Memory("Kitchen").ways.values()][0]["steps"]
     assert [(s["key"], s["seconds"]) for s in steps] == [("turnright", 2), ("w", 2), ("space", 0.2)] and abs(kitchen.y) > 3
     assert quests.key_of("LMB") == quests.key_of("Left click") == "mouseleft" and quests.key_of("E key") == "e" and quests.key_of("Leertaste") == "space"
+
+
+def test_what_is_in_his_own_hand_is_not_in_the_room(kitchen):
+    """The cup in the hand stays on the same place of the picture, wherever he turns."""
+    room = kitchen.box
+
+    def box(name):
+        if name == "the cup" and not kitchen.hidden:
+            return 700, 800, 900, 1000
+        return room(name)
+
+    kitchen.box = box
+    player = quests.Player(kitchen.eyes, kitchen)
+    result, is_good = player.do(quest(do="go", what="the cup"))
+    assert not is_good and "already in the player's hand" in result and len(kitchen.hidden) == 1 and abs(player.tilt) < 0.1
+    black = games.hide(bytes([9] * 30 * 20 * 3), 30, 20, [(500, 500, 1000, 1000)])
+    assert black[:3] == b"\x09" * 3 and black[-3:] == b"\x60" * 3 and len(black) == 1800
 
 
 def test_taking_the_tool_is_not_the_work(kitchen):

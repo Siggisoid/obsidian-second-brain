@@ -269,6 +269,7 @@ class Player:
     def turn(self, x: float, y: float = 0, **keys: float) -> None:
         """Turns the view by the mouse, in thousandths of the picture's width, and holds keys meanwhile."""
         gain = self.memory.steer["gain"]
+        y = max(-400 - self.tilt * gain, min(400 - self.tilt * gain, y))  # never to the ceiling or to his own feet
         found = {name: abs(way) / gain for name, way in ((("turnleft", "turnright")[x > 0], x), (("turnup", "turndown")[y > 0], y)) if abs(way) > 8}
         self.tilt += y / gain if abs(y) > 8 else 0
         self.hands.steer({**found, **keys})
@@ -288,7 +289,7 @@ class Player:
     def walk(self, step: dict, what: str) -> tuple[str, bool]:
         """The mouse turns at once, so he always knows how far he has turned. "turned" in the step: where the thing was the last time, there he looks first."""
         steer, begin, use = self.memory.steer, time.monotonic(), self.use_key()
-        turned, side, old, asked, lost, walked, same, near, biggest, fixed = 0.0, 1, None, 0.0, 0, 0, 0, 0, 0.0, 0
+        turned, side, old, asked, lost, walked, same, near, biggest, fixed, in_hand = 0.0, 1, None, 0.0, 0, 0, 0, 0, 0.0, 0, False
         if abs(step.get("turned", 0)) > 60:
             turned, side = step["turned"], 1 if step["turned"] > 0 else -1
             self.turn(turned)
@@ -305,6 +306,8 @@ class Player:
                 lost, asked = lost + 1, 0.0
                 if near and walked >= 2 and lost >= 3:  # markers go out when they are reached
                     return "it is gone, you are probably there", True
+                if in_hand and lost > AROUND:
+                    return "that is already in the player's hand. Name the thing it is used on instead", False
                 if lost > 2 * AROUND:
                     return "not found, you looked all around. It may be behind a door or in another room", False
                 if lost == 1 and old:  # only one look without it
@@ -321,9 +324,13 @@ class Player:
             size, side = max(box[2] - box[0], box[3] - box[1]), 1 if x > 0 else -1
             if old and abs(asked) > 60 and 0.3 < (old[0] - x) / asked < 3:  # a turn that went further or less far than thought
                 steer["gain"] *= min(1.6, max(0.6, (old[0] - x) / asked)) ** 0.5
-            fixed = fixed + 1 if old and abs(asked) > 60 and abs(old[0] - x) < 15 else 0
-            if fixed >= 2:  # he turns and it stays where it is
-                return "that is not in the room, it is in the player's hand or part of the display", False
+            fixed = fixed + 1 if old and abs(asked) > 60 and abs(old[0] - x) < abs(asked) * 0.35 else 0
+            if fixed >= 2:  # he turns and it stays where it is: his own hand, or the display
+                in_hand = True
+                self.hands.hidden = [*self.hands.hidden, (max(0, box[0] - 30), max(0, box[1] - 30), min(1000, box[2] + 30), min(1000, box[3] + 30))][-3:]
+                self.turn(0, -self.tilt * steer["gain"])
+                near, old, asked, fixed, walked, same, biggest = 0, None, 0.0, 0, 0, 0, 0.0
+                continue
             if not near:
                 near, step["turned"] = (800 if size > NEAR else NEAR), round(turned + x)  # once more to the same thing means nearer
             # It does not get bigger, and the picture hardly changes: he runs against something, or slides along it.
@@ -344,7 +351,7 @@ class Player:
             print(f"quests:      {what}: {size:.0f} at {x:.0f}, {y:.0f}, same {same}, gain {steer['gain']:.0f}")
             lost, old, asked = 0, (x, y), x if abs(x) > 15 else 0.0
             is_ahead = abs(x) < 300
-            self.turn(asked, y * 0.5 if abs(y) > 90 else 0, **({steer["forward"]: 0.35 if size > near * 0.7 else 1.2} if is_ahead else {}))
+            self.turn(asked, y * 0.5 if abs(y) > 90 else 0, **({steer["forward"]: min(1.2, 0.25 * near / size)} if is_ahead else {}))
             walked += is_ahead
             self.rest(0.08)
         return "still on the way after a long walk", False
@@ -579,7 +586,11 @@ class Player:
                 if not is_good or "nothing" in result:
                     break
                 said = self.worked(act, thing, before)
+                self.hands.hidden = []  # the hand may hold something else by now
                 if said["done"]:
+                    if act == "open" and re.search(r"\bhand\b|holding", said["sees"]):  # it gave something at once, and the plan does not know that
+                        path.append({**step, "must": True})
+                        return f"done, and this happened: {said['sees'][:200]}", False
                     self.memory.acts[act] = key
                     path.append({**step, "must": True})
                     return f"done. {said['sees'][:150]}", True
@@ -596,11 +607,12 @@ class Player:
         """One step towards it, with the thing in the middle again."""
         if "gain" not in self.steering():
             return
+        box = None
         with contextlib.suppress(OSError, ValueError):
             if box := self.eyes.measure({"me": "", "goal": thing, "danger": ""}, self.hands)["b"]:
                 self.turn(angle((box[0] + box[2]) / 2 - 500), angle(((box[1] + box[3]) / 2 - 500) * 9 / 16))
                 self.rest(0.08)
-        self.tap(self.memory.steer["forward"], 0.3)
+        self.tap(self.memory.steer["forward"] if box else "s", 0.3)  # too near to see it: a step back
 
     def worked(self, act: str, thing: str, before: bytes) -> dict:
         """Compares the picture before with the one after."""
