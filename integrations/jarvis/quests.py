@@ -192,14 +192,11 @@ class Player:
         self.stopped.wait(seconds)
         self.check()
 
-    def look(self) -> list[str]:
-        return [base64.b64encode(self.hands.glance(1280)).decode()]
-
     def ask(self, text: str, shape: dict, system: str = "") -> dict:
         """One thought about the newest picture. Whoever takes the mouse meanwhile gets the game back."""
         self.check()
         self.hands.grab()
-        said = self.eyes.think([*([{"role": "system", "content": system}] if system else []), {"role": "user", "content": text, "images": self.look()}], shape)
+        said = self.eyes.think([*([{"role": "system", "content": system}] if system else []), {"role": "user", "content": text, "images": [base64.b64encode(self.hands.glance(1280 if shape is MENU_SHAPE else 1024)).decode()]}], shape)
         self.check()
         if self.hands.taken():
             raise Ended("Sie haben die Maus genommen, Sir, also lasse ich los.", False)

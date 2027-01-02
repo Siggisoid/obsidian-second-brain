@@ -28,7 +28,7 @@ def find(game: str, order: str = "") -> str:
     if not uv:
         raise RuntimeError("uv is not installed")
     done = subprocess.run([uv, "run", "--no-project", *(part for package in PACKAGES for part in ("--with", package)), "python", __file__, game, order], capture_output=True, encoding="utf-8",
-                          errors="replace", timeout=90, stdin=subprocess.DEVNULL, env={**os.environ, "PYTHONUTF8": "1"}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                          errors="replace", timeout=90, stdin=subprocess.DEVNULL, env={"OBSIDIAN_VAULT_PATH": str(Path(__file__).parent), **os.environ, "PYTHONUTF8": "1"}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if done.returncode:
         raise RuntimeError(done.stderr.strip()[-300:])
     return "\n\n".join(json.loads(done.stdout.strip().splitlines()[-1]))
