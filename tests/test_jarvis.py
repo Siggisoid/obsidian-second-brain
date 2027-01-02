@@ -2567,7 +2567,7 @@ def kitchen(monkeypatch, tmp_path):
         game.run(1.5)
         game.asked.append(messages[-1]["content"])
         if shape is quests.WORKED:
-            return {"sees": "", "held": "", "hand": "", "done": game.has or game.made > game.wanted}
+            return {"sees": "", "done": game.has or game.made > game.wanted}
         if shape is quests.IS_DONE:
             return {"sees": "", "missing": "", "done": game.made > game.wanted}
         if shape is quests.PLAN_SHAPE:
@@ -2591,7 +2591,7 @@ def kitchen(monkeypatch, tmp_path):
         hands.glance()
         return {"a": None, "b": game.box(plan["goal"]), "c": None, "line": "x"}
 
-    game.eyes = eyes.Eyes(think, lambda *said: None, lambda *step: None, lambda messages: "yes")
+    game.eyes = eyes.Eyes(think, lambda *said: None, lambda *step: None, lambda messages: "nothing" if "hold in the hand" in messages[-1]["content"] else "yes")
     game.eyes.where = lambda name, picture: (5, 5)
     game.eyes.measure, game.eyes.stopped, game.wanted, game.needed = measure, game.stopped, 0, [1, 2, 4, 5]
     return game
@@ -2670,17 +2670,18 @@ def test_a_fridge_that_gives_the_meal_at_once(kitchen):
         if shape is not quests.WORKED:
             return think(messages, shape)
         acts.append(messages[-1]["content"].split("Did this work: ")[1].split("?")[0])
-        held, hand[0] = hand[0], ["frozen meal", ""][len(acts) - 1]
-        return {"sees": "", "held": held or "nothing", "hand": hand[0], "done": False}
+        hand[0] = ["frozen meal", ""][len(acts) - 1]
+        return {"sees": "", "done": False}
 
     kitchen.eyes.think = cooking
+    kitchen.eyes.glance = lambda messages: hand[0] or "Nothing." if "hold in the hand" in messages[-1]["content"] else "yes"
     assert kitchen.eyes.run("Mach eine warme Mahlzeit", kitchen)[0].startswith("Erledigt")
     assert acts == ["open the shelf", "open the machine"]
 
 
 def test_taking_the_tool_is_not_the_work(kitchen):
     """The plan that is made later forgets the end, and the judge is too kind: the first plan counts."""
-    plans = iter([[("take", "the shelf"), ("use", "the fridge")], [("take", "the shelf")], [("use", "the machine")]])
+    plans = iter([[("take", "the shelf"), ("use", "the fridge")], [("take", "the shelf")]])
     think = kitchen.eyes.think
 
     def forgetful(messages, shape):
