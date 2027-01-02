@@ -2405,7 +2405,7 @@ def test_chance_is_not_taken_for_a_key():
 
     hands.steer = steer
     effects = games.try_keys(hands, measure, types.SimpleNamespace(is_set=lambda: False, wait=lambda seconds: None))
-    assert effects["left"] == "left" and effects["right"] == "right" and sum(v != "nothing" for v in effects.values()) <= 3
+    assert effects["left"] == "left" and effects["right"] == "right" and sum(v != "nothing" for v in effects.values()) <= 4 and games.with_effects({**PLAN, "forward": "w"}, effects)["forward"] == ""
     pilot = games.Pilot({**PLAN, "goal": "the ball"})
     pilot.keys({"a": (450, 800, 510, 900), "b": (600, 100, 650, 150), "c": None}, 1, 0)
     assert [*pilot.keys({"a": (600, 200, 650, 250), "b": (450, 800, 510, 900), "c": None}, 2, 0)] == ["right"]  # the two names were mixed up
@@ -2434,7 +2434,7 @@ def test_he_finds_his_way_in_three_dimensions():
             if math.dist((x, y), ball) < 0.8:
                 got, ball = got + 1, (dice.uniform(-8, 8), dice.uniform(-8, 8))
         now, pressed = now + 0.9, coming
-    assert got >= 8, got
+    assert got >= 8 and got * 0.7 <= pilot.reached <= got, (got, pilot.reached)
 
 
 def test_he_learns_from_every_round(tmp_path):
@@ -2450,7 +2450,14 @@ def test_he_learns_from_every_round(tmp_path):
     assert again.plan["danger"] == "the wall" and again.plan["left"] == "a" and again.rounds == 1
     again.learn(think({"points": 3, "lesson": "Worse.", "danger": "the sky"}), "x", again.plan, 9, "over", b"")
     again.learn(think({"points": 2, "lesson": "Worse again.", "danger": "the sun"}), "x", again.plan, 8, "over", b"")
-    assert "50 points: Good." in asked[-1] and again.plan == good  # back to what worked
+    assert "50 points, 0 goals reached: Good." in asked[-1] and again.plan == good  # back to what worked
+
+
+def test_a_goal_that_works_is_not_turned_round(tmp_path):
+    game, plan = games.Experience("Wiese", tmp_path), {**PLAN, "me": "", "goal": "red balls", "forward": "w"}
+    asked = lambda messages, shape: {**PLAN, "goal": "avoid red balls", "danger": "red balls", "points": 0, "lesson": "Do not touch."}  # noqa: E731
+    game.learn(asked, "x", plan, 60, "time", b"", reached=10)
+    assert (game.plan["goal"], game.plan["danger"]) == ("red balls", "")
 
 
 def test_stop_ends_a_live_game_at_once(no_trying):

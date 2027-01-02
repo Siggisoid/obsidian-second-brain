@@ -122,10 +122,11 @@ class Eyes:
                 plan = games.with_effects(plan, game.effects)
             print(f"eyes, live: {plan} {game.effects}")
             begin = time.time()
-            why = self.fly(plan, hands, until)
+            pilot = games.Pilot(plan)
+            why = self.fly(pilot, hands, until)
             if why == "taken" or self.stopped.is_set():
                 return why
-            lesson = game.learn(self.think, task, plan, time.time() - begin, why, hands.glance())
+            lesson = game.learn(self.think, task, plan, time.time() - begin, why, hands.glance(), pilot.reached)
             return f"{why}. Round {game.rounds} in this game. Lesson: {lesson}"
         finally:
             hands.let_go()
@@ -135,8 +136,8 @@ class Eyes:
         line = self.glance([{"role": "system", "content": games.rules(plan)}, {"role": "user", "content": "The newest picture:", "images": [base64.b64encode(hands.glance()).decode()]}])
         return {**games.boxes(line), "line": line}
 
-    def fly(self, plan: dict, hands, until: float) -> str:
-        pilot, before, lost, still = games.Pilot(plan), "", 0, 0
+    def fly(self, pilot: games.Pilot, hands, until: float) -> str:
+        plan, before, lost, still = pilot.plan, "", 0, 0
         if plan["me"]:  # once alone, so that it is not mixed up with another thing later
             with contextlib.suppress(OSError, ValueError):
                 pilot.before = {"a": self.measure({**plan, "goal": "", "danger": ""}, hands)["a"]}
