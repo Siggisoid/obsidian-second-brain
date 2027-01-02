@@ -27,6 +27,7 @@ import eyes
 import games
 import mobile
 import pc_windows
+import quests
 from app_match import best_app, norm
 from setup_jarvis import openjarvis_home
 
@@ -379,6 +380,9 @@ def pc_look(window: dict) -> str:
             + "It shows:\n" + "\n".join(names))
 
 
+GAME_WINDOW = re.compile(r"UnrealWindow|UnityWndClass|SDL_app|GLFW\d*|LWJGL|Valve001|CryENGINE|YYGameMakerYY|Godot Engine|Engine")  # what the usual engines call theirs
+
+
 class PcHands:
     """What eyes.py looks at and steers on this computer."""
 
@@ -442,16 +446,26 @@ class PcHands:
 
     def grab(self) -> None:
         """From here on a game is played live, in the window that is in front."""
-        self.game, self.small, self.earlier = self.window(), None, None
+        self.game, self.small, self.earlier, self.mouse = self.window(), None, None, pc_windows.cursor()
         # A browser takes ctrl as the first half of a shortcut: with w it closes the game.
-        self.keys = games.PLAYABLE - ({"ctrl"} if re.search(r"Chrome_WidgetWin|Mozilla", self.game["class"]) else set())
+        self.keys = {*quests.TAPS} - ({"ctrl"} if re.search(r"Chrome_WidgetWin|Mozilla", self.game["class"]) else set())
+
+    def is_game(self) -> bool:
+        window = self.window()
+        if re.search(r"Editor|UnityHub|chrome|msedge|firefox|opera|brave", window["program"].replace("\\", "/").rsplit("/", 1)[-1], re.I):
+            return False
+        return bool(GAME_WINDOW.fullmatch(window["class"])) or not pc_windows.cursor_is_shown() and pc_windows.is_full_screen(window["handle"])
+
+    def points(self) -> bool:
+        """Whether there is a mouse pointer to click with."""
+        return pc_windows.cursor_is_shown()
 
     def is_away(self) -> bool:
         return pc_windows.front_window() != self.game["handle"]
 
-    def glance(self) -> bytes:
+    def glance(self, wide: int = 768) -> bytes:
         """A small picture, for looks in quick succession."""
-        pixels, width, height, self.area = pc_windows.screen(self.game["handle"], 768, contextlib.nullcontext)
+        pixels, width, height, self.area = pc_windows.screen(self.game["handle"], wide, contextlib.nullcontext)
         self.earlier, self.small = self.small, games.small(pixels, width, height)
         return eyes.png(width, height, pixels)
 

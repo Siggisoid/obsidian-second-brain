@@ -15,7 +15,6 @@ says what is going on, .result.json how it ended.
 """
 
 import asyncio
-import html
 import io
 import json
 import os
@@ -28,11 +27,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import guides
 import himself
 import minds
 import pc_windows
 import pictures
-import requests
 import sculpt
 import shaper
 import skills
@@ -41,7 +40,6 @@ from PIL import Image as Picture
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
-from research.lib.podcast import safe_fetch_url  # noqa: E402
 from research.lib.sources.duckduckgo import DuckDuckGoSource  # noqa: E402
 
 FOLDER = Path(sys.argv[1]).resolve() if len(sys.argv) > 2 else Path.cwd()
@@ -402,16 +400,7 @@ def web_search(query: str) -> str:
 def read_page(url: str) -> str:
     """Read a web page as text."""
     step("Ich lese im Netz nach")
-    for _ in range(5):
-        if reason := safe_fetch_url(url):  # after every redirect: nothing on this computer or in the home network
-            raise ValueError(reason)
-        res = requests.get(url, timeout=20, allow_redirects=False, headers={"User-Agent": "Mozilla/5.0"})
-        if not res.is_redirect:
-            break
-        url = requests.compat.urljoin(url, res.headers["Location"])
-    text = re.sub(r"(?is)<(script|style|head|nav|footer|svg).*?</\1>", " ", res.text)
-    text = html.unescape(re.sub(r"<[^>]+>", " ", text))
-    return re.sub(r"\s*\n\s*", "\n", re.sub(r"[ \t]+", " ", text)).strip()[:12_000]
+    return guides.read_page(url)
 
 
 @mcp.tool()

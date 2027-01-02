@@ -47,6 +47,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlsplit
 import ball
 import extras
 import eyes
+import games
 import himself
 import honest
 import mail
@@ -915,6 +916,17 @@ def about_himself(text: str) -> str | None:
     return found[0]
 
 
+def in_game(text: str) -> str | None:
+    """"Lauf zur Markierung", while a game is open: that is for the game, not for the computer."""
+    try:
+        hands = pc_actions.PcHands()
+        if hands.is_game() and not games.ONLINE.search(hands.front()) and pc_actions.sight.order(text, hands):
+            return "Mache ich, Sir."
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"quests: {type(exc).__name__}: {exc}")
+    return None
+
+
 def obey(text: str) -> str | None:
     """Carry out an everyday command at once. None: a matter for the language model."""
     if answer := about_minds(text):
@@ -928,6 +940,8 @@ def obey(text: str) -> str | None:
     if (answer := about_himself(text)) is not None:
         return answer
     command = understand(text)
+    if os.name == "nt" and len(text) < 300 and (command is None or command[0] not in {"pc_media", "say"}) and (answer := in_game(text)):
+        return answer
     if command is None and GO_ON_PLAYING.fullmatch(text.strip()) and last_tool() in {"pc_media", "pc_play"}:
         command = "pc_media", {"action": "play_pause"}, "Weiter geht es, Sir."
     if command is None and (other := IN_OTHER.fullmatch(text.strip())) and (page := last_page()):

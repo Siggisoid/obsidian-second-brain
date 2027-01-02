@@ -2,6 +2,7 @@
 
 import io
 import json
+import math
 import shutil
 import sqlite3
 import subprocess
@@ -24,6 +25,7 @@ sys.path.insert(0, str(REPO_ROOT / "integrations" / "jarvis"))
 
 import eyes  # noqa: E402
 import games  # noqa: E402
+import guides  # noqa: E402
 import honest  # noqa: E402
 import meant  # noqa: E402
 import minds  # noqa: E402
@@ -32,6 +34,7 @@ import pc_actions  # noqa: E402
 import pc_hand  # noqa: E402
 import pc_windows  # noqa: E402
 import places  # noqa: E402
+import quests  # noqa: E402
 import remember  # noqa: E402
 import remote  # noqa: E402
 import setup_jarvis  # noqa: E402
@@ -2418,7 +2421,6 @@ def test_chance_is_not_taken_for_a_key():
 
 
 def test_he_finds_his_way_in_three_dimensions():
-    import math
     import random
 
     dice, pilot = random.Random(3), games.Pilot({**PLAN, "me": "", "goal": "the red ball", "left": "a", "right": "d", "forward": "w"})
@@ -2483,3 +2485,186 @@ def test_the_order_to_play_what_is_on_the_screen():
     for said in ("Spiel Solitär für mich", "Spiel das Spiel auf dem Bildschirm", "Jarvis, spiel mal das Spiel weiter", "Übernimm das Spiel"):
         assert start.PLAY_FOR_ME.fullmatch(said), said
     assert not start.PLAY_FOR_ME.fullmatch("Spiel Blinding Lights") and not start.PLAY_FOR_ME.fullmatch("Spiel das neueste Video von Kurzgesagt")
+
+
+class Kitchen:
+    """A small 3D game: w walks, the mouse turns, f takes the cup at the shelf and fills it at the machine. Its clock runs only when somebody waits."""
+
+    def __init__(self):
+        self.x = self.y = self.yaw = 0.0
+        self.things = {"the shelf": (6.0, 2.0), "the machine": (-5.0, 5.0)}
+        self.has, self.made, self.now, self.keys, self.menu, self.log = False, 0, 0.0, {}, False, []
+        self.title, self.held, self.before, self.mouse = "Kitchen", {}, None, False
+        self.stopped = types.SimpleNamespace(is_set=lambda: False, set=lambda: None, wait=self.run)
+
+    def run(self, seconds):
+        for _ in range(round(seconds / 0.02)):
+            self.now += 0.02
+            self.keys = {k: s - 0.02 for k, s in self.keys.items() if s > 0.02}
+            if "w" in self.keys:
+                to = self.x + math.sin(self.yaw) * 0.06, self.y + math.cos(self.yaw) * 0.06
+                if all(math.dist(to, at) > 1.2 for at in self.things.values()):
+                    self.x, self.y = to
+
+    def box(self, name):
+        at = self.things.get(name)
+        if not at or self.menu:
+            return None
+        way, far = math.atan2(at[0] - self.x, at[1] - self.y) - self.yaw, math.dist((self.x, self.y), at)
+        way = (way + math.pi) % (2 * math.pi) - math.pi
+        middle, size = 500 + math.tan(way) * 500, 500 / far
+        return (middle - size / 2, 500 - size / 2, middle + size / 2, 500 + size / 2) if abs(way) < 0.7 else None
+
+    front = lambda self: self.title  # noqa: E731
+    is_game = lambda self: True  # noqa: E731
+    is_away = taken = points = lambda self: False  # noqa: E731
+    shot = grab = lambda self: b""  # noqa: E731
+    may = lambda self, action, label, text: True  # noqa: E731
+
+    def glance(self, wide=768):
+        self.before, self.last = getattr(self, "last", None), (round(self.x, 2), round(self.y, 2), round(self.yaw, 2), self.has, self.made, self.menu)
+        self.small = scene(self.yaw * 48)
+        return b"picture"
+
+    def movement(self):
+        return 0 if self.before == self.last else 0.5 if not self.before or self.before[3:] != self.last[3:] or math.dist(self.before[:3], self.last[:3]) > 0.15 else 0.02
+
+    def steer(self, keys):
+        self.keys = {k: s for k, s in keys.items() if k not in games.TURNS}
+        self.yaw += 1.5 * (keys.get("turnright", 0) - keys.get("turnleft", 0))
+        if "esc" in keys:
+            self.menu = not self.menu
+        if "f" in keys:
+            self.log.append("f")
+            near = min(self.things, key=lambda n: math.dist(self.things[n], (self.x, self.y)))
+            if math.dist(self.things[near], (self.x, self.y)) < 1.6:
+                self.made += near == "the machine" and self.has
+                self.has = near == "the shelf"
+
+    def let_go(self):
+        self.keys = {}
+
+
+def quest(**fields):
+    return {"do": "done", "what": "", "key": "", "seconds": 0, "x": 0, "y": 0, **fields}
+
+
+@pytest.fixture
+def kitchen(monkeypatch, tmp_path):
+    """The game and Eyes whose quick look measures it. plan: what the thinking model answers, one list of steps after the other."""
+    game = Kitchen()
+    monkeypatch.setattr(games, "openjarvis_home", lambda: tmp_path)
+    monkeypatch.setattr(quests.time, "monotonic", lambda: game.now)
+    game.plan, game.asked, game.looked_up = [], [], []
+    monkeypatch.setattr(guides, "find", lambda title, what: (game.looked_up.append((title, what)), "")[1])
+
+    def think(messages, shape):
+        game.run(1.5)
+        game.asked.append(messages[-1]["content"])
+        if shape is quests.IS_DONE:
+            return {"sees": "", "done": game.made > game.wanted}
+        if shape is quests.PLAN_SHAPE:
+            return {"plan": ["take a cup", "fill it"]}
+        if shape is quests.STUDY:
+            return {"keys": [{"what": "sprint", "key": "shift"}], "facts": ["Cups break."], "how": ["Take a cup from the shelf."]}
+        if shape is quests.NEEDED:
+            return {"needed": game.needed}
+        if shape is quests.OPEN:
+            return {"menu": game.menu}
+        if shape is quests.MENU_SHAPE:
+            return {"sees": "", "keys": [{"what": "Use", "key": "F"}], "do": "finished", "what": "", "key": "", "x": 0, "y": 0}
+        if "in_game" in shape["properties"]:
+            return {"in_game": "Kaffee" in messages[-1]["content"], "known": "", "name": "make coffee"}
+        return {"sees": "a kitchen", "objective": "make coffee", "steps": game.plan.pop(0), "keys": [], "note": "The cups are on the shelf."}
+
+    def measure(plan, hands):
+        game.run(0.3)
+        hands.glance()
+        return {"a": None, "b": game.box(plan["goal"]), "c": None, "line": "x"}
+
+    game.eyes = eyes.Eyes(think, lambda *said: None, lambda *step: None, lambda messages: "")
+    game.eyes.measure, game.eyes.stopped, game.wanted, game.needed = measure, game.stopped, 0, [1, 2, 4, 5]
+    return game
+
+
+def test_he_learns_an_order_in_a_game_and_gets_quicker(kitchen):
+    kitchen.plan = [[quest(do="go", what="the shelf"), quest(do="press", key="f")], [quest(do="wait", seconds=2)], [quest(do="go", what="the machine"), quest(do="press", key="f")], [quest()]]
+    took = []
+    for n in range(5):
+        begin, kitchen.wanted = kitchen.now, n
+        said, asks = kitchen.eyes.run("Jarvis, mach mir einen Kaffee!" if n % 2 else "Mach einen Kaffee", kitchen)
+        assert said.startswith("Erledigt") and not asks and kitchen.made == n + 1, (n, said)
+        took.append(kitchen.now - begin)
+    assert took[1] < took[0] - 4 and took[4] < took[1], took  # without thinking, then with shorter pauses
+    assert not kitchen.plan and sum("Done so far" in asked for asked in kitchen.asked) == 4  # he thought only the first time
+    way = quests.Memory("Kitchen").ways["make coffee"]
+    assert [s["do"] for s in way["steps"]] == ["go", "press", "go", "press"] and way["pace"] < 0.3 and len(way["times"]) == 5
+    assert "statt" in said or took[4] > took[3] - 1
+
+
+def test_a_way_that_fails_is_mended(kitchen):
+    memory = quests.Memory("Kitchen")
+    memory.learn("make coffee", "Mach einen Kaffee", [quest(do="go", what="the fridge"), quest(do="press", key="f")], 9)
+    memory.save()
+    kitchen.plan = [[quest(do="go", what="the shelf"), quest(do="press", key="f"), quest(do="go", what="the machine"), quest(do="press", key="f")], [quest()]]
+    assert kitchen.eyes.run("Mach einen Kaffee", kitchen)[0].startswith("Erledigt") and kitchen.made == 1
+    assert "did not work this time: step 1 (go the fridge): not found" in "".join(kitchen.asked)
+    assert quests.Memory("Kitchen").ways["make coffee"]["steps"][0]["what"] == "the shelf"
+
+
+def test_he_reads_the_keys_in_the_settings_when_his_own_do_nothing(kitchen):
+    kitchen.plan = [[quest(do="press", key="e")]] * 3 + [[quest(do="stuck", what="Ich finde nichts.")]] * 3
+    assert kitchen.eyes.run("Mach einen Kaffee", kitchen) == ("Ich finde nichts.", True)
+    assert quests.Memory("Kitchen").keys == {"use": "f"} and not kitchen.menu and "use: f" in kitchen.asked[-1] and "The cups are on the shelf." in kitchen.asked[-1]
+
+
+def test_he_looks_up_how_others_do_it(kitchen, monkeypatch):
+    monkeypatch.setattr(guides, "find", lambda title, what: f"PAGE {title} {what}: take a cup")
+    kitchen.plan = [[quest(do="press", key="e")]] * 3 + [[quest(do="stuck", what="Nein.")]] * 3
+    kitchen.eyes.run("Mach einen Kaffee", kitchen)
+    memory = quests.Memory("Kitchen")
+    assert memory.how["make coffee"] == ["Take a cup from the shelf."] and "Cups break." in memory.notes and memory.keys == {"sprint": "shift", "use": "f"}
+    assert {*memory.studied} == {"", "make coffee"} and any("How others do it: Take a cup" in asked for asked in kitchen.asked)
+    assert guides.is_about("all passengers buckle up demo", "How to play All Passengers, Buckle Up!") and not guides.is_about("all passengers buckle up demo", "Buckle your belt")
+
+
+def test_he_opens_what_stands_in_his_way(kitchen):
+    door, free = {"open": False}, kitchen.run
+
+    def run(seconds):
+        before = kitchen.y
+        free(seconds)
+        kitchen.y = kitchen.y if door["open"] else min(kitchen.y, max(before, 2.0))
+
+    steer = kitchen.steer
+    kitchen.run = kitchen.stopped.wait = run
+    kitchen.steer = lambda keys: (door.update(open=True) if "e" in keys and kitchen.y > 1.9 else None, steer(keys))
+    kitchen.things = {"the fire": (0.5, 9.0)}
+    player = quests.Player(kitchen.eyes, kitchen)
+    player.memory.keys = {"interact": "e"}
+    assert player.do(quest(do="go", what="the fire")) == ("you stand in front of it", True) and door["open"] and kitchen.y > 7
+
+
+def test_only_orders_for_the_game_go_to_the_game(kitchen, monkeypatch):
+    started = []
+    monkeypatch.setattr(kitchen.eyes, "start", lambda text, hands, patience: started.append(text) or "You are working")
+    assert kitchen.eyes.order("Mach einen Kaffee", kitchen) and not kitchen.eyes.order("Wie wird das Wetter?", kitchen) and started == ["Mach einen Kaffee"]
+    assert quests.plain("Jarvis, mach mir bitte einen Kaffee!") == quests.plain("mach Kaffee")
+    kitchen.title = "Fortnite"
+    assert kitchen.eyes.run("Mach einen Kaffee", kitchen) == (games.NOT_ONLINE, False)
+
+
+def test_in_a_menu_he_clicks_nothing_that_ends_the_game(kitchen):
+    kitchen.points = lambda: True
+    player = quests.Player(kitchen.eyes, kitchen)
+    for name in ("Quit to desktop", "Spiel beenden", "Neues Spiel", "Delete save"):
+        assert player.do(quest(do="click", what=name, x=5, y=5)) == ("you must not click that", False)
+
+
+def test_another_order_gets_another_goal(no_trying):
+    hands, log = GameHands(), seeing({**PLAN, "goal": "the door"})
+    game = games.Experience("Rennen")
+    game.learn(lambda messages, shape: {**PLAN, "points": 0, "lesson": "x"}, "Fahr", PLAN, 5, "time", b"")
+    log.eyes.glance = lambda messages: (log.eyes.stop(), "A none")[1]
+    log.eyes.live("Geh zur Tür", "", hands, time.time() + 1)
+    assert "Geh zur Tür" in log.asked[0]

@@ -20,6 +20,7 @@ import time
 import zlib
 
 import games
+import quests
 
 STEPS, SECONDS = 40, 300
 GAME = re.compile(r"\b(?:spiel(?:e|en)?|zock\w*|play)\b.*\b(?:spiel|game|für mich|partie|runde|level|solitär|schach|minesweeper|weiter)\b", re.I)
@@ -64,6 +65,7 @@ class Eyes:
     def __init__(self, think, tell, ask_first, glance=None):
         self.think, self.tell, self.ask_first, self.glance = think, tell, ask_first, glance
         self.now, self.stopped, self.before = None, threading.Event(), ("", [])
+        self.meant = {}  # an order for a game that was already understood, and its name
 
     def status(self) -> dict | None:
         now = self.now
@@ -72,6 +74,19 @@ class Eyes:
     def stop(self) -> bool:
         self.stopped.set()
         return bool(self.now)
+
+    def order(self, text: str, hands) -> bool:
+        """Whether this is an order for the game in front. Then he carries it out, and lets go of what he did before."""
+        found = quests.order(self.think, hands.front(), text)
+        if not found:
+            return False
+        if self.stop():
+            for _ in range(60):
+                if not self.now:
+                    break
+                time.sleep(0.1)
+        self.meant = {text: found["name"]}
+        return not self.start(text, hands, patience=0.1).startswith("Failed")
 
     def where(self, name: str, picture: bytes) -> tuple[int, int] | None:
         """Where something is on a picture, 0 to 1000, for what a program does not call by its name."""
@@ -113,12 +128,13 @@ class Eyes:
         """Play on while the game runs: keys stay down while the next look is already on its way. Returns why it ended, and what it taught."""
         hands.grab()
         game = games.Experience(hands.front())
-        plan = game.plan
+        plan = game.plan if task in {game.task, ""} or not game.task else None  # another order has another goal
         try:
             if not plan:
                 plan = self.think([{"role": "user", "content": games.PLAN.format(task=task, how=how[:600]), "images": [base64.b64encode(hands.glance()).decode()]}], games.PLAN_SHAPE)
                 self.now = {**(self.now or {"since": time.time()}), "step": "Ich probiere die Tasten aus"}
-                game.effects = games.try_keys(hands, lambda: self.measure({**plan, "goal": "", "danger": ""}, hands), self.stopped)
+                game.best = None
+                game.effects = game.effects or games.try_keys(hands, lambda: self.measure({**plan, "goal": "", "danger": ""}, hands), self.stopped)
                 plan = games.with_effects(plan, game.effects)
             print(f"eyes, live: {plan} {game.effects}")
             begin = time.time()
@@ -164,6 +180,12 @@ class Eyes:
 
     def run(self, task: str, hands, allowed: str = "") -> tuple[str, bool]:
         """Until it is done. Returns what to say, and whether that waits for an answer."""
+        if self.glance and hasattr(hands, "is_game") and hands.is_game():
+            if games.ONLINE.search(f"{task} {hands.front()}"):
+                return games.NOT_ONLINE, False
+            is_endless = bool(GAME.search(task))
+            name = "" if is_endless else self.meant.pop(task, "") or (quests.order(self.think, hands.front(), task) or {"name": ""})["name"]
+            return quests.Player(self, hands).run(task, name, is_endless)
         history = self.before[1] if self.before[0] == task and allowed else []
         self.before = task, history
         begin, last, repeats = time.time(), None, 0
