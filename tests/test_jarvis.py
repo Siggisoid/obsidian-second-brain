@@ -2383,6 +2383,8 @@ def test_a_plan_is_put_right():
     plan = games.with_effects({**PLAN, "me": "view", "left": "a", "right": "d", "forward": "up"}, {"a": "left", "d": "right", "w": "nothing", "up": "nothing"})
     assert (plan["me"], plan["forward"]) == ("", "w")
     assert games.with_effects({**PLAN, "me": ""}, {"left": "left", "right": "right", "up": "nothing"})["forward"] == "up"
+    plan = games.with_effects({**PLAN, "me": "", "left": "left", "right": "right", "forward": "w"}, {"a": "something", "d": "right", "left": "nothing", "right": "nothing"})
+    assert (plan["left"], plan["right"]) == ("a", "d")  # the partner of the key that was found, not of the one that was assumed
     assert games.with_effects({**PLAN, "left": "a"}, {"right": "right", "left": "nothing", "a": "nothing"})["left"] == "left"
     assert games.with_effects({**PLAN, "me": ""}, {"w": "ahead", "left": "nothing", "right": "nothing"})["left"] == "turnleft"
 

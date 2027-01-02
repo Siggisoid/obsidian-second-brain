@@ -303,9 +303,6 @@ def with_effects(plan: dict, effects: dict[str, str]) -> dict:
     plan = {**plan, **{k: "" for k in ("me", "goal", "danger") if plan[k].strip(" .").casefold() in {"empty", "none", "nothing", "no", "-"}}}
     if re.fullmatch(r"(?:the |my |a )?(?:view|camera|screen|player|player's (?:view|eyes)|crosshair|middle.*|first.person.*)", plan["me"].strip().casefold()):
         plan["me"] = ""
-    for one, other in (("left", "right"), ("right", "left"), ("up", "down"), ("down", "up")):  # if d goes to the right, a goes to the left, even if he missed it
-        if effects.get(plan[one]) == one and effects.get(plan[other]) != other and plan[one] in MATE:
-            plan[other] = MATE[plan[one]]
     if effects.get("me") == "moves":  # it crosses the picture, so the game is flat
         plan["forward"] = ""
     if effects.get("me") == "never seen":
@@ -317,6 +314,9 @@ def with_effects(plan: dict, effects: dict[str, str]) -> dict:
         working = [key for key, effect in effects.items() if effect == way and key != "space"]
         if working and plan[slot] not in working:
             plan[slot] = working[0]
+    for one, other in (("left", "right"), ("right", "left"), ("up", "down"), ("down", "up")):  # if d goes to the right, a goes to the left, even if he missed it
+        if effects.get(plan[one]) == one and effects.get(plan[other]) != other and plan[one] in MATE:
+            plan[other] = MATE[plan[one]]
     if effects and not plan["me"] and effects.get(plan["forward"]) != "ahead":  # he sees through its eyes, so there is a way ahead. Far things hardly grow, so it does not always show
         plan["forward"] = next((key for key in ("w", "up") if effects.get(key) == "something"), "up" if {plan["left"], plan["right"]} & {k for k in ("left", "right") if effects.get(k, "nothing") != "nothing"} else "w")  # the same hand as for turning
     if effects and plan["forward"] and all(effects.get(plan[slot], "nothing") == "nothing" for slot in ("left", "right")):
