@@ -304,6 +304,7 @@ class Player:
     def walk(self, step: dict, what: str) -> tuple[str, bool]:
         """The mouse turns at once, so he always knows how far he has turned. "turned" in the step: where the thing was the last time, there he looks first."""
         steer, begin, use = self.memory.steer, time.monotonic(), self.use_key()
+        steer.setdefault("base", steer["gain"])  # a few jumping boxes must not spoil what was measured
         turned, rounds, old, asked, lost, walked, same, near, biggest, fixed, in_hand = 0.0, 0, None, 0.0, 0, 0, 0, 0, 0.0, 0, False
         if abs(step.get("turned", 0)) > 60:
             turned = step["turned"]
@@ -340,8 +341,8 @@ class Player:
                 continue
             x, y = angle((box[0] + box[2]) / 2 - 500), angle(((box[1] + box[3]) / 2 - 500) * 9 / 16)
             size, rounds = max(box[2] - box[0], box[3] - box[1]), 0
-            if old and abs(asked) > 60 and 0.3 < (old[0] - x) / asked < 3:  # a turn that went further or less far than thought
-                steer["gain"] *= min(1.6, max(0.6, (old[0] - x) / asked)) ** 0.5
+            if old and not step.get("jumps") and abs(asked) > 60 and 0.3 < (old[0] - x) / asked < 3:  # a turn that went further or less far than thought
+                steer["gain"] = min(1.4 * steer["base"], max(0.7 * steer["base"], steer["gain"] * min(1.6, max(0.6, (old[0] - x) / asked)) ** 0.5))
             fixed = fixed + 1 if old and abs(asked) > 60 and abs(old[0] - x) < abs(asked) * 0.35 else 0
             if fixed >= (1 if box[3] > 930 else 2):  # he turns and it stays where it is: his own hand, or the display
                 in_hand = True
@@ -350,7 +351,7 @@ class Player:
                 near, old, asked, fixed, walked, same, biggest = 0, None, 0.0, 0, 0, 0, 0.0
                 continue
             if not near:
-                near, step["turned"] = (800 if size > NEAR else NEAR), round(turned + x)  # once more to the same thing means nearer
+                near, step["turned"] = step.get("near") or (800 if size > NEAR else NEAR), round(turned + x)  # once more to the same thing means nearer
             # It does not get bigger, and the picture hardly changes: he runs against something, or slides along it.
             same = same + 1 if walked and size < biggest * 1.02 and self.hands.movement() < 0.12 else 0
             biggest = max(biggest, size)
@@ -602,32 +603,31 @@ class Player:
 
     def find(self, step: dict, path: list[dict]) -> tuple[str, bool]:
         """Goes to a thing, and if it is nowhere, through the doors that there are."""
-        step["once"] = True
-        result, is_good = self.do(step)
-        step.pop("once")
-        for _ in range(3):
-            door, through = quest("go", "doorway or door to another room"), []
-            door["turned"] = round(self.exit or 0)
-            if is_good or "hand" in result or not self.do(door)[1]:
+        step["once"], ways = True, []
+        for _ in range(6):
+            result, is_good = self.do(step)
+            if is_good or "hand" in result:
                 break
-            if not self.sees("a door or doorway between two rooms, in the middle of the picture, and not the door of a fridge, cupboard or machine"):
-                if "gain" in self.steering():
-                    self.turn(700)  # the next one
-                continue
-            if not self.sees("a door or doorway that stands open") and not self.act("open", "door", 0, through)[1]:
-                continue
-            on = quest("hold", "through the door", self.memory.steer.get("forward") or "w", 1.5)
+            door, through = {**quest("go", "doorway or door to another room"), "turned": round(self.exit or 0), "near": 300, "jumps": True, "once": True}, []
+            is_there = self.do(door)[1] and self.sees("a door or doorway between two rooms, in the middle of the picture, and not the door of a fridge, cupboard or machine")
+            if is_there and not self.sees("a door or doorway that stands open"):
+                if self.act("open", "door", 0, through, 4)[1] and self.tries:
+                    door["near"] = 480  # the next time he goes near enough at once
+            on = quest("hold", "through the door", self.memory.steer.get("forward") or "w", 1.2)
             self.do(on)
             step.pop("turned", None)
-            result, is_good = self.do(step)
-            path += [door, *through, on]
+            if is_there:
+                ways.append([door, *through, on])
+        step.pop("once")
+        for way in ways:  # the doors he opened, and the last one
+            path += way if len(way) > 2 or way is ways[-1] else []
         return result, is_good
 
     def act(self, act: str, thing: str, seconds: float, path: list[dict], most: int = 20) -> tuple[str, bool]:
         """Does it with the key for that, and a step nearer each time it has no effect. Which key it is he finds out once, by trying."""
         sure = [*dict.fromkeys([*([self.memory.acts[act]] if act in self.memory.acts else []), *(key for what, key in self.memory.keys.items() if key in TAPS and re.search(ACTS[act], what) and (act in {HOLD, PUT, GIVE} or not re.search(r"\bhand\b|\bheld\b", what)))])][:2]
         usual = [key for key in USUAL.get(act, ["e", "f", "mouseleft"]) if key not in sure]
-        for key in [*(sure * 4 if len(sure) == 1 else sure * 2), *usual, *usual][:most]:
+        for self.tries, key in enumerate([*(sure * 4 if len(sure) == 1 else sure * 2), *usual, *usual][:most]):
             before = self.hands.glance()
             step = quest("hold", thing, key, min(6.0, max(2.5, seconds))) if act == HOLD else quest("press", f"{act} {thing}", key)
             result, is_good = self.do(step)
@@ -756,7 +756,10 @@ class Player:
                 if is_good or "no key" not in result:
                     return result, is_good
                 act = HOLD
-            return self.act(act, thing, seconds, path)
+            result, is_good = self.act(act, thing, seconds, path)
+            if is_good and self.tries:
+                step["near"] = NEAR * 5 // 4  # the next time he goes near enough at once
+            return result, is_good
         path.append(step)
         return self.do(step)
 
