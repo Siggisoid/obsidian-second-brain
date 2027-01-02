@@ -2566,8 +2566,10 @@ def kitchen(monkeypatch, tmp_path):
     def think(messages, shape):
         game.run(1.5)
         game.asked.append(messages[-1]["content"])
+        if shape is quests.WORKED:
+            return {"sees": "", "held": "", "hand": "", "done": game.has or game.made > game.wanted}
         if shape is quests.IS_DONE:
-            return {"sees": "", "missing": "", "done": game.has or game.made > game.wanted if "Did this work" in messages[-1]["content"] else game.made > game.wanted}
+            return {"sees": "", "missing": "", "done": game.made > game.wanted}
         if shape is quests.PLAN_SHAPE:
             return {"objective": "make coffee", "fetch": "", "last": "", "proof": "a cup", "plan": [{"act": act, "thing": thing, "seconds": 2} for act, thing in game.goals]}
         if shape is quests.STUDY:
@@ -2656,6 +2658,24 @@ def test_what_is_in_his_own_hand_is_not_in_the_room(kitchen):
     assert not is_good and "already in the player's hand" in result and len(kitchen.hidden) == 1 and abs(player.tilt) < 0.1
     black = games.hide(bytes([9] * 30 * 20 * 3), 30, 20, [(500, 500, 1000, 1000)])
     assert black[:3] == b"\x09" * 3 and black[-3:] == b"\x60" * 3 and len(black) == 1800
+
+
+def test_a_fridge_that_gives_the_meal_at_once(kitchen):
+    """The plan opens, takes, opens and puts. The game does each two of them with one key, and he does not do them again."""
+    fridge, box, hand, acts = "the shelf", "the machine", [""], []
+    kitchen.goals = [("open", fridge), ("take", "the meal"), ("open", box), (quests.PUT, box)]
+    kitchen.made, think = 1, kitchen.eyes.think
+
+    def cooking(messages, shape):
+        if shape is not quests.WORKED:
+            return think(messages, shape)
+        acts.append(messages[-1]["content"].split("Did this work: ")[1].split("?")[0])
+        held, hand[0] = hand[0], ["frozen meal", ""][len(acts) - 1]
+        return {"sees": "", "held": held or "nothing", "hand": hand[0], "done": False}
+
+    kitchen.eyes.think = cooking
+    assert kitchen.eyes.run("Mach eine warme Mahlzeit", kitchen)[0].startswith("Erledigt")
+    assert acts == ["open the shelf", "open the machine"]
 
 
 def test_taking_the_tool_is_not_the_work(kitchen):
