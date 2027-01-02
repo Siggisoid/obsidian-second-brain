@@ -13,7 +13,8 @@ export const setName = (name) => { alias = words(name) === "jarvis" ? "" : words
 
 /** Null when he is not addressed; otherwise what was asked of him, maybe "".
  * Only a name at the start or the end counts: "ich habe Jarvis installiert" is no order. */
-export function calledFor(text) {
+export function calledFor(heard) {
+  const text = heard.replace(/^((?:\s*(?:hey|ok|okay|hallo|so|ja)[\s,]+)?\s*)java(?=[\s,])/i, "$1Jarvis"); // how dictation likes to write him
   const names = [...text.matchAll(new RegExp(alias ? `${NAME.source}|(?<!\\p{L})${alias}(?!\\p{L})` : NAME.source, "giu"))];
   if (!names.length) return null;
   const first = names[0], last = names.at(-1);
@@ -34,6 +35,9 @@ export const mentions = (text) => NAME.test(text);
 
 export const isGoodbye = (text) =>
   /^(?:(?:nein|nee|ja|ok|okay|gut|sehr|vielen|schon|alles|jarvis|stop|stopp|jetzt|bitte|und) )*(?:dank|danke(?: schön| dir)?|dankeschön|stopp?|halt|ruhe|pst+|sei (?:mal |jetzt |bitte )*(?:still|ruhig|leise)|hör (?:mal |jetzt |bitte )*auf(?: zu (?:reden|sprechen|labern))?|halt (?:die|deine) klappe|klappe|nicht jetzt|genug|(?:das )?reicht|egal|ist egal|gut|lass gut sein|vergiss es|das wars|das war s|das war es|tschüss|ende|schlaf(?: gut| weiter)?|abbrechen)(?: jarvis| jetzt)?$/.test(words(text));
+
+/** Whatever he holds or plays has to end now, said with his name or without. */
+export const isHalt = (text) => /^(?:(?:jarvis|java|ok|okay|ja|nein|jetzt|bitte|und|so|hey) )*(?:stopp?|halt|hör (?:\S+ ){0,2}auf(?: damit)?|aufhören|schluss|genug|abbrechen|ende|lass (?:\S+ )?los|loslassen)(?: (?:jarvis|java|jetzt|bitte|sofort|mal|damit|stopp?))*$/.test(words(text));
 
 /** What the user wants instead: "Nee, nimm die andere" is a no and a new order. */
 export const afterNo = (text) => text.replace(/^(?:(?:jarvis|nein|nee|nö|no|ablehnen|abbrechen|stopp?|lass das|lass mal|lass es|doch nicht|danke|bitte|warte|halt)(?!\p{L})[\s,.!]*)+/iu, "").trim();

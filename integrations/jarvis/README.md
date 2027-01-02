@@ -32,6 +32,7 @@ A personal assistant with a face, a voice, and your Obsidian vault as its memory
 - **Changes himself, into anything.** "Mach dein Gehirn zu einem Drachen", "Verwandle dich in einen Wolf", "Lass deine Ringe schneller drehen", "Bau dich um: ...". There is no list to choose from: he writes the program for it himself, looks at the result and goes on until it fits (see below).
 - **Teaches himself new things.** "Bring dir bei, wie man ..." or "Ich will Schneeflocken im Fenster": he builds and tests it, shows it, and puts it in only after your yes (see below). A string of lights, a red glow, a habit tracker and "Mach aus dem Video ein GIF" are there from the start.
 - **Does several things on one sentence.** "Wenn ich sage, ich gehe arbeiten, dann öffne Gmail, Discord und Spotify."
+- **Does in a game exactly what you say (Windows).** "Schau nach unten, sneake und halte die linke Maustaste gedrückt, bis ich Stopp sage" is done word for word, without the language model, and held until "Stopp". So are "Lauf in der Welt herum", "Spring immer wieder" and "Lauf 10 Sekunden vorwärts, dann dreh dich um". What he did in games stands in `~/.openjarvis/games.log`.
 - **Plays chess on the screen (Windows).** "Mach den nächsten Zug" or "Spiel Schach für mich", in a browser or a program with a flat board. He finds the board by its points, learns the pieces when he sees the start of a game, calculates the move and looks whether it stands on the board. Never against a human being: on chess sites he only plays when a computer is the opponent. The first move takes longer, python-chess is fetched then.
 - **Puts windows anywhere (Windows).** "Mach das YouTube-Video klein oben rechts in die Ecke", "auf 25 Prozent unten links", "auf den anderen Bildschirm". A small window stays above everything else and leaves the keyboard to the game.
 - **Writes on the screen (Windows).** While he is a ball, what he says stands beside it ("deine Untertitel aus" ends that). "Schreib mir die Liste oben links auf den Bildschirm" stays there until "mach den Text weg". A game that takes the whole screen for itself covers it: set the game to borderless window.
@@ -275,6 +276,7 @@ language = "de"
 | `eyes.py` | Works at a screen by screenshots: look, one step, look again |
 | `games.py` | Plays games that do not wait, tries out their keys and learns from every round |
 | `quests.py` | Carries out single orders inside a game and remembers the way to each |
+| `moves.py` | Orders that say which way to look and what to hold, done word for word until the user says stop |
 | `chessboard.py` | Reads a chess board on the screen, works out a move and makes it |
 | `guides.py` | Looks up on websites and in YouTube transcripts how a game is played |
 | `practice_game.py` | A small 3D aircraft without a window, to try orders with the real model |

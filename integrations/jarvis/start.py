@@ -56,6 +56,7 @@ import manners
 import meant
 import minds
 import mobile
+import moves
 import pc_actions
 import pc_hand
 import pc_windows
@@ -927,11 +928,56 @@ def about_himself(text: str) -> str | None:
     return found[0]
 
 
+def halt() -> bool:
+    """Everything he holds or plays ends now."""
+    was_busy = bool(pc_actions.sight.status() or pc_windows.grip.keys)
+    if pc_actions.sight.status():
+        pc_actions.sight.stop()
+    pc_windows.grip.release()
+    return was_busy
+
+
+STARTED = time.time()
+
+
+def is_outdated() -> bool:
+    """Whether a newer version of him lies on the disk than the one that runs."""
+    return any(file.stat().st_mtime > STARTED for file in Path(__file__).parent.glob("*.py"))
+
+
+def tell_of_update() -> None:
+    while not is_outdated():
+        time.sleep(60)
+    time.sleep(20)  # the rest of the files
+    tell("Es gibt eine neue Version von mir, Sir. Sagen Sie: Starte dich neu. Erst dann kann ich die neuen Sachen.")
+
+
+class Diary:
+    """What is printed goes into a file too, as far as it is about games: nobody sees the small window of the program, and without it there is no finding out why something did not work."""
+
+    def __init__(self, out, file: Path):
+        self.out, self.file = out, file
+        if file.exists() and file.stat().st_size > 1_000_000:
+            file.write_bytes(file.read_bytes()[-200_000:])
+
+    def write(self, text: str) -> int:
+        if re.match(r"(?:quests|chess|moves|eyes|place|game)\b", text):
+            with contextlib.suppress(OSError), self.file.open("a", encoding="utf-8") as file:
+                file.write(f"{datetime.now():%d.%m. %H:%M:%S} {text}\n")
+        return self.out.write(text)
+
+    def __getattr__(self, name):
+        return getattr(self.out, name)
+
+
 def in_game(text: str) -> str | None:
     """"Lauf zur Markierung", while a game is open: that is for the game, not for the computer."""
     try:
-        hands = pc_actions.PcHands()
-        if hands.is_game() and not games.ONLINE.search(hands.front()) and pc_actions.sight.order(text, hands):
+        hands, plan = pc_actions.PcHands(), moves.parse(text)
+        window, is_game = hands.window(), hands.is_game() or bool(plan and plan[1]) and not pc_windows.cursor_is_shown()  # where the mouse is hidden it turns a view
+        if is_game or plan:
+            print(f"game: {window['class'][:40]} {window['program'].replace(chr(92), '/').rsplit('/', 1)[-1]}: {'a game' if is_game else 'no game'}, plan {plan}")
+        if is_game and not games.ONLINE.search(hands.front()) and pc_actions.sight.order(text, hands):
             return "Mache ich, Sir."
     except (OSError, ValueError, KeyError) as exc:
         print(f"quests: {type(exc).__name__}: {exc}")
@@ -995,6 +1041,10 @@ def meant_window(name: str) -> dict:
 def obey(text: str) -> str | None:
     """Carry out an everyday command at once. None: a matter for the language model."""
     if answer := about_minds(text):
+        return answer
+    if moves.is_stop(text) and halt():
+        return "Losgelassen, Sir."
+    if os.name == "nt" and len(text) < 300 and (plan := moves.parse(text)) and plan[1] and (answer := in_game(text)):
         return answer
     if pc_windows.grip.keys and not pc_actions.sight.status() and (STOP.search(text.strip()) or re.search(r"(?i)\blass\b.*\blos\b|\bloslassen\b", text)):
         pc_windows.grip.release()
@@ -1211,6 +1261,10 @@ GREETING = re.compile(r"(?:(?:hallo|hallöchen|hi|hey|ciao|servus|moin|grüß di
 
 def is_meant(text: str, last: str) -> bool:
     """Whether a sentence without his name was for Jarvis. When in doubt it was, as nobody could tell."""
+    if os.name == "nt" and (plan := moves.parse(text)) and plan[1]:  # "Jarvis soll nach unten schauen": in a game that is an order, not talk about him
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            if pc_actions.PcHands().is_game():
+                return True
     if (sure := meant.plain(text, last)) is not None:
         return sure
     try:
@@ -1697,7 +1751,7 @@ class Face(http.server.SimpleHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if device := self.headers.get("X-Jarvis-Device"):
             talks["device"] = device
-        from_window = self.path in {"/decide", "/command", "/say", "/who", "/meant", "/kept", "/here", "/see", "/way", "/away", "/skill", "/paint"} or self.path in CHAT_PATHS
+        from_window = self.path in {"/decide", "/command", "/say", "/who", "/meant", "/kept", "/here", "/see", "/way", "/away", "/skill", "/paint", "/halt"} or self.path in CHAT_PATHS
         if self.path in {"/hand", "/connect"}:
             allowed = LOCAL_ORIGINS if self.path == "/hand" else ORIGINS  # not from the phone: nobody there sees the screen
         else:
@@ -1748,7 +1802,12 @@ class Face(http.server.SimpleHTTPRequestHandler):
                 for one in data["talks"]:
                     remember.talk(vault_ops.resolve_vault(), f"{talks['device'] or 'Handy'} ohne PC", str(one["you"]), str(one["answer"]), at=float(one["at"]))
                 return self.send_json({"ok": True})
+            if self.path == "/halt":
+                return self.send_json({"ok": halt()})
             if self.path == "/ball":
+                if data["do"] == "open" and origin is None and is_outdated():  # a click on the icon, and his files are newer than he is
+                    about_ball("restart", "")
+                    return self.send_json({"ok": True})
                 about_ball(str(data["do"]), "")
                 return self.send_json({"ok": the_ball.state == "big" or data["do"] != "open"})
             if self.path == "/skill":  # what a panel wants to remember
@@ -2149,6 +2208,7 @@ def main() -> int:
         import ctypes
 
         ctypes.windll.kernel32.SetConsoleTitleW("Jarvis")
+    sys.stdout = Diary(sys.stdout, openjarvis_home() / "games.log")
     start_ollama()
     with ui:
         server = subprocess.Popen([jarvis, "serve", "--host", "127.0.0.1", "--port", str(API_PORT)],
@@ -2164,7 +2224,7 @@ def main() -> int:
         threading.Thread(target=warm_up, daemon=True).start()
         if os.name == "nt":
             pc_windows.aside = the_ball.aside
-            for work in (watch, the_ball.watch):
+            for work in (watch, the_ball.watch, tell_of_update):
                 threading.Thread(target=work, daemon=True).start()
         threading.Thread(target=ui.serve_forever, daemon=True).start()
         try:

@@ -314,7 +314,7 @@ import { createOrb, layoutMemory } from "./orb.js";
 import { makeShape } from "./shape.js";
 import { along, createGuide, createWatch } from "./way.js";
 import { createMap } from "./map.js";
-import { afterNo, setName, calledFor, isEcho, isGoodbye, isNoise, mentions, verdict, isUnfinished } from "./wake.js";
+import { afterNo, setName, calledFor, isEcho, isGoodbye, isHalt, isNoise, mentions, verdict, isUnfinished } from "./wake.js";
 
 const HISTORY = 20;
 const $ = (s) => document.querySelector(s);
@@ -673,6 +673,7 @@ async function understand(sound, during, number, level, since) {
     if (during === "listen") { show("", err.message); if (state === "listen") setState("idle"); }
     return;
   }
+  if (!stranger && isHalt(text)) api("/halt", { method: "POST", body: "{}" }).catch(() => {}); // the keys come up at once, whatever else this sentence does
   let command = calledFor(text);
   if (command === null && state === "idle" && !stranger && !isAway && mentions(text) && await isMeant(text)) command = text;
   if (command !== null && !stranger) learnLevel(level);

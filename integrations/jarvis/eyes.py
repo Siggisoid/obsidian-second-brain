@@ -21,6 +21,7 @@ import zlib
 
 import chessboard
 import games
+import moves
 import quests
 
 STEPS, SECONDS = 40, 300
@@ -66,6 +67,7 @@ class Eyes:
     def __init__(self, think, tell, ask_first, glance=None):
         self.think, self.tell, self.ask_first, self.glance = think, tell, ask_first, glance
         self.now, self.stopped, self.before = None, threading.Event(), ("", [])
+        self.plans = {}  # an order that says what to do key by key (moves.py)
         self.meant = {}  # an order for a game that was already understood, and its name
 
     def status(self) -> dict | None:
@@ -86,11 +88,16 @@ class Eyes:
 
     def order(self, text: str, hands) -> bool:
         """Whether this is an order for the game in front. Then he carries it out, and lets go of what he did before."""
+        plan = moves.parse(text)
+        if plan and plan[1]:  # it says exactly what to do: no model, no waiting
+            self.drop()
+            self.plans = {text: plan[0]}
+            return not self.start(text, hands, patience=0.1).startswith("Failed")
         found = quests.order(self.think, hands.front(), text)
         if not found:
             return False
         self.drop()
-        self.meant = {text: found["name"]}
+        self.meant, self.plans = {text: found["name"]}, {text: plan[0]} if plan else {}
         return not self.start(text, hands, patience=0.1).startswith("Failed")
 
     def where(self, name: str, picture: bytes) -> tuple[int, int] | None:
@@ -117,7 +124,7 @@ class Eyes:
             with lock:
                 self.now, end["done"] = None, True
                 is_late = end.get("late")
-            if is_late:
+            if is_late and end["text"]:
                 self.tell(end["text"], end["asks"])
 
         thread = threading.Thread(target=work, daemon=True)
@@ -183,8 +190,19 @@ class Eyes:
                 hands.steer(pilot.keys(seen, at, time.monotonic() - at, is_same))
         return "time"
 
+    def follow(self, parts: list[dict], hands) -> tuple[str, bool]:
+        hands.grab()
+        try:
+            return moves.follow(quests.Player(self, hands), parts)
+        except quests.Ended as end:
+            return ("", False) if self.stopped.is_set() else end.args  # the stop was answered already
+        finally:
+            hands.let_go()
+
     def run(self, task: str, hands, allowed: str = "") -> tuple[str, bool]:
         """Until it is done. Returns what to say, and whether that waits for an answer."""
+        if parts := self.plans.pop(task, None):
+            return self.follow(parts, hands)
         if hasattr(hands, "sharp") and chessboard.is_order(task) and not games.ONLINE.search(hands.front()) and (played := chessboard.Chess(self, hands, png).play(task)):
             return played
         if self.glance and hasattr(hands, "is_game") and hands.is_game():

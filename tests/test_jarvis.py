@@ -32,6 +32,7 @@ import honest  # noqa: E402
 import meant  # noqa: E402
 import minds  # noqa: E402
 import mobile  # noqa: E402
+import moves  # noqa: E402
 import pc_actions  # noqa: E402
 import pc_hand  # noqa: E402
 import pc_windows  # noqa: E402
@@ -2911,3 +2912,61 @@ def test_words_on_the_screen(tmp_path):
     with pytest.raises(ValueError):
         sheets.sheet("note", 3, b"\0" * 16)
     assert ball.beside((0, 0, 1000, 800), 100, (880, 700), 300, 90) == (570, 705) and ball.beside((0, 0, 1000, 800), 100, (10, 0), 300, 200) == (120, 0)
+
+
+def test_orders_that_say_what_to_do():
+    wanted = {"goal": "", "look": ["down"], "tap": [], "hold": ["sneak", "key mouseleft"], "again": [], "wander": False, "seconds": moves.FOREVER}
+    for said in ("Schau nach unten, sneake und halte die linke Maustaste die ganze Zeit gedrückt, bis ich Stopp sage",
+                 "Java soll nach unten schauen, sneaken und die linke Maustaste die ganze Zeit drücken, bis ich Stopp sage"):
+        assert moves.parse(said) == ([wanted], True), said
+    parts, is_sure = moves.parse("Lauf zum Baum, schau nach oben und halte die linke Maustaste gedrückt")
+    assert not is_sure and parts[0] == {"goal": "lauf zum baum"} and parts[1]["look"] == ["up"] and parts[1]["hold"] == ["key mouseleft"]
+    parts, is_sure = moves.parse("Lauf 10 Sekunden vorwärts, dann dreh dich um und spring zweimal")
+    assert is_sure and (parts[0]["hold"], parts[0]["seconds"]) == (["walk"], 10) and (parts[1]["look"], parts[1]["tap"]) == (["around"], ["jump", "jump"])
+    assert moves.parse("Lauf in der Welt herum")[0][0]["wander"] and moves.parse("Spring immer wieder")[0][0]["again"] == ["jump"]
+    for said in ("Mach einen Kaffee", "Geh zur blauen Tür", "Schau dir das Bild an", "Mach das Licht aus", "Wie geht es dir?", "Spiel Musik", "Geh schlafen"):
+        assert moves.parse(said) is None, said
+    for said, is_it in {"Stopp": True, "Jarvis, stopp": True, "Hör auf": True, "Halt die Leertaste gedrückt": False, "Danke": False}.items():
+        assert moves.is_stop(said) == is_it, said
+    assert moves.key_for("sneak", {}, "Minecraft 1.21") == "shift" and moves.key_for("sneak", {}, "Crysis") == "ctrl" and moves.key_for("sneak", {"crouch": "c"}, "Crysis") == "c"
+
+
+class HeldKeys:
+    """Hands that only note what goes down, in the order it does."""
+
+    game, name = {"handle": 1}, "pc"
+
+    def __init__(self):
+        self.keys, self.seen, self.now, self.freed = {*quests.TAPS}, [], {}, 0
+
+    def front(self):
+        return "Minecraft 1.21.4"
+
+    def grab(self):
+        pass
+
+    def is_away(self):
+        return False
+
+    def steer(self, keys):
+        self.now = keys
+        self.seen.append({*keys})
+
+    def let_go(self):
+        self.now, self.freed = {}, self.freed + 1
+
+
+def test_he_holds_the_keys_until_stop(monkeypatch, tmp_path):
+    monkeypatch.setattr(games, "openjarvis_home", lambda: tmp_path)
+    sight, hands = eyes.Eyes(None, lambda *_: pytest.fail("he has answered the stop already"), None, None), HeldKeys()
+    assert sight.order("Schau nach unten, sneake und halte die linke Maustaste gedrückt, bis ich Stopp sage", hands)
+    time.sleep(0.6)
+    assert hands.seen[0] == {"turndown"} and {*hands.now} == {"shift", "mouseleft"} and hands.freed == 0 and sight.status()
+    sight.drop()
+    assert hands.now == {} and hands.freed == 1 and not sight.status()
+
+
+def test_a_newer_version_is_noticed(monkeypatch):
+    assert not start.is_outdated()
+    monkeypatch.setattr(start, "STARTED", 0)
+    assert start.is_outdated()
