@@ -2566,9 +2566,9 @@ def kitchen(monkeypatch, tmp_path):
         game.run(1.5)
         game.asked.append(messages[-1]["content"])
         if shape is quests.IS_DONE:
-            return {"sees": "", "done": game.has or game.made > game.wanted if "Did this work" in messages[-1]["content"] else game.made > game.wanted}
+            return {"sees": "", "missing": "", "done": game.has or game.made > game.wanted if "Did this work" in messages[-1]["content"] else game.made > game.wanted}
         if shape is quests.PLAN_SHAPE:
-            return {"objective": "make coffee", "plan": [{"act": act, "thing": thing, "seconds": 2} for act, thing in game.goals]}
+            return {"objective": "make coffee", "fetch": "", "last": "", "proof": "a cup", "plan": [{"act": act, "thing": thing, "seconds": 2} for act, thing in game.goals]}
         if shape is quests.STUDY:
             return {"keys": [{"what": "sprint", "key": "shift"}], "facts": ["Cups break."], "how": ["Take a cup from the shelf."]}
         if shape is quests.NEEDED:
